@@ -12,7 +12,7 @@ AHAWR runs long coding missions on local and cloud models: an Architect plans, a
 
 **1.0.0 · November 5, 2026** — Three executors behind one runner API: Claude Code, Codex and Hermes; the runner is ahawr-runner
 
-Current version: **1.5.120** · Missions completed: **31** · Missions in the queue: **3** · Next milestone: **2.0.0: settings in the database, logic in Python, own workflow engine**
+Current version: **1.6.000** · Missions completed: **31** · Missions in the queue: **3** · Next milestone: **2.0.0: settings in the database, logic in Python, own workflow engine**
 
 The board shows every mission with its tasks, attempts, time, tokens and cost in five views (Projects, Kanban, Lanes, Sprint, Grid), a Guards tab with the guards of the dashboard, orders tasks by their dependencies, edits the plan and the project rules, and speaks English and Russian. QA runs on the host through a request queue; the mission queue moves to the board next.
 
@@ -214,6 +214,7 @@ after 0.12.0 · Reviewer calibration, retrieval quality and the dashboard on the
 - [x] 1.5.010: OpenCode runs store token totals under the Claude Code keys, so run statistics are the same for every engine (cli_engine._usage_of)
 - [x] Code review before 2.0 (docs/code-review-2.0.md): .env split approved, monster functions, repeated helpers, dead-code candidates; plan of the own workflow engine (docs/flow-engine-plan.md) with decisions D1 to D5
 - [x] 1.5.020: settings missions A1 to A3 created and queued (ahawr-settings-store-v1, ahawr-settings-screen-v1, ahawr-settings-migrate-env-v1)
+- [x] 1.6.000: clean install fixed (N8N_PG_PASSWORD, relative n8n volumes, all engines installed by default, Strata volume), sign-in of Claude Code and Codex from the dashboard (flag AHAWR_ENGINE_LOGIN), docs/env-setup.md, engine comparison task
 - [x] 1.5.120: OpenCode compacts by the same rule as the other engines (window of the provider row, trigger of autocompact_trigger, runner summary sections); the nightly QA verdict is written to the qa-runs volume
 
 ### Stage A of 2.0: one settings module, secrets and settings in the database — Next (December 2026 – January 2027)

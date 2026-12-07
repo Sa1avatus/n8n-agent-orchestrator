@@ -58,6 +58,8 @@ from .config import (
 from .dashboard_auth import AuthGuard, login_routes, request_is_readonly
 from .dashboard_auth_config import DashboardAuthSettings, validate_startup
 from .dashboard_auth_limit import LoginLimiter
+from .engine_login import ENGINES as LOGIN_ENGINES
+from .engine_login import engine_login_enabled
 from .features_config import parse_features
 from .guard_heartbeat import HeartbeatSettings, HostHeartbeatGuard
 from .guard_queue import (
@@ -282,7 +284,7 @@ def create_dashboard_app(
     ) -> Response:
         path = request.url.path
         if (
-            path.startswith(("/api/board/", "/api/host-actions/"))
+            path.startswith(("/api/board/", "/api/host-actions/", "/api/engine-login/"))
             and request.method in ("POST", "PUT", "DELETE")
             and request.headers.get("x-ahawr-dashboard") != "1"
         ):
@@ -444,6 +446,49 @@ def create_dashboard_app(
         if window not in WINDOWS_S:
             raise HTTPException(status_code=422, detail="window must be 1h, 24h or 7d")
         return {"window": window, "guards": history.window(window)}
+
+    engine_login_on = engine_login_enabled()
+
+    async def engine_login_call(
+        method: str, engine: str, tail: str = "", body: dict[str, Any] | None = None
+    ) -> Any:
+        if not engine_login_on or engine not in LOGIN_ENGINES:
+            return JSONResponse({"error": "engine sign-in is off"}, status_code=404)
+        code, payload = await runner_host_action(
+            settings,
+            method,
+            f"/v1/engine-login/{engine}{tail}",
+            settings.host_actions_operator_key,
+            body=body,
+        )
+        return JSONResponse(payload, status_code=code)
+
+    @app.get("/api/engine-login")
+    async def api_engine_login_flag() -> dict[str, Any]:
+        return {"enabled": engine_login_on, "engines": list(LOGIN_ENGINES)}
+
+    @app.get("/api/engine-login/{engine}")
+    async def api_engine_login_status(engine: str) -> Any:
+        return await engine_login_call("GET", engine)
+
+    @app.post("/api/engine-login/{engine}/start")
+    async def api_engine_login_start(engine: str) -> Any:
+        return await engine_login_call("POST", engine, "/start", {})
+
+    @app.post("/api/engine-login/{engine}/code")
+    async def api_engine_login_code(engine: str, request: Request) -> Any:
+        try:
+            payload = await request.json()
+        except ValueError:
+            return JSONResponse({"error": "body must be JSON"}, status_code=422)
+        code = payload.get("code") if isinstance(payload, dict) else None
+        if not isinstance(code, str):
+            return JSONResponse({"error": "code must be a string"}, status_code=422)
+        return await engine_login_call("POST", engine, "/code", {"code": code})
+
+    @app.post("/api/engine-login/{engine}/cancel")
+    async def api_engine_login_cancel(engine: str) -> Any:
+        return await engine_login_call("POST", engine, "/cancel", {})
 
     host_actions_on = host_actions_enabled()
 

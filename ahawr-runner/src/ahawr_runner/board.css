@@ -668,6 +668,10 @@ button.ew-pri:hover:not(:disabled) { background: var(--acc); filter: brightness(
 .bvprov-pill.off { background: var(--badbg); color: var(--bad); }
 .bvprov .bvprov-card { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--glass-border); border-radius: var(--glass-radius-lg); background: var(--glass-surface); }
 .bvprov-card h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.bvlogin-row { padding: 8px 0; border-top: 1px solid var(--glass-border); }
+.bvlogin-row button { margin-right: 8px; }
+.bvlogin-code { font-size: 20px; letter-spacing: 2px; }
+.bvlogin-form input { min-width: 260px; margin-right: 8px; }
 .bvprov-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .bvprov-fields label, .bvprov-key label { display: block; font-size: 12.5px; color: var(--muted); }
 .bvprov-fields label span, .bvprov-key label span { display: block; margin-bottom: 4px; }

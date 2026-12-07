@@ -53,8 +53,8 @@ services:
       - DB_POSTGRESDB_PASSWORD=${N8N_PG_PASSWORD}
 
     volumes:
-      - D:\n8n\data:/home/node/.n8n
-      - D:\n8n\scripts:/home/node/scripts
+      - ./data:/home/node/.n8n
+      - ./scripts:/home/node/scripts
 
     depends_on:
       ahawr-postgres:
@@ -124,8 +124,8 @@ services:
         CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-2.1.325}
         EXTRA_APT_PACKAGES: ${CLAUDE_RUNNER_EXTRA_APT_PACKAGES:-}
         INSTALL_CLAUDE_CODE: ${AHAWR_INSTALL_CLAUDE_CODE:-true}
-        INSTALL_CODEX_CLI: ${AHAWR_INSTALL_CODEX_CLI:-false}
-        INSTALL_HERMES: ${AHAWR_INSTALL_HERMES:-false}
+        INSTALL_CODEX_CLI: ${AHAWR_INSTALL_CODEX_CLI:-true}
+        INSTALL_HERMES: ${AHAWR_INSTALL_HERMES:-true}
 
     container_name: ahawr-runner
     restart: unless-stopped
@@ -153,6 +153,8 @@ services:
       - CLAUDE_RUNNER_WORKSPACE=/workspace
       - HOST_ACTIONS=${HOST_ACTIONS:-}
       - CLAUDE_RUNNER_HOST_ACTIONS_OPERATOR_KEY=${CLAUDE_RUNNER_HOST_ACTIONS_OPERATOR_KEY:-}
+      # sign-in of Claude Code and Codex from the dashboard (Providers page); needs the operator key above
+      - CLAUDE_RUNNER_ENGINE_LOGIN=${AHAWR_ENGINE_LOGIN:-0}
       - CLAUDE_RUNNER_ALLOWED_ROOTS=/workspace,/d
       # a restore point of the tracked changes before every Worker run (git_snapshot.py): refs/ahawr/snapshots/<run_id>
       - CLAUDE_RUNNER_WORKER_GIT_SNAPSHOT=${CLAUDE_RUNNER_WORKER_GIT_SNAPSHOT:-1}
@@ -259,9 +261,9 @@ services:
         bind:
           create_host_path: true
 
-    # Codex's bubblewrap sandbox needs user namespaces: the default Docker profile plus unshare/setns/clone/mount (data-tables/ops/seccomp)
+    # Codex's bubblewrap sandbox needs user namespaces: the default Docker profile plus unshare/setns/clone/mount (ahawr-runner/seccomp)
     security_opt:
-      - seccomp=./data-tables/ops/seccomp/ahawr-runner-userns.json
+      - seccomp=./ahawr-runner/seccomp/ahawr-runner-userns.json
     extra_hosts:
       # model endpoints on the host (e.g. ANTHROPIC_BASE_URL=http://host.docker.internal:4000)
       - "host.docker.internal:host-gateway"
@@ -322,7 +324,7 @@ services:
       - ${AHAWR_WORKSPACE_DIR:-D:\n8n\workspace}:/workspace:ro
       # the QA worker heartbeat directory only; under /d so the default QA_WORKER_HEARTBEAT_PATH maps onto it
       - type: bind
-        source: D:\n8n\data-tables\ops\heartbeat
+        source: ./data-tables/ops/heartbeat
         target: /d/n8n/data-tables/ops/heartbeat
         bind:
           create_host_path: true
@@ -403,7 +405,7 @@ services:
       - N8N_API_KEY=${N8N_API_KEY:-}
       # the queue_container flag for this service: ON under the queue profile; with it OFF the entrypoint logs one line and exits
       - 'QUEUE_FEATURES_JSON={"queue_container": {"enabled": true}}'
-      - DASHBOARD_BOARD_PG_DSN=${DASHBOARD_BOARD_PG_DSN:-}
+      - DASHBOARD_BOARD_PG_DSN=${DASHBOARD_BOARD_PG_DSN:-postgresql://n8n:${N8N_PG_PASSWORD}@ahawr-postgres:5432/n8n?options=-csearch_path%3Dboard,public}
       # dispatch webhook names of the queue trigger added by data-tables/ops/queue_webhook_trigger_patch.py:
       # the token is the value of the n8n Header Auth credential QUEUE_N8N_WEBHOOK_TOKEN, the base is the
       # stack-internal service name (the webhook is not published on the host), the path is the segment
@@ -475,7 +477,7 @@ services:
       # action or `python -m ahawr_runner.release`): a change goes live with a recreate, not an image build
       - PYTHONPATH=/release
       - PYTHONPYCACHEPREFIX=/tmp/pycache
-      - DASHBOARD_BOARD_PG_DSN=${DASHBOARD_BOARD_PG_DSN:-}
+      - DASHBOARD_BOARD_PG_DSN=${DASHBOARD_BOARD_PG_DSN:-postgresql://n8n:${N8N_PG_PASSWORD}@ahawr-postgres:5432/n8n?options=-csearch_path%3Dboard,public}
       # the separate reporting database of the usage-stats-cube mission (the runner gets it from .env); empty = no reports
       - AHAWR_REPORTS_DSN=${AHAWR_REPORTS_DSN:-}
       # provider keys (docs/providers.md, section 10): one encrypted file on a volume shared by the runner and the dashboard;
@@ -485,6 +487,8 @@ services:
       - CLAUDE_RUNNER_SECRETS_KEY=${CLAUDE_RUNNER_SECRETS_KEY:-}
       - DASHBOARD_RUNNER_API_KEY=${CLAUDE_RUNNER_API_KEY:-}
       - CLAUDE_RUNNER_HOST_ACTIONS_OPERATOR_KEY=${CLAUDE_RUNNER_HOST_ACTIONS_OPERATOR_KEY:-}
+      # sign-in of Claude Code and Codex from the dashboard (Providers page); needs the operator key above
+      - CLAUDE_RUNNER_ENGINE_LOGIN=${AHAWR_ENGINE_LOGIN:-0}
       # the same gate as the runner's: the dashboard's RemoteRunManager has no Settings, so its
       # batch stats request is decided by this env key (ahawr-runner/docs/runner-stats-performance.md)
       - CLAUDE_RUNNER_RUN_STATS_BATCH=${CLAUDE_RUNNER_RUN_STATS_BATCH:-false}
@@ -527,14 +531,14 @@ services:
       - qa-runs:/qa-runs:ro
       # heartbeat files of the host watchers, read-only
       - type: bind
-        source: D:\n8n\data-tables\ops\heartbeat
+        source: ./data-tables/ops/heartbeat
         target: /guards/heartbeat
         read_only: true
         bind:
           create_host_path: true
       # restart requests written by the container, read by the host queue launcher
       - type: bind
-        source: D:\n8n\data-tables\ops\guard_requests
+        source: ./data-tables/ops/guard_requests
         target: /guards/requests
         bind:
           create_host_path: true
@@ -618,4 +622,5 @@ volumes:
   ahawr-queue-state:
   # the engine log volume of the running Strata container (created by the Strata compose project)
   docker-live_strata-data:
-    external: true
+    # shortcut: no external flag, so a clean install without Strata creates an empty volume; a host with Strata reuses its volume (compose warns once)
+    name: ${AHAWR_STRATA_DATA_VOLUME:-docker-live_strata-data}

@@ -19,7 +19,7 @@
 "use strict";
 
 const state = { providers: [], proposals: [], templates: [], engines: [], enginesError: "",
-  notice: "", error: "", root: null, form: null, noticeLine: null };
+  notice: "", error: "", root: null, form: null, noticeLine: null, loginCard: null };
 
 function L(key, en, params) {
   const text = t(key, params);
@@ -279,6 +279,8 @@ function setPageOpen(open) {
 
 function closePage() {
   state.form = null;
+  state.loginCard = null;
+  if (globalThis.BoardEngineLogin) globalThis.BoardEngineLogin.stop();
   if (state.root) state.root.textContent = "";
   setPageOpen(false);
 }
@@ -294,7 +296,21 @@ function render() {
   root.appendChild(el("p", { className: "bad", textContent: state.error }, []));
   state.noticeLine = el("p", { className: "mono bvprov-notice", textContent: state.notice }, []);
   root.appendChild(state.noticeLine);
+  if (state.loginCard) root.appendChild(state.loginCard);
   root.appendChild(el("div", { className: "bvprov-grid" }, [listNode(), detailNode()]));
+}
+
+function buildLoginCard() {
+  if (!globalThis.BoardEngineLogin) return Promise.resolve(null);
+  const deps = {
+    L,
+    el,
+    notify: (text) => {
+      state.notice = text;
+      if (state.noticeLine) state.noticeLine.textContent = text;
+    },
+  };
+  return globalThis.BoardEngineLogin.build(deps).catch(() => null);
 }
 
 async function open() {
@@ -304,6 +320,7 @@ async function open() {
   }
   state.notice = "";
   setPageOpen(true);
+  state.loginCard = await buildLoginCard();
   await reload();
   if (!state.form && state.providers.length) openForm(state.providers[0].name);
 }
