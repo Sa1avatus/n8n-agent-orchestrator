@@ -13,6 +13,7 @@ import sys
 import time
 import urllib.request
 from collections import Counter
+from datetime import datetime
 
 HERE = pathlib.Path(__file__).parent
 
@@ -44,7 +45,13 @@ def run_one(args: argparse.Namespace, label: str, provider: str, model: str) -> 
     verdict = json.loads(subprocess.run([sys.executable, str(HERE / "check.py"), str(work)],
                                         capture_output=True, text=True).stdout or "{}")
     run = events["run"]
-    return {"engine": label, "status": status, "seconds": round(time.time() - started),
+    seconds = round(time.time() - started)
+    if run.get("started_at") and run.get("finished_at"):
+        # the runner's own clock: free of the polling step
+        span = datetime.fromisoformat(run["finished_at"]) - datetime.fromisoformat(run["started_at"])
+        seconds = round(span.total_seconds())
+    return {"engine": label, "status": status, "seconds": seconds,
+            "started_at": run.get("started_at"), "finished_at": run.get("finished_at"),
             "tool_calls": len(uses), "tool_errors": errors, "by_tool": dict(Counter(e["name"] for e in uses)),
             "tokens": run.get("tokens"), "passed": verdict.get("passed"), "checks": verdict.get("checks"),
             "run_id": run_id}
