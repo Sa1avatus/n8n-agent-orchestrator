@@ -24,6 +24,12 @@ Bugs fixed (clean install):
 - Codex and Hermes were not installed by default (`AHAWR_INSTALL_CODEX_CLI` and `AHAWR_INSTALL_HERMES` defaulted to false); all engines
   are in the image now.
 - The volume `docker-live_strata-data` was `external`, so a host without Strata failed to start; it is created when missing.
+- `ahawr-runner` had no `DASHBOARD_BOARD_PG_DSN` in the compose file, so providers added in the dashboard never reached it.
+- `HERMESSTRATA` ran on the claude engine by default (its runs showed the Claude icon); Hermes is the default now, its gateway
+  is on, the loopback key is made at start, and `HERMES_API_URL` is empty in `.env.example` (an unreachable external server made the
+  Hermes icon show 401).
+- Codex and Hermes runs showed empty token fields in the run list; totals are summed from the steps for every engine.
+- The new look (`glass_modern`) and `runner_engines` are on by default (a fresh install showed the old look).
 
 ## 2026-12-07 (1.5.120)
 
