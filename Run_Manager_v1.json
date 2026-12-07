@@ -419,10 +419,8 @@
         "operation": "upsert",
         "dataTableId": {
           "__rl": true,
-          "value": "Yn9lOhVhQ9gFymNs",
-          "mode": "list",
-          "cachedResultName": "Autonomous Agent Task State",
-          "cachedResultUrl": "/projects/lkeKbYsk8F0BLGrz/datatables/Yn9lOhVhQ9gFymNs"
+          "mode": "name",
+          "value": "Autonomous Agent Task State"
         },
         "matchType": "allConditions",
         "filters": {
@@ -741,10 +739,8 @@
         "operation": "upsert",
         "dataTableId": {
           "__rl": true,
-          "value": "Yn9lOhVhQ9gFymNs",
-          "mode": "list",
-          "cachedResultName": "Autonomous Agent Task State",
-          "cachedResultUrl": "/projects/lkeKbYsk8F0BLGrz/datatables/Yn9lOhVhQ9gFymNs"
+          "mode": "name",
+          "value": "Autonomous Agent Task State"
         },
         "matchType": "allConditions",
         "filters": {

@@ -19,8 +19,11 @@ from types import FrameType
 from typing import Any
 
 from ..features_config import FEATURE_DEFAULTS, parse_features
+from .full_queue import full_queue_enabled, run_full_queue
 from .launcher import WebhookLauncher
 from .loop import run_queue
+from .mission_store import MissionStoreError
+from .patching import PatchError
 from .runner_api import HttpRunnerApi
 from .selection import next_mission, read_board
 from .state_store import DispatchClaimStore, state_dir_from_env
@@ -35,6 +38,8 @@ START_COMMAND_ENV = "QUEUE_START_COMMAND"
 # shortcut: the dispatch webhook trigger is not in the live workflow yet, so this flag ships
 # OFF and the operator command path keeps running; turn it on when the trigger is added
 WEBHOOK_FLAG_ENV = "QUEUE_WEBHOOK_DISPATCH"  # "1" turns the webhook dispatch on
+# the file the board agent publishes to the Control tab (board_agent/commands.py)
+LOG_PATH_ENV = "QUEUE_LOG_PATH"
 MAX_MISSIONS = 1000
 IDLE_POLL_SECONDS = 30.0
 MAX_IDLE_POLLS = 10
@@ -126,12 +131,36 @@ def build_launcher(
     )
 
 
+def _run_full(env: Mapping[str, str]) -> int:
+    stop = threading.Event()
+
+    def request_stop(signum: int, frame: FrameType | None) -> None:
+        logger.info("signal %s: stop at the next mission boundary", signum)
+        stop.set()
+
+    signal.signal(signal.SIGTERM, request_stop)
+    log_path = (env.get(LOG_PATH_ENV) or "").strip()
+    if log_path:
+        handler = logging.FileHandler(log_path, encoding="utf-8")
+        handler.setFormatter(logging.Formatter("%(asctime)s %(message)s", "%Y-%m-%d %H:%M:%S"))
+        logging.getLogger("ahawr_runner.queue_ctl").addHandler(handler)
+    try:
+        reason = run_full_queue(env, stop)
+    except (PatchError, MissionStoreError) as exc:
+        logger.error("queue not started: %s", exc)
+        return EXIT_CONFIG
+    logger.info("queue loop stopped: %s", reason)
+    return EXIT_OK
+
+
 def main(environ: dict[str, str] | None = None) -> int:
     env: Any = os.environ if environ is None else environ
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     if not flag_enabled(env.get(FEATURES_ENV)):
         logger.info("queue_container flag is OFF: nothing started")
         return EXIT_OK
+    if full_queue_enabled(env):
+        return _run_full(env)
     command = shlex.split(env.get(START_COMMAND_ENV, ""))
     # the execution mapping (dispatch_id -> n8n execution id, runner run/session ids) is bound only
     # with the dispatch flag ON: with the flag OFF the loop waits exactly as before

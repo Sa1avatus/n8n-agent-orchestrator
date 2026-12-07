@@ -38,15 +38,22 @@ class PatchStep:
     args_before: tuple[str, ...] = ()
     args_after: tuple[str, ...] = ()
     out_flag: str = ""
+    # a patch that writes only inside its own folder names that folder here (relative to the patch)
+    out_dir: str = ""
 
 
 class PatchError(Exception):
     """A patch failed, timed out, left a non-JSON file, or a Code node does not parse."""
 
 
+def _out_path(step: PatchStep, work_dir: Path) -> Path:
+    folder = step.path.parent / step.out_dir if step.out_dir else work_dir
+    return folder / ADAPTIVE_OUT_NAME
+
+
 def _build_argv(step: PatchStep, copy_path: Path, work_dir: Path) -> list[str]:
     if step.out_flag:
-        out_path = work_dir / ADAPTIVE_OUT_NAME
+        out_path = _out_path(step, work_dir)
         return [
             sys.executable,
             str(step.path),
@@ -92,7 +99,7 @@ def _run_patch(step: PatchStep, copy_path: Path, work_dir: Path) -> None:
             f"{stderr.strip()[-STDERR_MAX_CHARS:]}"
         )
     if step.out_flag:
-        shutil.copyfile(work_dir / ADAPTIVE_OUT_NAME, copy_path)
+        shutil.copyfile(_out_path(step, work_dir), copy_path)
 
 
 def apply_patches(workflow: Any, steps: Sequence[PatchStep], work_dir: Path) -> Any:

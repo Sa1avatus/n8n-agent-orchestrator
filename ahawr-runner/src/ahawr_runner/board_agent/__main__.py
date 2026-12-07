@@ -26,6 +26,7 @@ from .commands import (
     BoardClient,
     LoopState,
     PgdbDb,
+    queue_wanted,
     run_tick,
 )
 
@@ -90,6 +91,9 @@ def main(environ: dict[str, str] | None = None) -> int:
 
     signal.signal(signal.SIGTERM, request_stop)
     try:
+        if queue_wanted():
+            logger.info("the queue ran before the restart: starting it again")
+            QUEUE.start()
         return run_loop(BoardClient(PgdbDb()), stop)
     finally:
         try:

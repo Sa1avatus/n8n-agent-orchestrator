@@ -1,6 +1,6 @@
 -- AHAWR Board — operations tables: idempotent fill for missing tables
 --
--- Copies the definitions of board.commands, board.agent, board.queue_log and
+-- Copies the definitions of board.commands, board.agent, board.settings, board.queue_log and
 -- board.host_snapshot from ahawr-runner/docs/board-ops-schema.sql.  Only
 -- CREATE TABLE IF NOT EXISTS / CREATE INDEX IF NOT EXISTS — it neither
 -- removes nor modifies existing tables, and it touches nothing on n8n
@@ -50,6 +50,14 @@ CREATE TABLE IF NOT EXISTS board.agent (
 
 CREATE INDEX IF NOT EXISTS agent_heartbeat_at_idx
     ON board.agent (heartbeat_at);
+
+-- Operator settings of the ops tab (also read before a command is accepted).
+CREATE TABLE IF NOT EXISTS board.settings (
+    key         text PRIMARY KEY,
+    value_json  jsonb NOT NULL,
+    updated_at  timestamptz NOT NULL DEFAULT now(),
+    version     integer NOT NULL DEFAULT 0
+);
 
 -- Published tail of real_queue.log, one row per log line.
 CREATE TABLE IF NOT EXISTS board.queue_log (

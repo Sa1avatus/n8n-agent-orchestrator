@@ -1404,3 +1404,39 @@ separately, or two controllers would run. The child is a separate process (not a
 **Bound and missions.** When `MAX_POLLS` is reached and `queue_ctl` is alive, the agent does not kill a mission in progress: it keeps
 polling and calls `QUEUE.stop_at_boundary()` on each poll until it returns True, for at most `MAX_BOUNDARY_WAIT_POLLS`
 (`PAUSE_DEADLINE_SECONDS // POLL_SECONDS`) polls. Only SIGTERM and the error exit stop the queue at once with `QUEUE.stop()`.
+
+## Full queue in the container (QUEUE_N8N_LAUNCH=1)
+
+With the flag on (default off) `queue_ctl` does what `real_queue_board.sh` does on the host:
+
+- before a launch: enables the mission, sets its attempts, makes sure its Live State row exists, runs the patches
+  of `data-tables/ops/launch_steps.json` on the exported workflows, publishes them and the sub-workflows they call
+  (a webhook execution calls published sub-workflows only), and starts the mission through the dispatch webhook;
+- waits until no execution runs, relaunches an interrupted mission (at most 15 runs, 4 without progress),
+  removes a completed mission from the queue, spends a failed retry, stops after two failures in a row,
+  relaunches a runner timeout at most twice;
+- an execution that is already running is waited for, never started a second time;
+- sends its notices through the n8n alert webhook and writes `/state/queue.log`, which the Control tab shows;
+- after a container restart it goes on if the last command was Resume.
+
+The dispatch webhook and its n8n credential are made by the container itself: `scripts/setup_env.py` generates
+`QUEUE_N8N_WEBHOOK_TOKEN`, the first launch stores it in n8n through the public API and remembers the credential id
+in `/state` (a changed token gets a new credential).
+
+`data-tables/ops/launch_steps.json` is optional (an install without operator patches has none):
+`{"workflow_id"?, "webhook_credential_id"?, "steps", "run_manager_steps"}`; a step is
+`{"file", "before"?, "after"?, "out_flag"?, "out_dir"?}`, arguments may hold `{mission}`, `{qa_mode}`, `{qa_agent}`.
+Without a `workflow_id` the workflow is found by its name (`QUEUE_N8N_WORKFLOW_NAME`, default `AHAWR Workflow`).
+
+Turn-on after the installation steps of the README, with no other queue running:
+
+1. Create an API key in n8n (Settings, n8n API) and put it into `.env` as `N8N_API_KEY`; set `QUEUE_N8N_LAUNCH=1` and `DASHBOARD_OPS_TAB=1`.
+   `AHAWR_ALERT_WEBHOOK_PATH` is optional (notices).
+2. `docker compose --profile queue up -d ahawr-queue`, then press Resume on the Control tab.
+
+An install whose `DASHBOARD_BOARD_PG_DSN` is a restricted role (not the database owner) also needs INSERT on
+`board.queue_log` and `board.host_snapshot` with their sequences, SELECT on `public.data_table`, and SELECT, INSERT
+on the Live State table.
+
+Still on the host in the reference setup: `docker_watchdog.ps1`, the Telegram relay and the llama probes of
+`queue_watch.py`.

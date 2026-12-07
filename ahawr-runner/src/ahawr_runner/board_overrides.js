@@ -139,7 +139,7 @@ function flatten(text, legacyRow) {
   const resolved = resolve(text, legacyRow);
   const flat = {};
   for (const [name, value] of Object.entries(resolved)) {
-    flat[name] = value === null ? structuredClone(DEFAULTS[name]) : value;
+    flat[name] = value === null ? JSON.parse(JSON.stringify(DEFAULTS[name])) : value;
   }
   return flat;
 }

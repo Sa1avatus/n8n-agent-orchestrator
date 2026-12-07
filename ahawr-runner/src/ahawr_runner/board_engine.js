@@ -312,7 +312,7 @@ function flatten(engineJson, legacyRow) {
       const column = LEGACY_COLUMNS[key];
       value = normalize(key, legacyRow[column], column);
     }
-    flat[key] = value === null ? structuredClone(fallback) : value;
+    flat[key] = value === null ? JSON.parse(JSON.stringify(fallback)) : value;
   }
   return flat;
 }

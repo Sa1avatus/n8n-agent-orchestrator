@@ -32,6 +32,7 @@ GENERATORS: dict[str, Callable[[], str]] = {
     "QA_PG_PASSWORD": _token,
     "CLAUDE_RUNNER_SECRETS_KEY": _fernet_key,
     "CLAUDE_RUNNER_HOST_ACTIONS_OPERATOR_KEY": _token,
+    "QUEUE_N8N_WEBHOOK_TOKEN": _token,
 }
 # only for a new .env: an existing install may have the compose default stored in a provider
 NEW_INSTALL_GENERATORS: dict[str, Callable[[], str]] = {

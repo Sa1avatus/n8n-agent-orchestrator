@@ -411,12 +411,25 @@ services:
       # carry the same values without renaming the client's env boundary
       - QUEUE_DISPATCH_WEBHOOK_TOKEN=${QUEUE_N8N_WEBHOOK_TOKEN:-}
       - QUEUE_DISPATCH_WEBHOOK_PATH=${QUEUE_N8N_WEBHOOK_PATH:-queue-dispatch}
+      # 1 = the container runs the whole queue (patches ops/launch_steps.json, starts missions through the
+      # webhook, relaunches, notices); 0 = it only picks and runs QUEUE_START_COMMAND
+      - QUEUE_N8N_LAUNCH=${QUEUE_N8N_LAUNCH:-0}
+      - QUEUE_BOARD_URL=http://ahawr-dashboard:8701
+      - QUEUE_LOG_PATH=/state/queue.log
+      - AHAWR_ALERT_WEBHOOK_PATH=${AHAWR_ALERT_WEBHOOK_PATH:-}
+      - CLAUDE_RUNNER_API_KEY=${CLAUDE_RUNNER_API_KEY:-}
 
     volumes:
       # the repository checkout, read-only: the queue reads exports and ops patches from it, never writes
       - .:/repo:ro
       # the ops folder (queue patches, exports), read-only
       - ./data-tables/ops:/ops:ro
+      # the one ops folder a launch writes: the split patch refuses to write anywhere else
+      - type: bind
+        source: ./data-tables/ops/adaptive_split/scratch
+        target: /repo/data-tables/ops/adaptive_split/scratch
+        bind:
+          create_host_path: true
       # the heartbeat folder is the only writable mount: the queue writes its heartbeat file there,
       # the dashboard reads the same folder read-only (DC:435-438)
       - type: bind
@@ -466,7 +479,8 @@ services:
       - DASHBOARD_TOKEN=${DASHBOARD_TOKEN:-}
       - DASHBOARD_READONLY=${DASHBOARD_READONLY:-0}
       - DASHBOARD_OPS_TAB=${DASHBOARD_OPS_TAB:-0}   # 1 shows the Control tab (docs/board-ops-agent.md)
-      - DASHBOARD_HOSTS_EXTRA=${DASHBOARD_HOSTS_EXTRA:-}
+      # ahawr-dashboard: the name the queue container calls the board by
+      - DASHBOARD_HOSTS_EXTRA=ahawr-dashboard,${DASHBOARD_HOSTS_EXTRA:-}
       - DASHBOARD_TLS_CERT=${DASHBOARD_TLS_CERT:-}
       - DASHBOARD_TLS_KEY=${DASHBOARD_TLS_KEY:-}
       - DASHBOARD_RUNNER_URL=http://ahawr-runner:8700

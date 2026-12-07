@@ -9,7 +9,7 @@ from typing import Any, cast
 import pytest
 
 import ahawr_runner.board_agent.__main__ as agent_main
-from ahawr_runner.board_agent import host_bridge, publish
+from ahawr_runner.board_agent import commands, host_bridge, publish
 
 # shortcut: the package name is the commands module (see board_agent/__init__.py), so patch the
 # package: run_loop's functions read the same module globals. The swap is invisible to mypy, so the
@@ -124,6 +124,20 @@ def test_host_only_snapshot_sections_are_marked_unavailable(tmp_path: Path) -> N
     assert snapshot["queue"]["available"] is False
 
 
+def test_the_wanted_queue_is_remembered_only_with_the_full_queue_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("QUEUE_STATE_DIR", str(tmp_path))
+    monkeypatch.delenv("QUEUE_N8N_LAUNCH", raising=False)
+    commands.set_queue_wanted(True)
+    assert list(tmp_path.iterdir()) == [] and not commands.queue_wanted()
+    monkeypatch.setenv("QUEUE_N8N_LAUNCH", "1")
+    commands.set_queue_wanted(True)
+    assert commands.queue_wanted()
+    commands.set_queue_wanted(False)
+    assert not commands.queue_wanted()
+
+
 def test_flag_off_exits_without_db_calls(monkeypatch: pytest.MonkeyPatch) -> None:
     def forbidden(*args: Any, **kwargs: Any) -> None:
         raise AssertionError("database touched with the flag off")
@@ -131,3 +145,8 @@ def test_flag_off_exits_without_db_calls(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(agent_main, "PgdbDb", forbidden)
     monkeypatch.setattr(agent_main, "BoardClient", forbidden)
     assert agent_main.main({}) == agent_main.EXIT_OK
+
+
+def test_the_runs_list_is_asked_from_the_dashboard() -> None:
+    url = commands._runner_argv("/api/runs?limit=1")[-1]
+    assert url == f"{commands.DASHBOARD}/api/runs?limit=1"

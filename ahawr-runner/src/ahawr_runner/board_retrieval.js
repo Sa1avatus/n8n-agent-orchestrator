@@ -96,7 +96,7 @@ function flatten(raw, legacy) {
   for (const [name, fallback] of Object.entries(DEFAULTS)) {
     if (Object.hasOwn(accepted, name)) flat[name] = accepted[name];
     else if (isSet(legacy[name])) flat[name] = legacy[name];
-    else flat[name] = structuredClone(fallback);
+    else flat[name] = JSON.parse(JSON.stringify(fallback));
   }
   return flat;
 }

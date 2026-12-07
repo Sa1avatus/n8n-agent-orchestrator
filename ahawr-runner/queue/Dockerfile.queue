@@ -2,11 +2,12 @@
 # It serves no run API: one process, the board agent, which starts queue_ctl as its own child (T017E).
 FROM node:22-bookworm-slim
 
+# curl: the board agent reads the runner's runs with it (Control tab state, stop mission)
 # node ships with the base image and is kept only because queue_ctl/patching.py syntax-checks the
 # jsCode of every Code node with `node --check`; nothing else in the service uses it.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       python3 python3-venv ca-certificates \
+       python3 python3-venv ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 
 # Same venv build as ahawr-runner/Dockerfile (uv, Python 3.12), without the [dev] extras and without

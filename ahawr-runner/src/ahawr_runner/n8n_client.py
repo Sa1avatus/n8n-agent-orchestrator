@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Callable
 from typing import Any, Protocol
+from urllib.parse import quote
 
 import httpx
 
@@ -73,6 +74,38 @@ class RestN8nClient:
 
     def activate(self, workflow_id: str) -> None:
         self._call("POST", f"/api/v1/workflows/{workflow_id}/activate")
+
+    def find_workflow(self, name: str) -> str:
+        """The id of the one workflow with exactly this name."""
+        path = f"/api/v1/workflows?name={quote(name)}&limit=50"
+        try:
+            rows = self._call("GET", path).json()["data"]
+            ids = [str(row["id"]) for row in rows if row["name"] == name]
+        except (ValueError, KeyError, TypeError) as exc:
+            raise N8nClientError(f"n8n GET workflows: reply has no data list: {exc}") from exc
+        if len(ids) != 1:
+            raise N8nClientError(f"n8n has {len(ids)} workflows named {name!r}, one is needed")
+        return ids[0]
+
+    def create_credential(self, name: str, kind: str, data: dict[str, str]) -> str:
+        body = {"name": name, "type": kind, "data": data}
+        reply = self._call("POST", "/api/v1/credentials", body)
+        try:
+            return str(reply.json()["id"])
+        except (ValueError, KeyError, TypeError) as exc:
+            raise N8nClientError("n8n POST credentials: reply has no id") from exc
+
+    def has_running_execution(self, workflow_id: str) -> bool:
+        """True while an execution of the workflow runs or waits."""
+        for status in ("running", "waiting"):
+            path = f"/api/v1/executions?workflowId={workflow_id}&status={status}&limit=1"
+            try:
+                rows = self._call("GET", path).json()["data"]
+            except (ValueError, KeyError, TypeError) as exc:
+                raise N8nClientError(f"n8n GET executions: reply has no data list: {exc}") from exc
+            if rows:
+                return True
+        return False
 
     def start_mission(self, mission_id: str) -> None:
         # shortcut: launch_mission.sh starts the run with `docker exec n8n-exec-dt.js`; the public

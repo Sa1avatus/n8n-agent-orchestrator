@@ -12,7 +12,7 @@ An n8n workflow drives the loop, <code>ahawr-runner</code> runs the models, a da
 <!-- stats:start -->
 | Version | Missions completed | Executors | Models in use |
 |:---:|:---:|:---:|:---:|
-| **1.8.100** | **31** | Claude Code · Codex · Hermes · OpenCode (experimental) | local Qwen3.8 Flash-next Q2_0 · Haiku 5.5 · Sonnet 5.5 · Opus 5.5 · Fable 5.2 |
+| **1.9.000** | **31** | Claude Code · Codex · Hermes · OpenCode (experimental) | local Qwen3.8 Flash-next Q2_0 · Haiku 5.5 · Sonnet 5.5 · Opus 5.5 · Fable 5.2 |
 <!-- stats:end -->
 
 ## How a mission runs
@@ -94,6 +94,7 @@ Requirements: Git, Docker Desktop (Compose v2), and at least one way to reach a 
    docker exec -i ahawr-postgres psql -U n8n -d n8n -v ON_ERROR_STOP=1 < ahawr-runner/docs/board-schema.sql
    docker exec -i ahawr-postgres psql -U n8n -d n8n -v ON_ERROR_STOP=1 < ahawr-runner/docs/board-role.sql
    docker exec -i ahawr-postgres psql -U n8n -d n8n -v ON_ERROR_STOP=1 < ahawr-runner/docs/lessons.sql
+   docker exec -i ahawr-postgres psql -U n8n -d n8n -v ON_ERROR_STOP=1 < ahawr-runner/docs/board-ops-agent-schema.sql
    ```
 5. **Add providers.** The Providers tab of the board (flag `providers_db`) manages providers, models and write-only keys; see [`providers.md`](ahawr-runner/docs/providers.md). The engine of a provider (`claude`, `codex`, `hermes`, `cli`) decides which client runs it.
 6. **Run a small first mission**, read-only, for example "read this file and return a short summary", and watch it on the dashboard (`http://localhost:8701`). Only after Architect, Worker and Reviewer work end to end start real missions.

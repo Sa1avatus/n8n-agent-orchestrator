@@ -25,6 +25,9 @@ from typing import Any, Protocol
 
 from ahawr_runner import settings_defaults
 from ahawr_runner.board_agent import host_bridge, ops_tools
+from ahawr_runner.queue_ctl.full_queue import full_queue_enabled
+from ahawr_runner.queue_ctl.selection import DASHBOARD
+from ahawr_runner.queue_ctl.state_store import state_dir_from_env
 
 POLL_SECONDS = 10
 HEARTBEAT_SECONDS = 10
@@ -38,6 +41,7 @@ DB_CALL_TIMEOUT_SECONDS = 30
 # Same cap as board_ops_redact.MAX_CHARS.
 MAX_OUTPUT_CHARS = 20000
 AGENT_VERSION = "0.1.0"
+QUEUE_WANTED_NAME = "queue_wanted"
 # the ahawr-queue container mounts ./data-tables/ops read-only at /ops (docker-compose.yml:415);
 # the host queue chain writes real_queue.log there, so the mount is the container's source.
 CONTAINER_OPS_DIR = Path("/ops")
@@ -663,7 +667,7 @@ def _runner_argv(path: str, post: bool = False) -> list[str]:
         *method,
         "-H",
         "X-AHAWR-Dashboard: 1",
-        f"{settings_defaults.runner_url()}{path}",
+        f"{DASHBOARD}{path}",
     ]
 
 
@@ -733,6 +737,7 @@ def stop_mission() -> Outcome:
     run_id = _running_worker_run_id()
     if run_id is not None:
         _checked(_runner_argv(f"/api/runs/{run_id}/cancel", post=True), "cancel run")
+    set_queue_wanted(False)
     QUEUE.stop()
     # the explicit stop of the T005 state model: mission and task end with it
     QUEUE_STATUS.queue_state = QUEUE_STATE_STOPPED
@@ -741,12 +746,33 @@ def stop_mission() -> Outcome:
     return Outcome(DONE, {"cancelled_run_id": run_id, "queue_chain": "stopped"})
 
 
+def set_queue_wanted(wanted: bool) -> None:
+    """Remember across container restarts that the operator wants the queue running."""
+    if not full_queue_enabled(os.environ):
+        return
+    marker = state_dir_from_env(os.environ) / QUEUE_WANTED_NAME
+    try:
+        if wanted:
+            marker.touch()
+        else:
+            marker.unlink(missing_ok=True)
+    except OSError as exc:
+        log.error("%s not changed: %s", marker, exc)
+
+
+def queue_wanted() -> bool:
+    if not full_queue_enabled(os.environ):
+        return False
+    return (state_dir_from_env(os.environ) / QUEUE_WANTED_NAME).is_file()
+
+
 def pause_at_boundary(started_at: float, now: float) -> Outcome:
     if now - started_at >= PAUSE_DEADLINE_SECONDS:
         return Outcome(FAILED, {"reason": "no task boundary before the deadline; nothing stopped"})
     if dry_run():
         print("DRY RUN, not executed: stop queue_ctl at the task boundary")
         return Outcome(DONE, {"queue_chain": "stopped"})
+    set_queue_wanted(False)
     if not QUEUE.stop_at_boundary():
         return Outcome(WAITING, {"reason": "a task is in progress"})
     # the boundary pause completed: the mission stays published, the boundary task ended
@@ -756,6 +782,7 @@ def pause_at_boundary(started_at: float, now: float) -> Outcome:
 
 
 def resume() -> Outcome:
+    set_queue_wanted(True)
     if QUEUE.alive():
         return Outcome(DONE, {"started": False, "reason": "the queue is already running"})
     QUEUE.start()
@@ -763,6 +790,7 @@ def resume() -> Outcome:
 
 
 def restart_queue() -> Outcome:
+    set_queue_wanted(True)
     QUEUE.stop()
     QUEUE.start()
     return Outcome(DONE, {"queue_chain": "restarted"})
