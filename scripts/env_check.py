@@ -10,9 +10,7 @@ REQUIRED = {
     "stack": ["N8N_PG_PASSWORD", "QA_PG_PASSWORD"],
     "provider secrets store": ["CLAUDE_RUNNER_SECRETS_KEY"],
     "claude code": ["ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN"],
-    "codex (ChatGPT login or local Strata)": ["AHAWR_STRATA_API_KEY"],
     "hermes": ["AHAWR_HERMES_GATEWAY=1", "AHAWR_HERMES_GATEWAY_KEY"],
-    "strata local (opencode/hermes/claude on it)": ["AHAWR_STRATA_API_KEY"],
 }
 
 

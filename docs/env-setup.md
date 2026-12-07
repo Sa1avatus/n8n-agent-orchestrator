@@ -31,7 +31,7 @@ Leave one out with `AHAWR_INSTALL_CLAUDE_CODE=false`, `AHAWR_INSTALL_CODEX_CLI=f
 | Codex | nothing for the ChatGPT subscription | sign in from the dashboard (below). For Codex on the local model see Strata. |
 | Hermes | `AHAWR_HERMES_GATEWAY=1` and `AHAWR_HERMES_GATEWAY_KEY` (random string) | the gateway runs inside the runner container; the key is only used between the two |
 | OpenCode | nothing in `.env` | add a provider from the `opencode` template in the dashboard (Providers) and enter its key there |
-| Strata (local model on the host) | `AHAWR_STRATA_API_KEY` = the API key of your Strata container | Strata must answer on the host at port 8080 (`curl http://127.0.0.1:8080/health`); change the address with `AHAWR_CODEXLOCAL_BASE_URL` / `AHAWR_HERMESSTRATA_BASE_URL` |
+| Strata (local model on the host) | nothing required: add a provider in the dashboard (Providers) and enter the Strata key there. `AHAWR_STRATA_API_KEY` is only the older way for the ready-made `CODEXLOCAL` block | Strata must answer on the host at port 8080 (`curl http://127.0.0.1:8080/health`); change the address with `AHAWR_CODEXLOCAL_BASE_URL` / `AHAWR_HERMESSTRATA_BASE_URL` |
 
 ## Signing in from the dashboard instead of a key
 
