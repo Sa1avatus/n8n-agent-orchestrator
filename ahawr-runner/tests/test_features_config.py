@@ -132,6 +132,7 @@ ON_BY_DEFAULT = frozenset(
         "adaptive_split",
         "cli_engine_enabled",
         "event_schema_version",
+        "glass_modern",
         "mission_dependencies",
         "mission_export",
         "opencode_blue_icon",
@@ -141,13 +142,14 @@ ON_BY_DEFAULT = frozenset(
         "qa_agent_model_resolution",
         "queue_container",
         "run_hygiene",
+        "runner_engines",
         "run_mission_from_card",
         "run_task_list_panel",
         "stats_engine_sampler",
         "stats_popup",
         "think_profiles",
     }
-)  # operator 2026-11-17 (two flags), 2026-12-06 (the rest, set on the live system)
+)  # operator 2026-11-17, 2026-12-06; 1.6.000 adds glass_modern, runner_engines
 
 
 def test_features_defaults_are_off_except_the_ones_the_operator_turned_on() -> None:
@@ -372,19 +374,19 @@ def test_queue_container_is_a_flag_default_off_and_turns_on() -> None:
     assert mission_only["queue_container"]["enabled"] is True
 
 
-def test_glass_modern_is_a_flag_default_off_and_read_by_the_existing_ui_channel() -> None:
-    """The glass modern flag is declared off in the single defaults file, resolves off with
-    empty columns, turns on through the same save path as its neighbours, and reaches the UI
+def test_glass_modern_is_a_flag_default_on_and_read_by_the_existing_ui_channel() -> None:
+    """The glass modern flag is declared on in the single defaults file, resolves on with
+    empty columns, turns off through the same save path as its neighbours, and reaches the UI
     through the "feature_defaults" field of the features route: no channel beside it.  The
     glass layer adds no legacy constant, so flatten gains no glass key even with the flag on."""
     assert GLASS_MODERN_FLAG == "glass_modern", "the python name and the JSON key drifted"
-    assert FEATURE_DEFAULTS[GLASS_MODERN_FLAG] == {"enabled": False}
+    assert FEATURE_DEFAULTS[GLASS_MODERN_FLAG] == {"enabled": True}
     shipped = json.loads(_shipped_defaults_text())
-    assert shipped["features"][GLASS_MODERN_FLAG] == {"enabled": False}
+    assert shipped["features"][GLASS_MODERN_FLAG] == {"enabled": True}
     features, errors = parse_features("", "")
     assert errors == []
     assert features is not None
-    assert features[GLASS_MODERN_FLAG] == {"enabled": False}
+    assert features[GLASS_MODERN_FLAG] == {"enabled": True}
     # shortcut: LEGACY in features_cases.json is stale for flags that entered later, so the
     # assertion here is only that the glass layer invents no legacy constant; upgrade when the
     # shared LEGACY fixture is regenerated.

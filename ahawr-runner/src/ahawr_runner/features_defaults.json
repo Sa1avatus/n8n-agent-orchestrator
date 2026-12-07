@@ -54,13 +54,13 @@
       "enabled": true
     },
     "glass_modern": {
-      "enabled": false
+      "enabled": true
     },
     "ops_tools": {
       "enabled": false
     },
     "runner_engines": {
-      "enabled": false
+      "enabled": true
     },
     "opencode_live_stream": {
       "enabled": true

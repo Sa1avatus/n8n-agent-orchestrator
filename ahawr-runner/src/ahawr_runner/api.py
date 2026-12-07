@@ -46,7 +46,7 @@ from .engine_login import EngineLogin, LoginError, engine_login_enabled
 from .features_config import parse_features
 from .guards import Notifier
 from .handoff import session_digest
-from .hermes_gateway import GATEWAY_PORT, GatewaySupervisor
+from .hermes_gateway import GATEWAY_PORT, GatewaySupervisor, gateway_key_of
 from .host_actions import (
     TIER_CONFIRM,
     HostActionRequest,
@@ -543,7 +543,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         gateway_task = None
         # the Hermes gateway under the runner (hermes_gateway.py)
         if settings.hermes_gateway_enabled:
-            gateway_key = os.environ.get("CLAUDE_RUNNER_HERMES_GATEWAY_KEY", "")
+            gateway_key = gateway_key_of(os.environ)
             if gateway_key:
                 gateway_task = asyncio.create_task(
                     GatewaySupervisor(
@@ -558,7 +558,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     ).run()
                 )
             else:
-                logger.error("Hermes gateway is on but CLAUDE_RUNNER_HERMES_GATEWAY_KEY is empty")
+                logger.error("Hermes gateway is on but its key cannot be set")
         try:
             yield
         finally:

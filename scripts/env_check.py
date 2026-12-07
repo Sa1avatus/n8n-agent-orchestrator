@@ -10,7 +10,6 @@ REQUIRED = {
     "stack": ["N8N_PG_PASSWORD", "QA_PG_PASSWORD"],
     "provider secrets store": ["CLAUDE_RUNNER_SECRETS_KEY"],
     "claude code": ["ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN"],
-    "hermes": ["AHAWR_HERMES_GATEWAY=1", "AHAWR_HERMES_GATEWAY_KEY"],
 }
 
 

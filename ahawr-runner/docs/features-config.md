@@ -69,16 +69,16 @@ imports. Defaults stay off — the operator turns a feature on in `features_json
 | `qa_agent_model_resolution` | `enabled` | on (`true`) | boolean | — |
 | `run_task_list_panel` | `enabled` | on (`true`) | boolean | — |
 | `mission_export` | `enabled` | on (`true`) | boolean | — |
-| `glass_modern` | `enabled` | off (`false`) | boolean | — |
+| `glass_modern` | `enabled` | on (`true`) | boolean | — |
 | `ops_tools` | `enabled` | off (`false`) | boolean | — |
-| `runner_engines` | `enabled` | off (`false`) | boolean | — |
+| `runner_engines` | `enabled` | on (`true`) | boolean | — |
 
 **Defaults on the operator's installation (2026-12-06).** Until 1.5.000 every new function shipped off. The
 operator turned the flags marked "on" above on in `features_defaults.json` to run them, and 1.5.000 ships the
 file as it is: the pinned tests (`tests/test_features_config.py` `ON_BY_DEFAULT`, `tests/features_cases.json`,
 `tests/fixtures/features_pinned.json`, `board_features_pinned.json`, `features_constants_pinned.txt`) follow
 it. A fresh installation that wants the old behaviour sets `{"<flag>": {"enabled": false}}` in `features_json`.
-`glass_modern`, `ops_tools` and `runner_engines` stay off. The flatten constants follow: with empty columns
+`glass_modern` and `runner_engines` are on from 1.6.000 (a fresh install showed the old look without them); `ops_tools` stays off, it opens operator actions and needs the untracked `data-tables/ops` folder. The flatten constants follow: with empty columns
 `plan_no_truncate` and `run_hygiene` flatten to `1`, next to `adaptive_split` `1`.
 
 `run_hygiene`, `event_schema_version`, `think_profiles`, `stats_popup`, `stats_engine_sampler` and
