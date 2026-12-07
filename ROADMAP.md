@@ -12,7 +12,7 @@ AHAWR runs long coding missions on local and cloud models: an Architect plans, a
 
 **1.0.0 · November 5, 2026** — Three executors behind one runner API: Claude Code, Codex and Hermes; the runner is ahawr-runner
 
-Current version: **1.5.000** · Missions completed: **31** · Missions in the queue: **3** · Next milestone: **After 1.0: any client in any role**
+Current version: **1.5.020** · Missions completed: **31** · Missions in the queue: **3** · Next milestone: **2.0.0: settings in the database, logic in Python, own workflow engine**
 
 The board shows every mission with its tasks, attempts, time, tokens and cost in five views (Projects, Kanban, Lanes, Sprint, Grid), a Guards tab with the guards of the dashboard, orders tasks by their dependencies, edits the plan and the project rules, and speaks English and Russian. QA runs on the host through a request queue; the mission queue moves to the board next.
 
@@ -211,6 +211,43 @@ after 0.12.0 · Reviewer calibration, retrieval quality and the dashboard on the
 - [x] Defaults: 17 flags are on in `features_defaults.json` on this installation (`glass_modern`, `ops_tools` and `runner_engines` stay off); the pinned tests and fixtures follow
 - [x] Release folder: containers import from `ahawr-runner/release`; `python -m ahawr_runner.release` promotes a tree, no image build
 - [~] usage-stats-cube (1.6.0): a separate reports database with its own tables, a Power-BI-like cube of engines, models and costs, saved views, XLSX export, a Reports tab; the mission is last in the queue
+- [x] 1.5.010: OpenCode runs store token totals under the Claude Code keys, so run statistics are the same for every engine (cli_engine._usage_of)
+- [x] Code review before 2.0 (docs/code-review-2.0.md): .env split approved, monster functions, repeated helpers, dead-code candidates; plan of the own workflow engine (docs/flow-engine-plan.md) with decisions D1 to D5
+- [x] 1.5.020: settings missions A1 to A3 created and queued (ahawr-settings-store-v1, ahawr-settings-screen-v1, ahawr-settings-migrate-env-v1)
+
+### Stage A of 2.0: one settings module, secrets and settings in the database — Next (December 2026 – January 2027)
+
+1.6.x · The .env shrinks from 107 names to about 15; tunables and secrets are edited in the dashboard · 0/0 milestones, 0%
+
+- [ ] ahawr-settings-store-v1 (A1): settings.py with a typed registry, table board.settings, encrypted secret table, API with version check, flag settings_store
+- [ ] ahawr-settings-screen-v1 (A2): Settings tab, secrets entry, the guards group (22 names) and one Telegram token
+- [ ] ahawr-settings-migrate-env-v1 (A3): all tunables and secrets out of .env, import-env command, switches to flags, dead and duplicate names deleted
+
+### Stage B of 2.0: the logic of the Code nodes moves to Python (n8n stays) — Later (Q1 2027)
+
+1.7.x · 57 Code nodes, 6 300 lines of JavaScript, become Python modules of the runner behind a flag per node, tested on golden fixtures cut from recorded executions · 0/0 milestones, 0%
+
+- [ ] B1 inventory and replay corpus of 300 executions; B2 Constants to settings and the database
+- [ ] B3 Build Worker, Architect and Reviewer run input; B4 Evaluate Architect and Reviewer, Plan Gate; B5 Split Task Notice, Create Part Missions; B6 persistence nodes and the rest
+
+### Stage C of 2.0: the engine AHAWR Flow — Later (Q1 – Q2 2027)
+
+1.8.x · Own executor for the 10 node types in use, schema flow in the reporting database with archiving, import and export of n8n JSON, replay and shadow proof of parity · 0/0 milestones, 0%
+
+- [ ] C1 model and importer, C2 executor, C3 expressions and Python code nodes with a thin Node sandbox only for expressions and imported JavaScript
+- [ ] C4 HTTP, Execute Workflow, Telegram through the runner, trigger nodes; C5 data tables, constants, variables; C6 persistence, Wait, retry, retention and archive; C7 API and CLI; C8 replay harness; C9 shadow mode
+
+### Stage D of 2.0: the Flows editor — Later (Q2 2027)
+
+1.9.x · Canvas, node forms, expression editor, executions viewer, versions with diff, in the Glass Modern style without a new JS dependency · 0/0 milestones, 0%
+
+- [ ] D1 read-only viewer and executions; D2 canvas editing and versions; D3 node forms and expression editor; D4 constants, variables, data tables; D5 test, pin data, retry; D6 diff, restore, import and export, QA contracts
+
+### 2.0.0: cutover and retirement of n8n — Later (Q2 – Q3 2027)
+
+2.0.0 · Run Manager, Update Mission Results and the main workflow move to the engine with dual run; n8n is stopped through host actions · 0/0 milestones, 0%
+
+- [ ] E1 Run Manager on the engine; E2 Update Mission Results; E3 main workflow, queue and Telegram; E4 retire n8n, delete the 49 patch files and the patch step of launch_mission.sh
 
 ### After 1.0.0: Parallel missions and Hermes parity — Later (2027)
 
@@ -240,6 +277,7 @@ after 1.0.0 · Several missions at once and Hermes parity · 0/4 milestones, 0%
 - Lessons library: built and released in 0.11.200 but OFF (`lessons_enabled`), and `lessons_scope.sql` (scope, promote) is not applied; decide when to switch it on. The rules of `ahawr-think-profiles` were copied from its mission by mistake.
 - Problem: a failed mission with `retry_failed` was relaunched every 5 minutes and re-reviewed the same stored Worker report (8 Reviewer runs on 2026-12-06); the retry flag is now spent after one retry, but a relaunch of a failed task still starts at the Reviewer of the stored report instead of a new Worker attempt: a patch of the live workflow is open.
 - Decision: the operator turned 17 feature flags on in `features_defaults.json`; 1.5.000 ships them on and the pinned tests follow. A fresh installation can switch each one off in `features_json`.
+- Decision (2026-12-07): the own workflow engine follows docs/flow-engine-plan.md; D1 own container ahawr-flow, D3 schema flow in the reporting database with archiving, D4 one generic JSON row table, D5 canvas without a library, D6 keep n8n JSON import and export; D2 thin Node sandbox only for expressions and imported code, new logic in Python (see the plan, section 3.4).
 
 ---
 Generated by `scripts/make_roadmap.py` from `docs/roadmap.json` · AHAWR

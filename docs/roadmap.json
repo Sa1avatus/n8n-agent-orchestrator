@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.5.000"
+        "1.5.020"
       ],
       [
         "Missions completed",
@@ -22,7 +22,7 @@
       ],
       [
         "Next milestone",
-        "After 1.0: any client in any role"
+        "2.0.0: settings in the database, logic in Python, own workflow engine"
       ]
     ],
     "text": "The board shows every mission with its tasks, attempts, time, tokens and cost in five views (Projects, Kanban, Lanes, Sprint, Grid), a Guards tab with the guards of the dashboard, orders tasks by their dependencies, edits the plan and the project rules, and speaks English and Russian. QA runs on the host through a request queue; the mission queue moves to the board next."
@@ -689,6 +689,119 @@
         [
           "go",
           "usage-stats-cube (1.6.0): a separate reports database with its own tables, a Power-BI-like cube of engines, models and costs, saved views, XLSX export, a Reports tab; the mission is last in the queue"
+        ],
+        [
+          "ok",
+          "1.5.010: OpenCode runs store token totals under the Claude Code keys, so run statistics are the same for every engine (cli_engine._usage_of)"
+        ],
+        [
+          "ok",
+          "Code review before 2.0 (docs/code-review-2.0.md): .env split approved, monster functions, repeated helpers, dead-code candidates; plan of the own workflow engine (docs/flow-engine-plan.md) with decisions D1 to D5"
+        ],
+        [
+          "ok",
+          "1.5.020: settings missions A1 to A3 created and queued (ahawr-settings-store-v1, ahawr-settings-screen-v1, ahawr-settings-migrate-env-v1)"
+        ]
+      ]
+    },
+    {
+      "s": "next",
+      "when": "December 2026 – January 2027",
+      "t": "Stage A of 2.0: one settings module, secrets and settings in the database",
+      "v": "1.6.x",
+      "d": "The .env shrinks from 107 names to about 15; tunables and secrets are edited in the dashboard",
+      "m": [
+        0,
+        0
+      ],
+      "items": [
+        [
+          "todo",
+          "ahawr-settings-store-v1 (A1): settings.py with a typed registry, table board.settings, encrypted secret table, API with version check, flag settings_store"
+        ],
+        [
+          "todo",
+          "ahawr-settings-screen-v1 (A2): Settings tab, secrets entry, the guards group (22 names) and one Telegram token"
+        ],
+        [
+          "todo",
+          "ahawr-settings-migrate-env-v1 (A3): all tunables and secrets out of .env, import-env command, switches to flags, dead and duplicate names deleted"
+        ]
+      ]
+    },
+    {
+      "s": "later",
+      "when": "Q1 2027",
+      "t": "Stage B of 2.0: the logic of the Code nodes moves to Python (n8n stays)",
+      "v": "1.7.x",
+      "d": "57 Code nodes, 6 300 lines of JavaScript, become Python modules of the runner behind a flag per node, tested on golden fixtures cut from recorded executions",
+      "m": [
+        0,
+        0
+      ],
+      "items": [
+        [
+          "todo",
+          "B1 inventory and replay corpus of 300 executions; B2 Constants to settings and the database"
+        ],
+        [
+          "todo",
+          "B3 Build Worker, Architect and Reviewer run input; B4 Evaluate Architect and Reviewer, Plan Gate; B5 Split Task Notice, Create Part Missions; B6 persistence nodes and the rest"
+        ]
+      ]
+    },
+    {
+      "s": "later",
+      "when": "Q1 – Q2 2027",
+      "t": "Stage C of 2.0: the engine AHAWR Flow",
+      "v": "1.8.x",
+      "d": "Own executor for the 10 node types in use, schema flow in the reporting database with archiving, import and export of n8n JSON, replay and shadow proof of parity",
+      "m": [
+        0,
+        0
+      ],
+      "items": [
+        [
+          "todo",
+          "C1 model and importer, C2 executor, C3 expressions and Python code nodes with a thin Node sandbox only for expressions and imported JavaScript"
+        ],
+        [
+          "todo",
+          "C4 HTTP, Execute Workflow, Telegram through the runner, trigger nodes; C5 data tables, constants, variables; C6 persistence, Wait, retry, retention and archive; C7 API and CLI; C8 replay harness; C9 shadow mode"
+        ]
+      ]
+    },
+    {
+      "s": "later",
+      "when": "Q2 2027",
+      "t": "Stage D of 2.0: the Flows editor",
+      "v": "1.9.x",
+      "d": "Canvas, node forms, expression editor, executions viewer, versions with diff, in the Glass Modern style without a new JS dependency",
+      "m": [
+        0,
+        0
+      ],
+      "items": [
+        [
+          "todo",
+          "D1 read-only viewer and executions; D2 canvas editing and versions; D3 node forms and expression editor; D4 constants, variables, data tables; D5 test, pin data, retry; D6 diff, restore, import and export, QA contracts"
+        ]
+      ]
+    },
+    {
+      "s": "later",
+      "when": "Q2 – Q3 2027",
+      "t": "2.0.0: cutover and retirement of n8n",
+      "v": "2.0.0",
+      "d": "Run Manager, Update Mission Results and the main workflow move to the engine with dual run; n8n is stopped through host actions",
+      "m": [
+        0,
+        0
+      ],
+      "items": [
+        [
+          "todo",
+          "E1 Run Manager on the engine; E2 Update Mission Results; E3 main workflow, queue and Telegram; E4 retire n8n, delete the 49 patch files and the patch step of launch_mission.sh"
         ]
       ]
     },
@@ -739,7 +852,8 @@
     "Problem: QA is executed by a host process with the operator's rights, and the Windows host fails about 100 tests for POSIX reasons (the regression baseline would be dirty): ahawr-qa-container moves QA into a Linux container without the Docker socket.",
     "Lessons library: built and released in 0.11.200 but OFF (`lessons_enabled`), and `lessons_scope.sql` (scope, promote) is not applied; decide when to switch it on. The rules of `ahawr-think-profiles` were copied from its mission by mistake.",
     "Problem: a failed mission with `retry_failed` was relaunched every 5 minutes and re-reviewed the same stored Worker report (8 Reviewer runs on 2026-12-06); the retry flag is now spent after one retry, but a relaunch of a failed task still starts at the Reviewer of the stored report instead of a new Worker attempt: a patch of the live workflow is open.",
-    "Decision: the operator turned 17 feature flags on in `features_defaults.json`; 1.5.000 ships them on and the pinned tests follow. A fresh installation can switch each one off in `features_json`."
+    "Decision: the operator turned 17 feature flags on in `features_defaults.json`; 1.5.000 ships them on and the pinned tests follow. A fresh installation can switch each one off in `features_json`.",
+    "Decision (2026-12-07): the own workflow engine follows docs/flow-engine-plan.md; D1 own container ahawr-flow, D3 schema flow in the reporting database with archiving, D4 one generic JSON row table, D5 canvas without a library, D6 keep n8n JSON import and export; D2 thin Node sandbox only for expressions and imported code, new logic in Python (see the plan, section 3.4)."
   ],
   "footer": "Generated by scripts/make_roadmap.py from docs/roadmap.json · AHAWR",
   "readme": {
