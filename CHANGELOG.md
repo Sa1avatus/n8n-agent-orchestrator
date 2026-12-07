@@ -5,6 +5,21 @@ LiteLLM, the dashboard and the missions. Newest first. Commit ids are in bracket
 
 Version: **1.5.000** (ahawr-runner `1.4.600` → `1.5.000`, 2026-11-19; `1.2.000` → `1.2.010`, 2026-11-16; `1.1.310` → `1.2.000`, 2026-11-16; `1.1.300` → `1.1.310`, 2026-11-14; `1.1.200` → `1.1.300`, 2026-11-14; `1.1.150` → `1.1.200`, 2026-11-14; `1.1.140` → `1.1.150`, 2026-11-13; `1.1.130` → `1.1.140`, 2026-11-13; `1.1.120` → `1.1.130`, 2026-11-13; `1.1.110` → `1.1.120`, 2026-11-11; `1.1.100` → `1.1.110`, 2026-11-10; `1.1.0` → `1.1.100`, 2026-11-10; `1.0.210` → `1.1.0`, 2026-11-09; `1.0.200` → `1.0.210`, 2026-11-09; `1.0.100` → `1.0.200`, 2026-11-08; `1.0.0` → `1.0.100`, 2026-11-07; `0.13.100` → `1.0.0`, 2026-11-05; `0.13.0` → `0.13.100`, 2026-11-03; `0.12.020` → `0.13.0`, 2026-11-03; `0.12.10` → `0.12.020`, 2026-11-03; `0.12.0` → `0.12.10`, 2026-11-02; `0.11.930` → `0.12.0`, 2026-11-02; `0.11.920` → `0.11.930`, 2026-10-31; `0.11.910` → `0.11.920`, 2026-10-30; `0.11.900` → `0.11.910`, 2026-10-30; `0.11.800` → `0.11.900`, 2026-10-30; `0.11.700` → `0.11.800`, 2026-10-29; `0.11.600` → `0.11.700`, 2026-10-28; `0.11.500` → `0.11.600`, 2026-10-28; `0.11.400` → `0.11.500`, 2026-10-28; `0.11.300` → `0.11.400`, 2026-10-27; `0.11.200` → `0.11.300`, 2026-10-27; `0.11.110` → `0.11.200`, 2026-10-27; `0.11.100` → `0.11.110`, 2026-10-27; `0.11.0` → `0.11.100`, 2026-10-27; `0.10.100` → `0.11.0`, 2026-10-27; `0.10.0` → `0.10.100`, 2026-10-23; `0.9.0` → `0.10.0`, 2026-10-23; `0.8.0` → `0.9.0`, 2026-10-21; `0.7.400` → `0.8.0`, 2026-10-21; `0.7.300` → `0.7.400`, 2026-10-19; `0.7.200` → `0.7.300`, 2026-10-19; `0.7.100` → `0.7.200`, 2026-10-19; `0.7.0` → `0.7.100`, 2026-10-19; `0.6.100` → `0.7.0`, 2026-10-19; `0.6.0` → `0.6.100`, 2026-10-19; `0.5.510` → `0.6.0`, 2026-10-18; `0.5.500` → `0.5.510`, 2026-10-18; `0.5.400` → `0.5.500`, 2026-10-18; `0.5.300` → `0.5.400`, 2026-10-18; `0.5.200` → `0.5.300`, 2026-10-18; `0.5.100` → `0.5.200`, 2026-10-18; `0.5.0` → `0.5.100`, 2026-10-17; `0.4.200` → `0.5.0`, 2026-10-17; `0.4.100` → `0.4.200`, 2026-10-15; `0.4.0` → `0.4.100`, 2026-10-15; `0.3.0` → `0.4.0`, 2026-10-14; `0.2.0` → `0.3.0`, 2026-10-12; `0.1.0` → `0.2.0` on 2026-10-06); the stack's single version number is the runner's, see the README section "Versioning". Rule: new functions raise the middle number by 1 (`0.4.0` → `0.5.0`); a bug-fix-only release raises the last number by 100 (`0.5.0` → `0.5.100`) and its entry lists the fixed bugs; every push adds an entry with the version and the changes.
 
+## 2026-12-07 (1.5.120)
+
+Bugs fixed:
+- OpenCode never compacted its context: the per-run `opencode.json` named no window for the model, so a Worker run grew to
+  194K and 213K tokens on a 256K window with no compaction. The config now carries `limit.context` and `limit.output`,
+  `compaction.reserved` (window minus the trigger of `context_probe.autocompact_trigger`, about 177K at 256K) and the runner's
+  summary sections as `agent.compaction.prompt`; the window comes from the provider row (`context_tokens`), the same source as
+  Claude Code. A provider without a stored window keeps the defaults of OpenCode (`cli_engine._compaction_plan`,
+  `opencode_config.CompactionPlan`).
+- `qa nightly` ran for over an hour and lost its result: the verdict file was written into the repository, which the QA
+  container mounts read-only (`Read-only file system`). It is now written to the `qa-runs` volume, which the dashboard reads
+  (`qa.NIGHTLY_VERDICT_PATH`).
+- Data change (not code): `context_tokens` of the providers `opencodestrata` (none) and `strata` (131072) set to 262144, the
+  window of the Strata container.
+
 ## 2026-12-07 (1.5.020)
 
 - Code review before 2.0: `docs/code-review-2.0.md` (`.env` of 107 names split into about 15 that stay, secrets and tunables in the

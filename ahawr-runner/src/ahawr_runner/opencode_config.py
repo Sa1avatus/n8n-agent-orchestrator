@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 CONFIG_ROOT_NAME = "ahawr-opencode-config"  # shortcut: temp root; configs live only for one run
@@ -26,6 +27,18 @@ ENV_VAR_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")  # same shape as cli_engine e
 #: built-in "openai" provider speaks the Responses API that local gateways do not serve
 COMPATIBLE_PACKAGE = "@ai-sdk/openai-compatible"
 VERSIONED_URL_RE = re.compile(r"/v\d+/?$")
+
+
+@dataclass(frozen=True)
+class CompactionPlan:
+    """The window of the model and the compaction OpenCode applies to it, in tokens. The numbers
+    come from the rule of the other engines (context_probe.autocompact_trigger): OpenCode
+    compacts when the context reaches ``window - reserved_tokens``."""
+
+    window_tokens: int
+    output_tokens: int
+    reserved_tokens: int
+    prompt: str = ""
 
 
 def _config_root(root: str | None) -> Path:
@@ -46,6 +59,7 @@ def build_opencode_config(
     model: str,
     api_key_env: str,
     root: str | None = None,
+    compaction: CompactionPlan | None = None,
 ) -> Path:
     """Create the run directory with its 0600 ``opencode.json`` and return the directory path.
 
@@ -74,6 +88,16 @@ def build_opencode_config(
             }
         },
     }
+    if compaction is not None:
+        # without a limit OpenCode does not know the window of a custom model and never compacts
+        models = config["provider"][provider_id]["models"]  # type: ignore[index]
+        models[model_id]["limit"] = {
+            "context": compaction.window_tokens,
+            "output": compaction.output_tokens,
+        }
+        config["compaction"] = {"auto": True, "prune": True, "reserved": compaction.reserved_tokens}
+        if compaction.prompt:
+            config["agent"] = {"compaction": {"prompt": compaction.prompt}}
     directory = config_dir_for_run(run_id, root)
     directory.mkdir(parents=True, exist_ok=True)
     config_path = directory / CONFIG_FILE_NAME

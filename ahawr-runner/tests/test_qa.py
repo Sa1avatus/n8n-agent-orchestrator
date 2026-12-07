@@ -285,3 +285,7 @@ def test_baseline_prints_failure_counts_and_the_written_baseline_path(
         "pytest: 1 failures\nruff: 0 failures\nbaseline: "
         f"{tmp_path / 'baseline.json'}\n"
     )
+
+
+def test_the_nightly_verdict_is_written_next_to_the_runs_not_into_the_read_only_tree() -> None:
+    assert qa.NIGHTLY_VERDICT_PATH.parent == qa.qa_stack.QA_RUNS_DIR

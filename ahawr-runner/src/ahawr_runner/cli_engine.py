@@ -27,12 +27,13 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from . import opencode_live
+from . import opencode_config, opencode_live
 from .claude_cli import Outcome
 from .claude_engine import STDERR_DETAIL_CHARS, STDERR_TAIL_CHARS, STREAM_LIMIT_BYTES
 from .cli_engine_spec import FAILURE_CLASSES, CliSpec, PromptMode, validate_cli_spec
 from .codex_config import SHELL_INCLUDE_ONLY
-from .config import ProviderProfile, Settings, provider_key
+from .config import DEFAULT_MAX_OUTPUT_TOKENS, ProviderProfile, Settings, provider_key
+from .context_probe import MIN_TRIGGER_TOKENS, autocompact_trigger
 from .engine_events import OTHER, TRANSIENT
 from .events import _clip
 from .features_config import FEATURE_DEFAULTS
@@ -193,7 +194,10 @@ class CliEngine:
         live: opencode_live.LiveServer | None = None
         try:
             #: the build is inside the try so a directory left by a failed write is also removed
-            config_dir = _run_config_dir(env, model, run_id)
+            profile = manager.provider_profile(provider_name)
+            config_dir = _run_config_dir(
+                env, model, run_id, _compaction_plan(profile, manager.settings)
+            )
             config_path = str(config_dir / CONFIG_FILE_NAME) if config_dir is not None else ""
             with tempfile.TemporaryDirectory(prefix="cli-prompt-") as prompt_dir:
                 prompt_path = Path(prompt_dir) / "prompt.txt"
@@ -428,7 +432,35 @@ def _child_model(model: str, provider_name: str) -> str:
     return f"{provider}{MODEL_SEPARATOR}{name}"
 
 
-def _run_config_dir(env: dict[str, str] | None, model: str, run_id: str) -> Path | None:
+def _compaction_plan(
+    profile: ProviderProfile | None, settings: Settings
+) -> opencode_config.CompactionPlan | None:
+    """OpenCode compacts by the rule of the other engines: the window the provider row stores
+    (window_env puts it in CLAUDE_CODE_AUTO_COMPACT_WINDOW) and the trigger of
+    context_probe.autocompact_trigger; the summary sections are the runner's compact instructions.
+    None when the provider has no stored window: OpenCode then keeps its own defaults."""
+    raw = profile.env.get("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "") if profile is not None else ""
+    if profile is None or not raw.isdigit() or int(raw) <= 0:
+        return None
+    window = int(raw)
+    trigger = autocompact_trigger(window, profile)
+    if trigger < MIN_TRIGGER_TOKENS:
+        return None
+    use_prompt = settings.local_compact_instructions and profile.isolates_credentials
+    return opencode_config.CompactionPlan(
+        window_tokens=window,
+        output_tokens=profile.max_output_tokens or DEFAULT_MAX_OUTPUT_TOKENS,
+        reserved_tokens=window - trigger,
+        prompt=settings.compact_instructions if use_prompt else "",
+    )
+
+
+def _run_config_dir(
+    env: dict[str, str] | None,
+    model: str,
+    run_id: str,
+    compaction: opencode_config.CompactionPlan | None = None,
+) -> Path | None:
     """The private config directory of this run's child, keyed by the run id under a temp root
     (opencode_config.py:config_dir_for_run), never the shared ``~/.config/opencode`` of the host.
     None when the row names no variables at all: a row without env_vars has no base URL or key to
@@ -444,7 +476,9 @@ def _run_config_dir(env: dict[str, str] | None, model: str, run_id: str) -> Path
     if not base_url_env or not api_key_env:
         return None
     provider_id, _ = split_model(model)
-    return build_opencode_config(run_id, provider_id, env[base_url_env], model, api_key_env)
+    return build_opencode_config(
+        run_id, provider_id, env[base_url_env], model, api_key_env, compaction=compaction
+    )
 
 
 def _redacted_command(spec: CliSpec, argv: list[str], env: dict[str, str] | None) -> str:

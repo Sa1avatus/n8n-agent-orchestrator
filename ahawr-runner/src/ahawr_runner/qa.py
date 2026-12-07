@@ -35,7 +35,10 @@ from .roles_config import effective_roles, resolve
 
 log = logging.getLogger("ahawr_runner.qa")
 
-NIGHTLY_VERDICT_PATH = qa_stack.CLAUDE_RUNNER_DIR / "qa" / "nightly-verdict.json"
+# the QA container mounts the repository read-only: the verdict goes next to the runs (the qa-runs
+# volume, which the dashboard reads), not into the tree (a full nightly run ended with
+# "Read-only file system" on 2026-12-07)
+NIGHTLY_VERDICT_PATH = qa_stack.QA_RUNS_DIR / "nightly-verdict.json"
 PROFILES_PATH = qa_stack.CLAUDE_RUNNER_DIR / "qa" / "projects.yaml"
 API_ROUTES_PATH = qa_stack.CLAUDE_RUNNER_DIR / "qa" / "api_routes.yaml"
 REGRESSION_RUNS_DIR = qa_stack.QA_RUNS_DIR

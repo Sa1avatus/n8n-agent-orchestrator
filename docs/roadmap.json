@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.5.020"
+        "1.5.120"
       ],
       [
         "Missions completed",
@@ -701,6 +701,10 @@
         [
           "ok",
           "1.5.020: settings missions A1 to A3 created and queued (ahawr-settings-store-v1, ahawr-settings-screen-v1, ahawr-settings-migrate-env-v1)"
+        ],
+        [
+          "ok",
+          "1.5.120: OpenCode compacts by the same rule as the other engines (window of the provider row, trigger of autocompact_trigger, runner summary sections); the nightly QA verdict is written to the qa-runs volume"
         ]
       ]
     },
