@@ -34,6 +34,7 @@ from ahawr_runner.provider_api_types import (
     get_api_type,
     worker_warning,
 )
+from ahawr_runner.engine_route import split_route
 from ahawr_runner.provider_registry import (
     OPENCODE_ENGINE_FLAG,
     available_templates,
@@ -239,7 +240,9 @@ def _expected(value: Any) -> str:
 
 def _roles_providers(value: Any) -> set[str]:
     if isinstance(value, str):
-        return {split_model(value)[0]} if MODEL_SEPARATOR in value else set()
+        if MODEL_SEPARATOR not in value:
+            return set()
+        return {split_route(split_model(value)[0])[0]}
     if isinstance(value, dict):
         children: list[Any] = list(value.values())
     elif isinstance(value, list):

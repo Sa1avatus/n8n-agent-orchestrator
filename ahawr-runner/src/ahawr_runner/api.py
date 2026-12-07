@@ -9,7 +9,7 @@ import hmac
 import logging
 import os
 import shutil
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -42,10 +42,11 @@ from .cli_engine_spec import opencode_gate_open
 from .config import OPENCODE_TEMPLATE_NAMES, Settings
 from .engine_builtins import register_builtin_engines
 from .engine_contract import registered_engine_names
+from .engine_login import EngineLogin, LoginError, engine_login_enabled
 from .features_config import parse_features
 from .guards import Notifier
 from .handoff import session_digest
-from .hermes_gateway import GATEWAY_PORT, GatewaySupervisor
+from .hermes_gateway import GATEWAY_PORT, GatewaySupervisor, gateway_key_of
 from .host_actions import (
     TIER_CONFIRM,
     HostActionRequest,
@@ -154,6 +155,10 @@ class HostActionResultBody(BaseModel):
 
 class HostActionOperatorBody(BaseModel):
     approved: bool
+
+
+class EngineLoginCodeBody(BaseModel):
+    code: str
 
 
 class BatchRunBody(BaseModel):
@@ -466,12 +471,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # adapters their gate in settings disables (engine_builtins.register_builtin_engines)
     register_builtin_engines(settings)
     host_actions_on = host_actions_enabled()
+    engine_login_on = engine_login_enabled()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         manager = RunManager(settings)
         app.state.manager = manager
         app.state.qa_requests = QaRequestStore(str(settings.data_dir / "qa_requests.json"))
+        if engine_login_on:
+            app.state.engine_login = EngineLogin()
         if host_actions_on:
             app.state.host_actions = HostActionStore(str(settings.data_dir / "host_actions.json"))
         # the board's stats routes read the run data through the manager, so
@@ -535,7 +543,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         gateway_task = None
         # the Hermes gateway under the runner (hermes_gateway.py)
         if settings.hermes_gateway_enabled:
-            gateway_key = os.environ.get("CLAUDE_RUNNER_HERMES_GATEWAY_KEY", "")
+            gateway_key = gateway_key_of(os.environ)
             if gateway_key:
                 gateway_task = asyncio.create_task(
                     GatewaySupervisor(
@@ -550,7 +558,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     ).run()
                 )
             else:
-                logger.error("Hermes gateway is on but CLAUDE_RUNNER_HERMES_GATEWAY_KEY is empty")
+                logger.error("Hermes gateway is on but its key cannot be set")
         try:
             yield
         finally:
@@ -566,7 +574,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app.state.provider_poll_stop.set()
             await manager.shutdown()
 
-    app = FastAPI(title="ahawr-runner", version="1.5.120", lifespan=lifespan)
+    app = FastAPI(title="ahawr-runner", version="1.7.000", lifespan=lifespan)
 
     def authorize(authorization: str = Header(default="")) -> None:
         if not settings.api_key:
@@ -1014,5 +1022,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 if body.approved:
                     return asdict(host_store(request).confirm(action_id))
                 return asdict(host_store(request).reject(action_id))
+
+    if engine_login_on:
+
+        def login_of(request: Request) -> EngineLogin:
+            return request.app.state.engine_login  # type: ignore[no-any-return]
+
+        def login_answer(call: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+            try:
+                return call()
+            except LoginError as exc:
+                raise RunnerError(exc.code, exc.message, exc.status) from None
+
+        @app.get("/v1/engine-login/{engine}", dependencies=[Depends(authorize_operator)])
+        def engine_login_status(engine: str, request: Request) -> dict[str, Any]:
+            return login_answer(lambda: login_of(request).status(engine))
+
+        @app.post("/v1/engine-login/{engine}/start", dependencies=[Depends(authorize_operator)])
+        async def engine_login_start(engine: str, request: Request) -> dict[str, Any]:
+            return login_answer(lambda: login_of(request).start(engine))
+
+        @app.post("/v1/engine-login/{engine}/code", dependencies=[Depends(authorize_operator)])
+        async def engine_login_code(engine: str, request: Request) -> dict[str, Any]:
+            body = await _json_body(request, EngineLoginCodeBody)
+            return login_answer(lambda: login_of(request).submit_code(engine, body.code))
+
+        @app.post("/v1/engine-login/{engine}/cancel", dependencies=[Depends(authorize_operator)])
+        async def engine_login_cancel(engine: str, request: Request) -> dict[str, Any]:
+            return login_answer(lambda: login_of(request).cancel(engine))
 
     return app

@@ -23,6 +23,23 @@ from ahawr_runner.config import Settings  # noqa: E402
 
 FAKE = Path(__file__).with_name("fake_claude.py")
 
+# These tests read operator scripts from data-tables/ops, a folder that is not in Git (CLAUDE.md,
+# "Where things are"); on a fresh clone pytest could not even collect them.
+_OPS_DIR = Path(__file__).resolve().parents[2] / "data-tables" / "ops"
+_NEEDS_OPS_DIR = (
+    "test_architect_dependencies.py",
+    "test_features_config_patch.py",
+    "test_hermes_role_profile_patch.py",
+    "test_host_actions_worker.py",
+    "test_overrides_config_patch.py",
+    "test_queue_board.py",
+    "test_queue_board_contract.py",
+    "test_queue_watch_flag.py",
+    "test_roles_config_patch.py",
+    "test_thinking_config_patch.py",
+)
+collect_ignore = [] if (_OPS_DIR / "queue_board.py").is_file() else list(_NEEDS_OPS_DIR)
+
 
 class RolesBoard:
     """A board whose only config is roles_json: the global text and one mission's text."""

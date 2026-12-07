@@ -194,3 +194,15 @@ def test_render_config_limits_toolsets_and_sets_the_compression_trigger() -> Non
     assert config["compression"] == {"threshold_tokens": 90000}
     plain = json.loads(hermes_gateway.render_config({}, "local"))
     assert "platform_toolsets" not in plain and "compression" not in plain
+
+
+def test_gateway_key_of_keeps_a_set_key_and_makes_one_when_empty() -> None:
+    from ahawr_runner.hermes_gateway import GATEWAY_KEY_VAR, gateway_key_of
+
+    given = {GATEWAY_KEY_VAR: " set-by-operator "}
+    assert gateway_key_of(given) == "set-by-operator"
+    empty: dict[str, str] = {GATEWAY_KEY_VAR: ""}
+    made = gateway_key_of(empty)
+    assert len(made) >= 32
+    assert empty[GATEWAY_KEY_VAR] == made
+    assert gateway_key_of(empty) == made

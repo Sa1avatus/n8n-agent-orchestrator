@@ -230,6 +230,22 @@ def test_build_guards_registers_all_six_when_master_on() -> None:
                      "host_heartbeat", "tg_relay"]
 
 
+def test_mission_notice_reads_reviews_from_the_board_by_state_namespace() -> None:
+    # the mission_notice guard read its reviews from the ops store, which has no
+    # events(): every "mission not completed" line failed the guard (2026-12-07)
+    from ahawr_runner.board import InMemoryBoardStore, Mission
+    from ahawr_runner.dashboard import _BoardEventSource, _mission_events
+
+    board = InMemoryBoardStore()
+    board._missions["m1"] = Mission(mission_id="m1", state_namespace="ns1")
+    board.append_event("ns1", {"event_type": "review_parsed", "review_score": 40})
+
+    events = _BoardEventSource(board).events("m1")
+
+    assert [e["review_score"] for e in events] == [40]
+    assert _mission_events({}).events("m1") == []
+
+
 async def test_dry_run_logs_notice_without_sending(caplog: pytest.LogCaptureFixture) -> None:
     token = "1234567890-AbCdEfGhIjK"
     chat_id = "424242"

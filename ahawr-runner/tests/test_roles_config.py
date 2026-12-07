@@ -37,6 +37,8 @@ MESSAGE_FRAGMENTS = {
     "array_model": "model must be a string",
     "object_model": "model must be a string",
     "unknown_provider": "unknown provider",
+    "unknown_engine": "unknown engine",
+    "route_needs_provider": "needs a provider",
     "empty_model": "has no model name",
     "empty_value": "has no model name",
     "too_many_keys": "keys, at most",

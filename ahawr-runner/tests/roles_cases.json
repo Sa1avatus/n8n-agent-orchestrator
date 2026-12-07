@@ -220,6 +220,36 @@
       "warnings": []
     },
     {
+      "name": "valid_route",
+      "input": "{\"worker\": {\"1\": \"local@codex/qwen\"}}",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "name": "valid_own_account_route",
+      "input": "{\"worker\": {\"1\": \"@codex/gpt-5.6-terra\"}}",
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "name": "route_unknown_engine",
+      "input": "{\"worker\": {\"1\": \"local@vim/qwen\"}}",
+      "errors": [{"code": "unknown_engine", "role": "worker", "element": "1"}],
+      "warnings": []
+    },
+    {
+      "name": "route_needs_provider",
+      "input": "{\"worker\": {\"1\": \"@hermes/qwen\"}}",
+      "errors": [{"code": "route_needs_provider", "role": "worker", "element": "1"}],
+      "warnings": []
+    },
+    {
+      "name": "route_unknown_provider",
+      "input": "{\"worker\": {\"1\": \"nope@codex/qwen\"}}",
+      "errors": [{"code": "unknown_provider", "role": "worker", "element": "1"}],
+      "warnings": []
+    },
+    {
       "name": "unknown_provider",
       "input": "{\"worker\": {\"1\": \"nope/haiku\"}}",
       "errors": [

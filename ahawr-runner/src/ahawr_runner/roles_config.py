@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .board import BoardStore
+from .engine_route import RouteError, check_engine, split_route
 
 MODEL_SEPARATOR = "/"
 OPTIONS_KEY = "options"
@@ -164,7 +165,13 @@ def _check_model(role: str, element: str, model: Any, providers: Collection[str]
     provider, name = split_model(model)
     if not name:
         return [f"role {role!r}, {element}: model {model!r} has no model name after the provider"]
-    if provider not in providers:
+    server, engine = split_route(provider)
+    if engine:
+        try:
+            check_engine(server, engine)
+        except RouteError as exc:
+            return [f"role {role!r}, {element}: {exc}"]
+    if server not in providers and (server or not engine):
         return [f"role {role!r}, {element}: unknown provider {provider!r}"]
     return []
 

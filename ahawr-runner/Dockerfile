@@ -1,23 +1,24 @@
 # ahawr-runner: Hermes-compatible /v1/runs API over the Claude Code CLI.
 FROM node:22-bookworm-slim
 
-# Pin for reproducible builds, e.g. --build-arg CLAUDE_CODE_VERSION=2.1.283
-ARG CLAUDE_CODE_VERSION=latest #2.1.325
+# Engine versions: a channel (stable, latest) or a number. `python scripts/setup_env.py` writes the latest stable numbers
+# into .env (scripts/engine_versions.py), so a new release rebuilds the install layer instead of hitting the cache.
+ARG CLAUDE_CODE_VERSION=stable
 # Claude Code is installed unless --build-arg INSTALL_CLAUDE_CODE=false (an image for the Codex or Hermes engine
 # only); a run that needs it then fails with cli_unavailable.
 ARG INSTALL_CLAUDE_CODE=true
 # Optional Codex CLI, installed only with --build-arg INSTALL_CODEX_CLI=true; the pin is used then.
 ARG INSTALL_CODEX_CLI=true
-ARG CODEX_CLI_VERSION=0.159.0
+ARG CODEX_CLI_VERSION=latest
 # Optional Hermes agent (the engine behind the HERMES provider), from its repository at a release tag, only with
 # --build-arg INSTALL_HERMES=true; the runner starts its gateway (hermes_gateway.py).
 ARG INSTALL_HERMES=true
-ARG HERMES_REF=v2026.9.14
+ARG HERMES_REF=latest
 # Toolchains the Worker needs to build/test your project, e.g. "python3-pip make g++"
 ARG EXTRA_APT_PACKAGES=""
 # Optional OpenCode CLI (the engine behind the opencode provider), installed only with --build-arg OPENCODE_VERSION=<pin>;
 # empty by default, so the default image is unchanged. npm is the package tool the node image already ships.
-ARG OPENCODE_VERSION="1.19.6"
+ARG OPENCODE_VERSION=latest
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -31,7 +32,7 @@ RUN apt-get update \
 
 # Before the runner code is copied: a change of the code does not rebuild this layer.
 ENV UV_PYTHON_INSTALL_DIR=/opt/python
-RUN if [ "$INSTALL_HERMES" = "true" ]; then       python3 -m venv /tmp/uvvenv && /tmp/uvvenv/bin/pip install --no-cache-dir uv       && git clone --depth 1 --branch "$HERMES_REF" https://github.com/NousResearch/hermes-agent.git /opt/hermes       && cd /opt/hermes       && UV_PROJECT_ENVIRONMENT=/opt/hermes/venv /tmp/uvvenv/bin/uv sync --frozen --no-dev --extra anthropic --python 3.12       && /tmp/uvvenv/bin/uv pip install --python /opt/hermes/venv/bin/python aiohttp==3.14.3 brotlicffi       && rm -rf /tmp/uvvenv /opt/hermes/.git;     fi
+RUN if [ "$INSTALL_HERMES" = "true" ]; then       python3 -m venv /tmp/uvvenv && /tmp/uvvenv/bin/pip install --no-cache-dir uv       && ref="$HERMES_REF" && if [ "$ref" = latest ]; then ref=$(curl -fsSL https://api.github.com/repos/NousResearch/hermes-agent/releases/latest | python3 -c "import json,sys; print(json.load(sys.stdin)['tag_name'])"); fi       && git clone --depth 1 --branch "$ref" https://github.com/NousResearch/hermes-agent.git /opt/hermes       && cd /opt/hermes       && UV_PROJECT_ENVIRONMENT=/opt/hermes/venv /tmp/uvvenv/bin/uv sync --frozen --no-dev --extra anthropic --python 3.14       && /tmp/uvvenv/bin/uv pip install --python /opt/hermes/venv/bin/python aiohttp==3.14.3 brotlicffi       && rm -rf /tmp/uvvenv /opt/hermes/.git;     fi
 
 # Optional OpenCode CLI, same rule as Hermes: before the COPY, so the runner code does not rebuild this layer.
 # shortcut: not verified offline (no build here, npm pin opencode-ai untested), the operator checks it in the T026 build and smoke run.

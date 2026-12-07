@@ -165,6 +165,12 @@ def runner_board(
     return _make_runner_board(tmp_path, fake_post, fake_get)
 
 
+@pytest.fixture(autouse=True)
+def runner_engines_flag_default_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The shipped default is on (1.6.000); the tests of the plain list pin the stand-alone path."""
+    monkeypatch.setitem(FEATURE_DEFAULTS, RUNNER_ENGINES_FLAG, {"enabled": False})
+
+
 @pytest.fixture
 def runner_engines_flag_on(monkeypatch: pytest.MonkeyPatch) -> None:
     """The flag of the runner-engines task is not declared in features_defaults.json yet, so

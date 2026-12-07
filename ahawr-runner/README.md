@@ -398,7 +398,7 @@ Check: `docker exec ahawr-runner claude auth status` prints `loggedIn: true`.
 4. Make the provider use it: `CLAUDE_RUNNER_PROVIDER_<NAME>__ENGINE=codex` and `CLAUDE_RUNNER_PROVIDER_<NAME>__CODEX_AUTH=chatgpt`. Each run gets a copy of `auth.json` in its own Codex home and a token the CLI refreshed is written back to the login folder. `CODEX_LOGIN_HOME` changes the folder (default `/home/node/.claude/codex-login`). A run without a usable login ends as `codex_not_logged_in`.
 5. The model names come from your subscription, not from the API list: `docker exec` a `codex exec` once and read `models_cache.json` in its Codex home, or ask the Codex CLI. An unknown name only gives a warning in the run events.
 
-Codex runs its commands in a bubblewrap sandbox, which needs user namespaces: the `ahawr-runner` service in `docker-compose.yml` sets `security_opt: seccomp=./data-tables/ops/seccomp/ahawr-runner-userns.json` (the Docker default profile plus `unshare`, `setns`, `clone`, `clone3`, `mount`, `umount2`, `pivot_root`). Without it every Codex shell command fails with `No permissions to create a new namespace`. To try Codex on the local model instead of the subscription, use a provider with `CODEX_AUTH=api_key` and the local server's `/v1` as `CODEX_BASE_URL` (compose block `CODEXLOCAL`).
+Codex runs its commands in a bubblewrap sandbox, which needs user namespaces: the `ahawr-runner` service in `docker-compose.yml` sets `security_opt: seccomp=./ahawr-runner/seccomp/ahawr-runner-userns.json` (the Docker default profile plus `unshare`, `setns`, `clone`, `clone3`, `mount`, `umount2`, `pivot_root`). Without it every Codex shell command fails with `No permissions to create a new namespace`. To try Codex on the local model instead of the subscription, add the server as a provider in the dashboard and use `<provider>@codex` (see [env-setup](../docs/env-setup.md)).
 
 To sign out of Codex, delete `/home/node/.claude/codex-login/auth.json`. To use an API key instead, leave `CODEX_AUTH` unset (`api_key`).
 
@@ -431,18 +431,9 @@ CLAUDE_RUNNER_PROVIDER_CODEX__OPENAI_API_KEY=<the key, set in .env by hand>
 
 Then point the role at the provider in `hermes_config` (for example `worker_provider=codex`) and set the role's model to an OpenAI model name.
 
-**Local llama-server (`/v1/responses`).** llama-server serves the Responses API, which Codex uses. The key is the value of `LLAMACPP_API_KEY` in `.env` (`none` if the server has no key). The Codex process does not inherit the container's environment, so the block carries its own copy, named by `CODEX_API_KEY_VAR`:
+**One provider, any engine.** A model server is added once in the dashboard (Providers: address, key, models) and the engine is named where it is used: `<provider>@claude`, `@codex`, `@hermes` or `@opencode` (`llama@codex` talks to the server's `/v1/responses`). `@claude` and `@codex` without a provider use the engine's own sign-in. See [env-setup](../docs/env-setup.md).
 
-```
-CLAUDE_RUNNER_PROVIDER_CODEXLOCAL__ENGINE=codex
-CLAUDE_RUNNER_PROVIDER_CODEXLOCAL__CODEX_BASE_URL=http://host.docker.internal:8033/v1
-CLAUDE_RUNNER_PROVIDER_CODEXLOCAL__CODEX_API_KEY_VAR=LLAMACPP_API_KEY
-CLAUDE_RUNNER_PROVIDER_CODEXLOCAL__LLAMACPP_API_KEY=<same value as LLAMACPP_API_KEY>
-```
-
-Open point: the port. `docker-compose.yml` defaults `LLAMACPP_API_BASE` to 8080, while the examples here use 8033 (the context probe port). Confirm which port serves `/v1/responses` before relying on the URL. The server's own key handling is not yet checked against a real run.
-
-**Docker build argument.** The Codex CLI is not in the default image. Build it with `INSTALL_CODEX_CLI=true`; `CODEX_CLI_VERSION` pins the version (default `0.159.0`):
+**Docker build argument.** The Codex CLI is in the default image (`INSTALL_CODEX_CLI=true`); `CODEX_CLI_VERSION` is the latest stable release written into `.env` by `scripts/setup_env.py` (`latest` when empty):
 
 ```
 docker compose build --build-arg INSTALL_CODEX_CLI=true ahawr-runner

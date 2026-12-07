@@ -18,7 +18,8 @@ import json
 import logging
 import os
 import re
-from collections.abc import Callable, Mapping
+import secrets
+from collections.abc import Callable, Mapping, MutableMapping
 from pathlib import Path
 
 from .config import ProviderProfile
@@ -29,6 +30,7 @@ log = logging.getLogger(__name__)
 GATEWAY_PORT = 8642
 CONFIG_FILE_NAME = "config.yaml"
 KEY_ENV_PREFIX = "AHAWR_PROVIDER_KEY_"
+GATEWAY_URL_VAR = "CLAUDE_RUNNER_HERMES_GATEWAY_URL"
 KEY_VARS = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY")
 BASE_URL_VAR = "ANTHROPIC_BASE_URL"
 # shortcut: every runner profile is an Anthropic endpoint; map api_type for an OpenAI-only one
@@ -224,3 +226,17 @@ class GatewaySupervisor:
         except TimeoutError:
             proc.kill()
             await proc.wait()
+
+
+GATEWAY_KEY_VAR = "CLAUDE_RUNNER_HERMES_GATEWAY_KEY"
+
+
+def gateway_key_of(env: MutableMapping[str, str]) -> str:
+    """The bearer key of the gateway. The gateway listens on the loopback of this container only,
+    so when no key is set a random one is made and put into ``env``, where the Hermes providers
+    read it by the variable name they carry; nothing outside the container needs to know it."""
+    key = env.get(GATEWAY_KEY_VAR, "").strip()
+    if not key:
+        key = secrets.token_urlsafe(32)
+        env[GATEWAY_KEY_VAR] = key
+    return key

@@ -3,7 +3,58 @@
 Notable changes to the AHAWR stack: n8n workflows, `claude-runner`, `ahawr-retrieval`,
 LiteLLM, the dashboard and the missions. Newest first. Commit ids are in brackets.
 
-Version: **1.5.000** (ahawr-runner `1.4.600` → `1.5.000`, 2026-11-19; `1.2.000` → `1.2.010`, 2026-11-16; `1.1.310` → `1.2.000`, 2026-11-16; `1.1.300` → `1.1.310`, 2026-11-14; `1.1.200` → `1.1.300`, 2026-11-14; `1.1.150` → `1.1.200`, 2026-11-14; `1.1.140` → `1.1.150`, 2026-11-13; `1.1.130` → `1.1.140`, 2026-11-13; `1.1.120` → `1.1.130`, 2026-11-13; `1.1.110` → `1.1.120`, 2026-11-11; `1.1.100` → `1.1.110`, 2026-11-10; `1.1.0` → `1.1.100`, 2026-11-10; `1.0.210` → `1.1.0`, 2026-11-09; `1.0.200` → `1.0.210`, 2026-11-09; `1.0.100` → `1.0.200`, 2026-11-08; `1.0.0` → `1.0.100`, 2026-11-07; `0.13.100` → `1.0.0`, 2026-11-05; `0.13.0` → `0.13.100`, 2026-11-03; `0.12.020` → `0.13.0`, 2026-11-03; `0.12.10` → `0.12.020`, 2026-11-03; `0.12.0` → `0.12.10`, 2026-11-02; `0.11.930` → `0.12.0`, 2026-11-02; `0.11.920` → `0.11.930`, 2026-10-31; `0.11.910` → `0.11.920`, 2026-10-30; `0.11.900` → `0.11.910`, 2026-10-30; `0.11.800` → `0.11.900`, 2026-10-30; `0.11.700` → `0.11.800`, 2026-10-29; `0.11.600` → `0.11.700`, 2026-10-28; `0.11.500` → `0.11.600`, 2026-10-28; `0.11.400` → `0.11.500`, 2026-10-28; `0.11.300` → `0.11.400`, 2026-10-27; `0.11.200` → `0.11.300`, 2026-10-27; `0.11.110` → `0.11.200`, 2026-10-27; `0.11.100` → `0.11.110`, 2026-10-27; `0.11.0` → `0.11.100`, 2026-10-27; `0.10.100` → `0.11.0`, 2026-10-27; `0.10.0` → `0.10.100`, 2026-10-23; `0.9.0` → `0.10.0`, 2026-10-23; `0.8.0` → `0.9.0`, 2026-10-21; `0.7.400` → `0.8.0`, 2026-10-21; `0.7.300` → `0.7.400`, 2026-10-19; `0.7.200` → `0.7.300`, 2026-10-19; `0.7.100` → `0.7.200`, 2026-10-19; `0.7.0` → `0.7.100`, 2026-10-19; `0.6.100` → `0.7.0`, 2026-10-19; `0.6.0` → `0.6.100`, 2026-10-19; `0.5.510` → `0.6.0`, 2026-10-18; `0.5.500` → `0.5.510`, 2026-10-18; `0.5.400` → `0.5.500`, 2026-10-18; `0.5.300` → `0.5.400`, 2026-10-18; `0.5.200` → `0.5.300`, 2026-10-18; `0.5.100` → `0.5.200`, 2026-10-18; `0.5.0` → `0.5.100`, 2026-10-17; `0.4.200` → `0.5.0`, 2026-10-17; `0.4.100` → `0.4.200`, 2026-10-15; `0.4.0` → `0.4.100`, 2026-10-15; `0.3.0` → `0.4.0`, 2026-10-14; `0.2.0` → `0.3.0`, 2026-10-12; `0.1.0` → `0.2.0` on 2026-10-06); the stack's single version number is the runner's, see the README section "Versioning". Rule: new functions raise the middle number by 1 (`0.4.0` → `0.5.0`); a bug-fix-only release raises the last number by 100 (`0.5.0` → `0.5.100`) and its entry lists the fixed bugs; every push adds an entry with the version and the changes.
+Version: **1.7.000** (ahawr-runner `1.6.000` → `1.7.000`, 2026-12-07; ahawr-runner `1.5.120` → `1.6.000`, 2026-12-07; ahawr-runner `1.4.600` → `1.5.000`, 2026-11-19; `1.2.000` → `1.2.010`, 2026-11-16; `1.1.310` → `1.2.000`, 2026-11-16; `1.1.300` → `1.1.310`, 2026-11-14; `1.1.200` → `1.1.300`, 2026-11-14; `1.1.150` → `1.1.200`, 2026-11-14; `1.1.140` → `1.1.150`, 2026-11-13; `1.1.130` → `1.1.140`, 2026-11-13; `1.1.120` → `1.1.130`, 2026-11-13; `1.1.110` → `1.1.120`, 2026-11-11; `1.1.100` → `1.1.110`, 2026-11-10; `1.1.0` → `1.1.100`, 2026-11-10; `1.0.210` → `1.1.0`, 2026-11-09; `1.0.200` → `1.0.210`, 2026-11-09; `1.0.100` → `1.0.200`, 2026-11-08; `1.0.0` → `1.0.100`, 2026-11-07; `0.13.100` → `1.0.0`, 2026-11-05; `0.13.0` → `0.13.100`, 2026-11-03; `0.12.020` → `0.13.0`, 2026-11-03; `0.12.10` → `0.12.020`, 2026-11-03; `0.12.0` → `0.12.10`, 2026-11-02; `0.11.930` → `0.12.0`, 2026-11-02; `0.11.920` → `0.11.930`, 2026-10-31; `0.11.910` → `0.11.920`, 2026-10-30; `0.11.900` → `0.11.910`, 2026-10-30; `0.11.800` → `0.11.900`, 2026-10-30; `0.11.700` → `0.11.800`, 2026-10-29; `0.11.600` → `0.11.700`, 2026-10-28; `0.11.500` → `0.11.600`, 2026-10-28; `0.11.400` → `0.11.500`, 2026-10-28; `0.11.300` → `0.11.400`, 2026-10-27; `0.11.200` → `0.11.300`, 2026-10-27; `0.11.110` → `0.11.200`, 2026-10-27; `0.11.100` → `0.11.110`, 2026-10-27; `0.11.0` → `0.11.100`, 2026-10-27; `0.10.100` → `0.11.0`, 2026-10-27; `0.10.0` → `0.10.100`, 2026-10-23; `0.9.0` → `0.10.0`, 2026-10-23; `0.8.0` → `0.9.0`, 2026-10-21; `0.7.400` → `0.8.0`, 2026-10-21; `0.7.300` → `0.7.400`, 2026-10-19; `0.7.200` → `0.7.300`, 2026-10-19; `0.7.100` → `0.7.200`, 2026-10-19; `0.7.0` → `0.7.100`, 2026-10-19; `0.6.100` → `0.7.0`, 2026-10-19; `0.6.0` → `0.6.100`, 2026-10-19; `0.5.510` → `0.6.0`, 2026-10-18; `0.5.500` → `0.5.510`, 2026-10-18; `0.5.400` → `0.5.500`, 2026-10-18; `0.5.300` → `0.5.400`, 2026-10-18; `0.5.200` → `0.5.300`, 2026-10-18; `0.5.100` → `0.5.200`, 2026-10-18; `0.5.0` → `0.5.100`, 2026-10-17; `0.4.200` → `0.5.0`, 2026-10-17; `0.4.100` → `0.4.200`, 2026-10-15; `0.4.0` → `0.4.100`, 2026-10-15; `0.3.0` → `0.4.0`, 2026-10-14; `0.2.0` → `0.3.0`, 2026-10-12; `0.1.0` → `0.2.0` on 2026-10-06); the stack's single version number is the runner's, see the README section "Versioning". Rule: new functions raise the middle number by 1 (`0.4.0` → `0.5.0`); a bug-fix-only release raises the last number by 100 (`0.5.0` → `0.5.100`) and its entry lists the fixed bugs; every push adds an entry with the version and the changes.
+
+## 2026-12-07 (1.7.000)
+
+Added:
+- One provider is one model server (address, key, models), and the engine is named where it is used: `<provider>@claude`,
+  `@codex`, `@hermes`, `@opencode`; `@claude` and `@codex` alone use the engine's own sign-in. Accepted in `roles_json` and in
+  the `provider` field of `POST /v1/runs`. A name without `@` behaves as before.
+- `scripts/setup_env.py`: makes `.env` for an install and generates the keys that only have to be random (database passwords,
+  secrets-store key, operator key, in a new `.env` the LiteLLM key); a set value is never changed, no value is printed.
+
+Changed:
+- The compose blocks `HERMESSTRATA`, `CODEXLOCAL`, `CODEXSUB` and the variable `AHAWR_STRATA_API_KEY` are removed: server keys
+  are entered in the dashboard only. Migration of role settings that name those blocks: `CODEXSUB` → `@codex`,
+  `CODEXLOCAL` → `<server>@codex`, `HERMESSTRATA` → `<server>@hermes`.
+- The engine comparison (`scripts/engine_smoke/compare.py`) also counts steps (model replies) per run.
+- The runner image installs the latest stable release of every engine: `scripts/engine_versions.py` (run by `setup_env.py`)
+  writes the numbers into `.env` (Claude Code npm `stable`, Codex and OpenCode npm `latest`, the latest Hermes GitHub release),
+  and an empty value means that channel at build time. Before: Hermes was pinned to `v2026.9.14` (0.21.3, now `v0.23.6`),
+  Codex to `0.159.0` (now `0.174.0`), and the compose default of Claude Code was `2.1.325`. Hermes is installed on
+  Python 3.14, which its 0.23 releases require (the 3.12 build failed on them).
+
+Bugs fixed:
+- The `mission_notice` guard of the dashboard read the last review from the ops store, which has no events: every
+  "mission not completed" line failed the guard and its notice was not sent. Reviews now come from the board's event log,
+  under the mission's `state_namespace`.
+
+## 2026-12-07 (1.6.000)
+
+Added:
+- Sign-in of Claude Code and Codex from the dashboard instead of a key in `.env`: the card **Engine sign-in** on the Providers page
+  runs `claude auth login` / `codex login --device-auth` in the runner container, shows the link and (Codex) the one-time code,
+  takes the code the browser shows (Claude Code), and polls until the login is stored in the `claude-runner-home` volume.
+  Routes `/v1/engine-login/<engine>` of the runner (operator key) behind the flag `AHAWR_ENGINE_LOGIN` (default off); one session
+  per engine, at most 15 minutes, the pasted code is never stored or logged.
+- `docs/env-setup.md` and `scripts/env_check.py`: which `.env` names a working install needs, per engine, and a check that prints
+  names only.
+- `scripts/engine_smoke/`: one small task (a failing test, a rename across files, a new function with a test, a UI change) run on every
+  engine with `compare.py`; a hidden checker and a table of tool calls, tool errors, tokens and seconds per engine.
+
+Bugs fixed (clean install):
+- `.env.example` had no `N8N_PG_PASSWORD`, which the postgres service requires.
+- The n8n volumes were fixed to `D:\n8n\data` and `D:\n8n\scripts`; they are now `./data` and `./scripts`.
+- Codex and Hermes were not installed by default (`AHAWR_INSTALL_CODEX_CLI` and `AHAWR_INSTALL_HERMES` defaulted to false); all engines
+  are in the image now.
+- The volume `docker-live_strata-data` was `external`, so a host without Strata failed to start; it is created when missing.
+- `ahawr-runner` had no `DASHBOARD_BOARD_PG_DSN` in the compose file, so providers added in the dashboard never reached it.
+- `HERMESSTRATA` ran on the claude engine by default (its runs showed the Claude icon); Hermes is the default now, its gateway
+  is on, the loopback key is made at start, and `HERMES_API_URL` is empty in `.env.example` (an unreachable external server made the
+  Hermes icon show 401).
+- Codex and Hermes runs showed empty token fields in the run list; totals are summed from the steps for every engine.
+- The new look (`glass_modern`) and `runner_engines` are on by default (a fresh install showed the old look).
 
 ## 2026-12-07 (1.5.120)
 

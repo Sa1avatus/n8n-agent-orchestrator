@@ -356,6 +356,8 @@ class ProviderProfile:
     # hermes_engine_enabled flag ON) — the engine block fields name the env variables and
     # timeouts the engine reads (engine modules land in later tasks).
     engine: str = DEFAULT_ENGINE
+    # the provider_templates.json row of a cli run; "" = the row named like the provider
+    cli_template: str = ""
     codex_base_url: str = DEFAULT_CODEX_BASE_URL
     # Name of the environment variable that holds the key; "" omits env_key in the Codex config.
     codex_api_key_var: str = DEFAULT_CODEX_API_KEY_VAR

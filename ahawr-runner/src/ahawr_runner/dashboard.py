@@ -38,11 +38,12 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from . import board_api, export, settings_defaults
+from .board import BoardStore
 from .board_common import _unavailable
 from .board_ops_api import add_ops_routes
 from .board_ops_store import InMemoryOpsStore
 from .board_ops_store_pg import UnavailableOpsStore, get_ops_store
-from .board_pg import DSN_ENV
+from .board_pg import DSN_ENV, UnavailableBoardStore, get_board_store
 from .board_providers_api import add_provider_routes
 from .board_stats import _mission_run_ids
 from .config import (
@@ -58,6 +59,8 @@ from .config import (
 from .dashboard_auth import AuthGuard, login_routes, request_is_readonly
 from .dashboard_auth_config import DashboardAuthSettings, validate_startup
 from .dashboard_auth_limit import LoginLimiter
+from .engine_login import ENGINES as LOGIN_ENGINES
+from .engine_login import engine_login_enabled
 from .features_config import parse_features
 from .guard_heartbeat import HeartbeatSettings, HostHeartbeatGuard
 from .guard_queue import (
@@ -282,7 +285,7 @@ def create_dashboard_app(
     ) -> Response:
         path = request.url.path
         if (
-            path.startswith(("/api/board/", "/api/host-actions/"))
+            path.startswith(("/api/board/", "/api/host-actions/", "/api/engine-login/"))
             and request.method in ("POST", "PUT", "DELETE")
             and request.headers.get("x-ahawr-dashboard") != "1"
         ):
@@ -444,6 +447,49 @@ def create_dashboard_app(
         if window not in WINDOWS_S:
             raise HTTPException(status_code=422, detail="window must be 1h, 24h or 7d")
         return {"window": window, "guards": history.window(window)}
+
+    engine_login_on = engine_login_enabled()
+
+    async def engine_login_call(
+        method: str, engine: str, tail: str = "", body: dict[str, Any] | None = None
+    ) -> Any:
+        if not engine_login_on or engine not in LOGIN_ENGINES:
+            return JSONResponse({"error": "engine sign-in is off"}, status_code=404)
+        code, payload = await runner_host_action(
+            settings,
+            method,
+            f"/v1/engine-login/{engine}{tail}",
+            settings.host_actions_operator_key,
+            body=body,
+        )
+        return JSONResponse(payload, status_code=code)
+
+    @app.get("/api/engine-login")
+    async def api_engine_login_flag() -> dict[str, Any]:
+        return {"enabled": engine_login_on, "engines": list(LOGIN_ENGINES)}
+
+    @app.get("/api/engine-login/{engine}")
+    async def api_engine_login_status(engine: str) -> Any:
+        return await engine_login_call("GET", engine)
+
+    @app.post("/api/engine-login/{engine}/start")
+    async def api_engine_login_start(engine: str) -> Any:
+        return await engine_login_call("POST", engine, "/start", {})
+
+    @app.post("/api/engine-login/{engine}/code")
+    async def api_engine_login_code(engine: str, request: Request) -> Any:
+        try:
+            payload = await request.json()
+        except ValueError:
+            return JSONResponse({"error": "body must be JSON"}, status_code=422)
+        code = payload.get("code") if isinstance(payload, dict) else None
+        if not isinstance(code, str):
+            return JSONResponse({"error": "code must be a string"}, status_code=422)
+        return await engine_login_call("POST", engine, "/code", {"code": code})
+
+    @app.post("/api/engine-login/{engine}/cancel")
+    async def api_engine_login_cancel(engine: str) -> Any:
+        return await engine_login_call("POST", engine, "/cancel", {})
 
     host_actions_on = host_actions_enabled()
 
@@ -901,7 +947,7 @@ def _build_guards(
     guards.append(
         MissionNoticeGuard(
             ops_store,
-            _mission_events(ops_store),
+            _mission_events(env),
             seen,
             notifier,
             interval=settings.interval("mission_notice"),
@@ -1109,12 +1155,29 @@ class _EmptyEventSource:
         return []
 
 
-def _mission_events(ops_store: Any) -> Any:
-    """The event source for mission reviews: an empty source when the store is
-    missing, so the notice guard stays inert without failing its check."""
-    if ops_store is None:
+class _BoardEventSource:
+    """Mission events from the board store, keyed by the mission id the queue log
+    names: the event log is keyed by the mission's ``state_namespace``."""
+
+    def __init__(self, board: BoardStore) -> None:
+        self._board = board
+
+    def events(self, mission_id: str) -> list[dict[str, Any]]:
+        mission = self._board.get_mission(mission_id)
+        return self._board.events(mission.state_namespace if mission else mission_id)
+
+
+def _mission_events(env: dict[str, str]) -> Any:
+    """The event source for mission reviews: an empty source when the board
+    database is not set or not reachable, so the notice guard stays inert
+    without failing its check."""
+    dsn = env.get("DASHBOARD_BOARD_PG_DSN", "").strip()
+    if not dsn:
         return _EmptyEventSource()
-    return ops_store
+    board = get_board_store(dsn)
+    if isinstance(board, UnavailableBoardStore):
+        return _EmptyEventSource()
+    return _BoardEventSource(board)
 
 
 class _RelayGuard(Guard):

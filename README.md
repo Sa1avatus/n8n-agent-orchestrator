@@ -12,7 +12,7 @@ An n8n workflow drives the loop, <code>ahawr-runner</code> runs the models, a da
 <!-- stats:start -->
 | Version | Missions completed | Executors | Models in use |
 |:---:|:---:|:---:|:---:|
-| **1.5.120** | **31** | Claude Code · Codex · Hermes · OpenCode (experimental) | local Qwen3.8 Flash-next Q2_0 · Haiku 5.5 · Sonnet 5.5 · Opus 5.5 · Fable 5.2 |
+| **1.7.000** | **31** | Claude Code · Codex · Hermes · OpenCode (experimental) | local Qwen3.8 Flash-next Q2_0 · Haiku 5.5 · Sonnet 5.5 · Opus 5.5 · Fable 5.2 |
 <!-- stats:end -->
 
 ## How a mission runs
@@ -58,7 +58,7 @@ Full plan with milestones and progress: [ROADMAP.md](ROADMAP.md) · page version
 ```powershell
 git clone https://github.com/Sa1avatus/n8n-agent-orchestrator.git
 cd n8n-agent-orchestrator
-Copy-Item .env.example .env   # fill in the keys; never commit .env
+python scripts/setup_env.py   # makes .env and generates the random keys; never commit .env
 docker compose up -d
 ```
 
@@ -68,7 +68,7 @@ Then import the workflows, create the Data Tables and run the first mission: [st
 
 Requirements: Git, Docker Desktop (Compose v2), and at least one way to reach a model: an Anthropic API key or a `claude setup-token` token, a ChatGPT subscription for Codex, or a local OpenAI-compatible server (llama.cpp) behind LiteLLM. The reference setup is Windows with the drive mounted into the containers (`AHAWR_HOST_DRIVE`).
 
-1. **Clone and configure.** Copy `.env.example` to `.env` and fill in the values you need. Every setting is commented in that file. `.env` is never committed and no agent reads it.
+1. **Clone and configure.** Run `python scripts/setup_env.py` (it makes `.env` and generates the random keys), then add your accounts: [docs/env-setup.md](docs/env-setup.md). Every setting is commented in `.env.example`. `.env` is never committed and no agent reads it.
 2. **Start the stack.** `docker compose up -d --build` starts Postgres, n8n (`http://localhost:5678`), `ahawr-retrieval`, `ahawr-runner`, LiteLLM and `ahawr-dashboard`. The optional containers `ahawr-qa`, `qa-postgres` and `ahawr-queue` have their own switches in `docker-compose.yml` and [`queue-container.md`](ahawr-runner/docs/queue-container.md), [`qa-container.md`](ahawr-runner/docs/qa-container.md). Check with `docker compose ps`.
 3. **Import the workflows** in n8n: `Run_Manager_v1.json` first, then `AHAWR_Workflow.json`, and optionally `AHAWR_Mission_Results.json` and `AHAWR_Status_Bot.json`. Copy the id of the imported Run Manager from its URL (`/workflow/<id>`) into the `run_manager_workflow_id` column of `hermes_config` when it differs from the one in the example. Credentials (Telegram, n8n API) are created in n8n, never in the workflow files.
 4. **Create the Data Tables** `hermes_config`, `agent_prompts` and `missions` from `hermes_config.example.csv`, `agent_prompts.example.csv` and `missions.example.csv` (the first and the last use `;`). Enable exactly one `claude-code` row of `hermes_config`: all roles on Anthropic, the Worker on the local model, or another mix. Every mission needs a non-empty `state_namespace`.
@@ -162,7 +162,7 @@ Add the license that matches your intended distribution model.
 
 **Из чего состоит.** Воркфлоу n8n (`AHAWR_Workflow.json`, `Run_Manager_v1.json`, `AHAWR_Mission_Results.json`, `AHAWR_Status_Bot.json`); `ahawr-runner` с единым API `/v1/runs` перед исполнителями Claude Code, Codex, Hermes и (экспериментально) OpenCode; дашборд и доска миссий (Проекты, Канбан, Дорожки, Спринт, Таблица, вкладки Провайдеры, Управление и Стражи, панель списка задач запуска, экспорт миссии); контейнер очереди `ahawr-queue`; QA-агент; сервис поиска по рабочей папке `ahawr-retrieval`; LiteLLM и llama.cpp для локальной модели.
 
-**Установка** (подробно в разделе [Installation](#installation)): скопировать `.env.example` в `.env` и заполнить; `docker compose up -d --build`; импортировать в n8n `Run_Manager_v1.json`, затем `AHAWR_Workflow.json`; создать таблицы `hermes_config`, `agent_prompts`, `missions` из примеров `*.example.csv` (включить ровно одну строку `claude-code`; у каждой миссии непустой `state_namespace`); добавить провайдеров на вкладке Providers; запустить маленькую миссию «только чтение» и смотреть её на дашборде `http://localhost:8701`.
+**Установка** (подробно в разделе [Installation](#installation)): выполнить `python scripts/setup_env.py` (создаст `.env` и сгенерирует случайные ключи) и добавить свои учётные записи ([docs/env-setup.md](docs/env-setup.md)); `docker compose up -d --build`; импортировать в n8n `Run_Manager_v1.json`, затем `AHAWR_Workflow.json`; создать таблицы `hermes_config`, `agent_prompts`, `missions` из примеров `*.example.csv` (включить ровно одну строку `claude-code`; у каждой миссии непустой `state_namespace`); добавить провайдеров на вкладке Providers; запустить маленькую миссию «только чтение» и смотреть её на дашборде `http://localhost:8701`.
 
 **Настройка.** Модели и провайдеры ролей, `roles_json` (модель по номеру попытки и эскалация), лимиты опроса и повторов, поиск, мышление и флаги функций (`features_json`) лежат в `hermes_config`; промпты в `agent_prompts`; цели, правила и критерии приёмки в `missions` и на доске. Секреты не попадают в Git: `.env`, ключи, токены, базы и локальные журналы.
 

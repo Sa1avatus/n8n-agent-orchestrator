@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.5.120"
+        "1.7.000"
       ],
       [
         "Missions completed",
@@ -701,6 +701,14 @@
         [
           "ok",
           "1.5.020: settings missions A1 to A3 created and queued (ahawr-settings-store-v1, ahawr-settings-screen-v1, ahawr-settings-migrate-env-v1)"
+        ],
+        [
+          "ok",
+          "1.7.000: one provider per model server, the engine named in the run (strata@codex, @claude); the per-engine env blocks are gone"
+        ],
+        [
+          "ok",
+          "1.6.000: clean install fixed (N8N_PG_PASSWORD, relative n8n volumes, all engines installed by default, Strata volume), sign-in of Claude Code and Codex from the dashboard (flag AHAWR_ENGINE_LOGIN), docs/env-setup.md, engine comparison task"
         ],
         [
           "ok",

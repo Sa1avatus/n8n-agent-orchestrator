@@ -166,6 +166,10 @@ function validateRolesJson(text, providers) {
   return validateRoles(parsed, providers);
 }
 
+const ROUTE_SEPARATOR = "@";
+const ENGINES = ["claude", "codex", "hermes", "opencode"];
+const OWN_ACCOUNT_ENGINES = ["claude", "codex"];
+
 function splitModel(model) {
   const at = model.indexOf(MODEL_SEPARATOR);
   return at < 0 ? [model, ""] : [model.slice(0, at), model.slice(at + 1)];
@@ -262,8 +266,28 @@ function checkModel(role, element, model, providers) {
   if (typeof model !== "string") return [`${prefix}: model must be a string 'provider/model'`];
   const [provider, name] = splitModel(model);
   if (!name) return [`${prefix}: model ${pyRepr(model)} has no model name after the provider`];
-  if (!providers.includes(provider)) return [`${prefix}: unknown provider ${pyRepr(provider)}`];
+  const at = provider.indexOf(ROUTE_SEPARATOR);
+  const server = at < 0 ? provider : provider.slice(0, at);
+  const engine = at < 0 ? "" : provider.slice(at + 1).toLowerCase();
+  if (at >= 0) {
+    const problem = routeProblem(server, engine);
+    if (problem) return [`${prefix}: ${problem}`];
+  }
+  if (!providers.includes(server) && (server || !engine)) {
+    return [`${prefix}: unknown provider ${pyRepr(provider)}`];
+  }
   return [];
+}
+
+/* the twin of engine_route.check_engine: `server@engine` */
+function routeProblem(server, engine) {
+  if (!ENGINES.includes(engine)) {
+    return `unknown engine ${pyRepr(engine)}; engines are ${ENGINES.join(", ")}`;
+  }
+  if (!server && !OWN_ACCOUNT_ENGINES.includes(engine)) {
+    return `engine ${pyRepr(engine)} needs a provider: <provider>@${engine}`;
+  }
+  return "";
 }
 
 function checkLayers(name, layers) {

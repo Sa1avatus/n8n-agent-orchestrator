@@ -311,9 +311,13 @@ def test_a_run_falls_back_to_a_database_provider_only_without_an_env_block() -> 
     env_profile = ProviderProfile(name="LOCAL", env={})
     db_profile = ProviderProfile(name="ACME", env={"ANTHROPIC_BASE_URL": "http://acme:4000"})
     manager = SimpleNamespace(
-        settings=SimpleNamespace(provider=lambda name: env_profile if name == "local" else None),
+        settings=SimpleNamespace(
+            provider=lambda name: env_profile if name == "local" else None,
+            hermes_engine_enabled=False,
+        ),
         extra_provider=lambda name: db_profile,
     )
+    manager._server = lambda name: RunManager._server(manager, name)  # type: ignore[arg-type]
     assert RunManager._provider(manager, "local") is env_profile  # type: ignore[arg-type]
     assert RunManager._provider(manager, "acme") is db_profile  # type: ignore[arg-type]
     assert RunManager._provider(manager, "  ") is None  # type: ignore[arg-type]

@@ -419,3 +419,18 @@ class EventLog:
                     )
                 entries.append(entry)
         return entries
+
+
+def usage_from_steps(entries: list[dict[str, Any]]) -> dict[str, int]:
+    """Token totals of a run from its stored step entries, under the keys Claude Code reports
+    (details.usage), so the run list shows the same figures for every engine."""
+    steps = [e for e in entries if e.get("kind") == "step"]
+    if not any(step.get("output_tokens") or step.get("input_tokens") for step in steps):
+        return {}
+    keys = {
+        "input_tokens": "input_tokens",
+        "output_tokens": "output_tokens",
+        "cache_read_input_tokens": "cache_read_tokens",
+        "cache_creation_input_tokens": "cache_write_tokens",
+    }
+    return {name: sum(int(step.get(field) or 0) for step in steps) for name, field in keys.items()}

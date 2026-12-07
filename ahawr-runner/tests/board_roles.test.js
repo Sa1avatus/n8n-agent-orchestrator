@@ -15,6 +15,8 @@ const MESSAGE_FRAGMENTS = {
   key_order: "is not greater than",
   bad_key: "must be a positive integer",
   duplicate_key: "duplicate key",
+  unknown_engine: "unknown engine",
+  route_needs_provider: "needs a provider",
   bad_role_value: "value must be a model string or an object",
   array_model: "model must be a string",
   object_model: "model must be a string",

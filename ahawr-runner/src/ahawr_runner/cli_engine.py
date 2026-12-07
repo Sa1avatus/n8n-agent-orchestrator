@@ -159,7 +159,9 @@ class CliEngine:
         run = manager.store.get_run(run_id) or {}
         provider_name = str(run.get("provider") or getattr(request.get("provider"), "name", ""))
         try:
-            spec = _spec_for_provider(provider_name)
+            profile = manager.provider_profile(provider_name)
+            routed = profile.cli_template if profile is not None else ""
+            spec = _spec_for_provider(routed or provider_name)
         except ValueError as exc:
             manager._finish(
                 run_id,
@@ -170,8 +172,11 @@ class CliEngine:
         try:
             #: the model the child reads and the environment it reads the base URL and the key
             # from, both taken from the resolved provider config, never from the request literal
-            model = _child_model(model, provider_name)
-            env = _child_env(spec, manager.provider_profile(provider_name), provider_name)
+            if profile is not None and routed:
+                model = _routed_model(model, profile.name)
+            else:
+                model = _child_model(model, provider_name)
+            env = _child_env(spec, profile, provider_name)
         except CliConfigError as exc:
             manager._finish(
                 run_id,
@@ -194,7 +199,6 @@ class CliEngine:
         live: opencode_live.LiveServer | None = None
         try:
             #: the build is inside the try so a directory left by a failed write is also removed
-            profile = manager.provider_profile(provider_name)
             config_dir = _run_config_dir(
                 env, model, run_id, _compaction_plan(profile, manager.settings)
             )
@@ -430,6 +434,15 @@ def _child_model(model: str, provider_name: str) -> str:
             f"provider{MODEL_SEPARATOR}model pair, the {CLI_ENGINE_NAME} child needs one"
         )
     return f"{provider}{MODEL_SEPARATOR}{name}"
+
+
+def _routed_model(model: str, server: str) -> str:
+    """``server/model`` for a routed run: the model may hold the separator itself
+    (``qwen/qwen3``), the provider part is always the server of the route."""
+    if not model:
+        raise CliConfigError(f"provider {server!r}: the run names no model")
+    prefix = server + MODEL_SEPARATOR
+    return model if model.startswith(prefix) else prefix + model
 
 
 def _compaction_plan(
@@ -808,22 +821,6 @@ def _store_entry(manager: Any, run_id: str, entry: dict[str, Any]) -> None:
     manager.events.add(run_id, entry)
 
 
-def _usage_of(manager: Any, run_id: str) -> dict[str, int]:
-    """Token totals of the run from its stored step entries, under the keys Claude Code reports
-    (details.usage), so the run list shows the same figures for every engine."""
-    entries, _ = manager.events.read(run_id)
-    steps = [e for e in entries if e.get("kind") == "step"]
-    if not any(step.get("output_tokens") or step.get("input_tokens") for step in steps):
-        return {}
-    keys = {
-        "input_tokens": "input_tokens",
-        "output_tokens": "output_tokens",
-        "cache_read_input_tokens": "cache_read_tokens",
-        "cache_creation_input_tokens": "cache_write_tokens",
-    }
-    return {name: sum(int(step.get(field) or 0) for step in steps) for name, field in keys.items()}
-
-
 def _outcome(
     manager: Any,
     run_id: str,
@@ -847,9 +844,6 @@ def _outcome(
     }
     #: the command line the run was started with, with the values of the variables the child got
     # redacted by _redacted_command so no key of a provider lands in the stored record
-    usage = _usage_of(manager, run_id)
-    if usage:
-        details["usage"] = usage
     if command:
         details["command"] = command
     if stderr.strip():
