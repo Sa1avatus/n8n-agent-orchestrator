@@ -34,11 +34,12 @@ from asyncio.subprocess import Process
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
 
-from ahawr_runner import board_api
+from ahawr_runner import board_api, cli_engine
 from ahawr_runner.claude_cli import Outcome
 from ahawr_runner.cli_engine import (
     CANCEL_POLL_SECONDS,
@@ -1981,3 +1982,20 @@ def test_cli_engine_dummy_key_of_a_run_reaches_the_child_and_nothing_the_run_rec
     assert stderr_tail.strip(), stderr_outcome.details
     assert DUMMY_KEY_VALUE not in stderr_tail, stderr_tail
     assert SHELLISH_PROMPT not in stderr_tail, stderr_tail
+
+
+def test_usage_of_sums_the_steps_under_the_claude_code_keys() -> None:
+    steps = [
+        {"kind": "step", "input_tokens": 10, "output_tokens": 5, "cache_read_tokens": 100},
+        {"kind": "step", "input_tokens": 20, "output_tokens": 7, "cache_write_tokens": 3},
+        {"kind": "text", "text": "x"},
+    ]
+    manager = SimpleNamespace(events=SimpleNamespace(read=lambda _run_id: (steps, 0)))
+    assert cli_engine._usage_of(manager, "run_x") == {
+        "input_tokens": 30,
+        "output_tokens": 12,
+        "cache_read_input_tokens": 100,
+        "cache_creation_input_tokens": 3,
+    }
+    empty = SimpleNamespace(events=SimpleNamespace(read=lambda _run_id: ([], 0)))
+    assert cli_engine._usage_of(empty, "run_x") == {}

@@ -4152,6 +4152,95 @@ def test_mission_export_lineage_comes_from_the_event_log_and_keeps_stored_values
         {"run_id": "run_r", "provider": "anthropic", "task_id": "KEEP", "engine": "claude"},
     ]
     done = board_api._with_lineage(runs, "m1", refs, manager)
-    assert done[0]["task_id"] == "T001" and done[0]["mission_id"] == "m1"
+    assert done[0]["task_id"] == "T1" and done[0]["mission_id"] == "m1"
     assert done[0]["engine"] == "opencode"
     assert done[1]["task_id"] == "KEEP" and done[1]["parent_run"] == "run_w"
+
+
+@asynccontextmanager
+async def _split_client(settings):
+    """A client on a store holding one split-part mission (``m-split``) in the queue.
+    Its Live State row is seeded by the test directly, the way the workflow writes the
+    data tables: no update time and no run id unless the test sets them."""
+    from ahawr_runner.api import create_app
+
+    store = InMemoryBoardStore()
+    store._missions["m-split"] = Mission(
+        mission_id="m-split", state_namespace="sk-split", name="Split part",
+        objective="part 1 of a split plan", updated_at="2026-01-01T00:00:00+00:00",
+    )
+    store._queue["m-split"] = QueueEntry(position=0, mission_id="m-split", enabled=True)
+    store._queue_order.append("m-split")
+    app = create_app(settings)
+    app.state.board_store = store
+    await _run_lifespan(app)
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c, store
+
+
+async def _groups(c) -> dict[str, list[str]]:
+    r = await c.get("/api/board/missions")
+    assert r.status_code == 200
+    return r.json()["groups"]
+
+
+class TestMissionGroupsCharacterization:
+    """T008: the group derivation of ``GET /api/board/missions`` (``board.mission_groups``)
+    pinned before the change: a split part seeded by the plan gate stays Queued, a first
+    task running without a saved run id still reads Queued, and only a saved run id
+    moves the mission to Running."""
+
+    async def test_split_mission_never_ran_stays_queued(self, settings) -> None:
+        live = LiveState(
+            state_key="sk-split", status="active",
+            plan={"tasks": [
+                {"id": "T001", "objective": "one", "status": "waiting"},
+                {"id": "T002", "objective": "two", "status": "waiting"},
+            ]},
+        )
+        async with _split_client(settings) as (c, store):
+            store._live[live.state_key] = live
+            groups = await _groups(c)
+        assert groups["queued"] == ["m-split"]
+        assert groups["running"] == [] and groups["not_completed"] == []
+
+    async def test_first_task_running_without_run_id_still_reads_queued(self, settings) -> None:
+        live = LiveState(
+            state_key="sk-split", status="active", task_index=0, task_attempt=1,
+            plan={"tasks": [
+                {"id": "T001", "objective": "one", "status": "running"},
+                {"id": "T002", "objective": "two", "status": "waiting"},
+            ]},
+        )  # the plan says the first task runs, but no run id and no update time was saved
+        async with _split_client(settings) as (c, store):
+            store._live[live.state_key] = live
+            groups = await _groups(c)
+        assert groups["queued"] == ["m-split"]  # today the board ignores the plan and says queued
+        assert groups["running"] == []
+
+    async def test_second_task_start_with_saved_run_id_moves_it_to_running(self, settings) -> None:
+        live = LiveState(
+            state_key="sk-split", status="active", task_index=0, task_attempt=1,
+            plan={"tasks": [
+                {"id": "T001", "objective": "one", "status": "running"},
+                {"id": "T002", "objective": "two", "status": "waiting"},
+            ]},
+        )
+        async with _split_client(settings) as (c, store):
+            store._live[live.state_key] = live
+            assert (await _groups(c))["queued"] == ["m-split"]
+            # the second task starts: its run id is saved and the update time is stamped
+            r = await c.post("/api/board/live-states/sk-split", json={
+                "status": "active", "task_index": 1, "task_attempt": 1,
+                "worker_run_id": "run-split-2",
+                "plan": {"tasks": [
+                    {"id": "T001", "objective": "one", "status": "accepted"},
+                    {"id": "T002", "objective": "two", "status": "running"},
+                ]},
+            })
+            assert r.status_code == 200
+            assert r.json()["live_state"]["updated_at"]  # the write stamps the update time
+            groups = await _groups(c)
+        assert groups["running"] == ["m-split"]
+        assert groups["queued"] == []

@@ -876,7 +876,7 @@ def test_a_step_finish_line_of_the_real_cli_becomes_a_step_with_its_tokens() -> 
     )
     [step] = opencode_events.map_event(line, 3)
     assert step["kind"] == "step" and step["step"] == 3
-    assert (step["input_tokens"], step["output_tokens"]) == (13, 2)
+    assert (step["input_tokens"], step["output_tokens"]) == (13, 49)  # 2 output + 47 reasoning, like Claude Code
     assert step["cache_read_tokens"] == 7382
 
 

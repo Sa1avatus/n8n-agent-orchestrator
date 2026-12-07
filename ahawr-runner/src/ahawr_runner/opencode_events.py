@@ -289,12 +289,13 @@ def _usage_step(event: dict[str, Any], step_number: int) -> dict[str, Any]:
         "input_tokens": _count(_first_value(usage, ("input_tokens", "input", "prompt_tokens"))),
         "cache_read_tokens": _count(cache.get("read")),
         "cache_write_tokens": _count(cache.get("write")),
+        # OpenCode counts reasoning tokens apart (usage.reasoning); like Claude Code the step
+        # keeps them inside output_tokens, so the output of every engine means the same thing
         "output_tokens": _count(
             _first_value(usage, ("output_tokens", "output", "completion_tokens"))
-        ),
+        )
+        + _count(usage.get("reasoning")),
     }
-    # OpenCode counts reasoning tokens apart (usage.reasoning): the step schema has no field for
-    # them, so they are not stored. shortcut: add one when the schema gains a reasoning field.
     return step
 
 
@@ -315,10 +316,8 @@ def _timed(step: dict[str, Any], event: dict[str, Any], content: dict[str, Any])
     # decode speed starts at the first token: the span before it is prompt processing
     decode_from = first if first is not None and first >= seen["start"] else seen["start"]
     generated = finished - decode_from - seen["tools"]
-    # reasoning tokens are generated too: OpenCode counts them apart from the output
-    tokens = content.get("tokens")
-    reasoning = _count(tokens.get("reasoning")) if isinstance(tokens, dict) else 0
-    produced = step["output_tokens"] + reasoning
+    # output_tokens already holds the reasoning tokens (_usage_step)
+    produced = step["output_tokens"]
     if generated > 0 and produced:
         step["generation_ms"] = round(generated * 1000)
         step["tokens_per_s"] = round(produced / generated, 1)

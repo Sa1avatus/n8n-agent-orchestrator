@@ -774,6 +774,22 @@ def _store_entry(manager: Any, run_id: str, entry: dict[str, Any]) -> None:
     manager.events.add(run_id, entry)
 
 
+def _usage_of(manager: Any, run_id: str) -> dict[str, int]:
+    """Token totals of the run from its stored step entries, under the keys Claude Code reports
+    (details.usage), so the run list shows the same figures for every engine."""
+    entries, _ = manager.events.read(run_id)
+    steps = [e for e in entries if e.get("kind") == "step"]
+    if not any(step.get("output_tokens") or step.get("input_tokens") for step in steps):
+        return {}
+    keys = {
+        "input_tokens": "input_tokens",
+        "output_tokens": "output_tokens",
+        "cache_read_input_tokens": "cache_read_tokens",
+        "cache_creation_input_tokens": "cache_write_tokens",
+    }
+    return {name: sum(int(step.get(field) or 0) for step in steps) for name, field in keys.items()}
+
+
 def _outcome(
     manager: Any,
     run_id: str,
@@ -797,6 +813,9 @@ def _outcome(
     }
     #: the command line the run was started with, with the values of the variables the child got
     # redacted by _redacted_command so no key of a provider lands in the stored record
+    usage = _usage_of(manager, run_id)
+    if usage:
+        details["usage"] = usage
     if command:
         details["command"] = command
     if stderr.strip():
