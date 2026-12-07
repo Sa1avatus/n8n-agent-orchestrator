@@ -147,7 +147,7 @@ function load() {
   vm.runInContext(fs.readFileSync(FORM_JS, "utf8"), sandbox, { filename: FORM_JS });
   sandbox.BoardProvidersForm = sandbox.module.exports;
   vm.runInContext(fs.readFileSync(VIEW_JS, "utf8"), sandbox, { filename: VIEW_JS });
-  return { view: sandbox.module.exports, board, calls, env, notices };
+  return { view: sandbox.module.exports, board, calls, env, notices, sandbox };
 }
 
 async function main() {
@@ -287,6 +287,14 @@ async function main() {
         && note.textContent.includes("no runner answer"));
     const engine = allNodes(board).find((n) => n.tag === "select" && n.id === "prov-engine");
     check("the select itself is still rendered for a later pick", Boolean(engine));
+  }
+  {
+    // the list does not wait for the sign-in state of the engines
+    const { view, board, sandbox } = load();
+    sandbox.BoardEngineLogin = { build: () => new Promise(() => {}), stop: () => {} };
+    view.open();
+    for (let i = 0; i < 20; i += 1) await new Promise((done) => setImmediate(done));
+    check("the list shows while the sign-in state is still loading", allText(board).includes("https://a.example"));
   }
   console.log("board_providers_view tests passed");
 }

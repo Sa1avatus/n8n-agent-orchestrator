@@ -71,6 +71,7 @@ imports. Defaults stay off — the operator turns a feature on in `features_json
 | `mission_export` | `enabled` | on (`true`) | boolean | — |
 | `glass_modern` | `enabled` | on (`true`) | boolean | — |
 | `ops_tools` | `enabled` | off (`false`) | boolean | — |
+| `provider_cards` | `enabled` | on (`true`) | boolean | — |
 | `runner_engines` | `enabled` | on (`true`) | boolean | — |
 
 **Defaults on the operator's installation (2026-12-06).** Until 1.5.000 every new function shipped off. The

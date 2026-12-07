@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.7.000"
+        "1.8.000"
       ],
       [
         "Missions completed",
@@ -506,27 +506,6 @@
       ]
     },
     {
-      "s": "next",
-      "when": "Q4 2026 – Q1 2027",
-      "t": "After 0.12.0: Quality and reach",
-      "v": "after 0.12.0",
-      "d": "Reviewer calibration, retrieval quality and the dashboard on the local network",
-      "m": [
-        0,
-        2
-      ],
-      "items": [
-        [
-          "todo",
-          "ahawr-improvements-v1 / v2: Reviewer calibration, MCP search, nightly Worker suite"
-        ],
-        [
-          "todo",
-          "Dashboard over the local network and on mobile"
-        ]
-      ]
-    },
-    {
       "s": "done",
       "when": "November 2026",
       "t": "1.0.0: More executors",
@@ -642,8 +621,8 @@
       "v": "1.5.000",
       "d": "Every client behind one engine interface, OpenCode as a fourth client, the queue as a container, one dashboard with filters, task list and export",
       "m": [
-        10,
-        11
+        12,
+        13
       ],
       "items": [
         [
@@ -705,6 +684,14 @@
         [
           "ok",
           "1.7.000: one provider per model server, the engine named in the run (strata@codex, @claude); the per-engine env blocks are gone"
+        ],
+        [
+          "ok",
+          "1.7.100: fixes after 1.7.000: OpenCode runs go on after a rejected tool call, role settings save with database providers, routed runs are priced by their server, the board finds the n8n tables by name"
+        ],
+        [
+          "ok",
+          "1.8.000: the Providers page as tiles with icons, own icon per provider (flag provider_cards, on by default); a new layout of the Control tab; engine comparison in the README"
         ],
         [
           "ok",

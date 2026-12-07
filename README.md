@@ -12,7 +12,7 @@ An n8n workflow drives the loop, <code>ahawr-runner</code> runs the models, a da
 <!-- stats:start -->
 | Version | Missions completed | Executors | Models in use |
 |:---:|:---:|:---:|:---:|
-| **1.7.100** | **31** | Claude Code · Codex · Hermes · OpenCode (experimental) | local Qwen3.8 Flash-next Q2_0 · Haiku 5.5 · Sonnet 5.5 · Opus 5.5 · Fable 5.2 |
+| **1.8.000** | **31** | Claude Code · Codex · Hermes · OpenCode (experimental) | local Qwen3.8 Flash-next Q2_0 · Haiku 5.5 · Sonnet 5.5 · Opus 5.5 · Fable 5.2 |
 <!-- stats:end -->
 
 ## How a mission runs
@@ -52,6 +52,23 @@ Each role can use a different client and model, and each attempt of a role can u
 <!-- status:end -->
 
 Full plan with milestones and progress: [ROADMAP.md](ROADMAP.md) · page version: [sa1avatus.github.io/n8n-agent-orchestrator](https://sa1avatus.github.io/n8n-agent-orchestrator/roadmap.html).
+
+## Which engine to choose
+
+All engines ship in the runner image, so there is nothing extra to install: you pick one per role. **Start with Claude Code**, also with a local model.
+
+The same small coding task ([`scripts/engine_smoke`](scripts/engine_smoke): fix two bugs, rename a constant, add a function with its test; 9 checks), 5 runs per engine on one local model (Qwen4 35B on Strata), December 2026:
+
+| Engine | Passed | Median time (min–max) | Steps | Tool calls | Tool errors in 5 runs | Output tokens |
+|---|---|---|---|---|---|---|
+| **Claude Code** 2.1.337 | 5/5 | **76 s** (66–82) | 10 | 22 | 2 | 4 563 |
+| OpenCode 1.19.6 | 4/5 | 92 s (77–114) | 11 | 22 | 0 | 4 725 |
+| Codex 0.174.0 | 5/5 | 116 s (112–163) | 14 | 20 | 3 | 7 340 |
+| Hermes 0.23.6 | 5/5 | 183 s (135–358) | 24 | 34 | 7 | 10 243 |
+
+- **Local model:** Claude Code was the fastest and the most even. OpenCode is close, but one run did not meet the task. Codex and Hermes also pass, they take more steps and write more.
+- **Cloud models**, one run each: Claude Code with Haiku 5.5 took 28 s, Codex with GPT-5.6-terra on a ChatGPT subscription 84 s; both passed.
+- This is one small task on one machine: read it as an order of magnitude, not a benchmark. Repeat it on your own model with the script above.
 
 ## Quick start
 
@@ -167,6 +184,8 @@ Add the license that matches your intended distribution model.
 **AHAWR** (Agentic Hub for Automation Workflow Routing) запускает длинные кодовые миссии на локальных и облачных моделях: Архитектор делит миссию на задачи, Исполнитель (Worker) делает по одной задаче, независимый Ревьюер оценивает результат, при необходимости задачу переделывают, а n8n ведёт весь цикл. Состояние хранится в Postgres и таблицах n8n, поэтому прерванная миссия продолжается с того же места.
 
 **Из чего состоит.** Воркфлоу n8n (`AHAWR_Workflow.json`, `Run_Manager_v1.json`, `AHAWR_Mission_Results.json`, `AHAWR_Status_Bot.json`); `ahawr-runner` с единым API `/v1/runs` перед исполнителями Claude Code, Codex, Hermes и (экспериментально) OpenCode; дашборд и доска миссий (Проекты, Канбан, Дорожки, Спринт, Таблица, вкладки Провайдеры, Управление и Стражи, панель списка задач запуска, экспорт миссии); контейнер очереди `ahawr-queue`; QA-агент; сервис поиска по рабочей папке `ahawr-retrieval`; LiteLLM и llama.cpp для локальной модели.
+
+**Какой движок выбрать.** Все движки уже есть в образе раннера, выбирается движок для роли. По нашим прогонам на локальной модели начинать стоит с Claude Code (5/5, медиана 76 с); OpenCode близко (92 с, но 4/5), Codex (116 с) и Hermes (183 с) делают больше шагов. Таблица и условия: [Which engine to choose](#which-engine-to-choose).
 
 **Установка** (подробно в разделе [Installation](#installation)): выполнить `python scripts/setup_env.py` (создаст `.env` и сгенерирует случайные ключи) и добавить свои учётные записи ([docs/env-setup.md](docs/env-setup.md)); `docker compose up -d --build`; импортировать в n8n `Run_Manager_v1.json`, затем `AHAWR_Workflow.json`; создать таблицы `hermes_config`, `agent_prompts`, `missions` из примеров `*.example.csv` (включить ровно одну строку `claude-code`; у каждой миссии непустой `state_namespace`); добавить провайдеров на вкладке Providers; запустить маленькую миссию «только чтение» и смотреть её на дашборде `http://localhost:8701`.
 

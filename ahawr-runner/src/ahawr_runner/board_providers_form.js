@@ -256,6 +256,11 @@ async function saveProvider(provider, inputs, ui) {
     if (isNew) {
       await ui.write("POST", "/api/board/providers", BoardProviders.buildSavePayload(fields, { isNew, name }));
       ui.notify(saved);
+      if (inputs.icon) {
+        // the provider exists now: a refused icon is reported, the form moves on to the saved row
+        await inputs.icon.saveNew(name).catch((err) => ui.notify(
+          ui.L("prov.icon.failed", "Provider created, but the icon was not saved: {error}", { error: err.message })));
+      }
       return ui.edit(name);
     }
     const body = BoardProviders.buildSavePayload(fields, { isNew, name, expectedVersion: provider.version });
@@ -708,6 +713,10 @@ function providerFields(provider, isNew, ui) {
     labelled(ui, "prov.form.notes", "Notes", inputs.notes, "wide"),
     ui.el("div", { className: "bvprov-actions wide" }, [save, close]),
   ];
+  if (ui.cards) {
+    inputs.icon = BoardProviderCards.iconField(provider, ui);
+    parts.splice(2, 0, inputs.icon.node);
+  }
   if (isNew) parts.unshift(templateRow(ui, inputs, typeNotes, cli, setEngine, engineMismatch));
   return ui.el("div", { className: "bvprov-card glass" }, [
     ui.el("h4", { textContent: ui.L("prov.connection", "Connection") }, []),

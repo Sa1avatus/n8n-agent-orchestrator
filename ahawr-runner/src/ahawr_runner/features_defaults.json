@@ -64,6 +64,9 @@
     },
     "opencode_live_stream": {
       "enabled": true
+    },
+    "provider_cards": {
+      "enabled": true
     }
   },
   "param_minimums": {

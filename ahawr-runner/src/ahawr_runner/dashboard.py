@@ -81,6 +81,7 @@ from .guards import (
 )
 from .guards_history import WINDOWS_S, GuardHistory
 from .host_actions import host_actions_enabled
+from .provider_icons import ICONS_FILE_NAME, ProviderIcons
 from .provider_registry import (
     OPENCODE_ENGINE_FLAG,
     OPENCODE_TEMPLATE_NAME,
@@ -300,7 +301,8 @@ def create_dashboard_app(
     if _bool(dict(os.environ), "DASHBOARD_OPS_TAB", False):
         add_ops_routes(app, settings)  # the Control tab and run-now talk to these routes
     if settings.providers_db:
-        secrets = ProviderSecrets(settings.secrets_file or Path("provider-secrets.json"))
+        secrets_path = settings.secrets_file or Path("provider-secrets.json")
+        secrets = ProviderSecrets(secrets_path)
 
         def runner_env_providers() -> list[dict[str, Any]]:
             """Ask the runner, which holds the env provider blocks, for the import rows."""
@@ -320,7 +322,8 @@ def create_dashboard_app(
                 logger.warning("env provider list from the runner failed: %s", _describe_error(exc))
                 return []
 
-        add_provider_routes(app, secrets, env_source=runner_env_providers)
+        icons = ProviderIcons(secrets_path.with_name(ICONS_FILE_NAME))
+        add_provider_routes(app, secrets, env_source=runner_env_providers, icons=icons)
     if getattr(app.state, "manager", None) is None:
         # the board statistics read runs through a RunManager-like object; the dashboard has no
         # runner database, so it reads the runner over HTTP

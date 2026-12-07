@@ -60,7 +60,7 @@ test("golden: empty or missing features_json flattens byte-for-byte to the legac
 // shortcut: the pinned fixture was captured before think_profiles, mission_dependencies,
 // run_mission_from_card, queue_container, cli_engine_enabled, opencode_engine,
 // opencode_blue_icon, qa_agent_model_resolution, run_task_list_panel, mission_export and
-// glass_modern entered the single source, so those are the keys it adds; upgrade when the
+// glass_modern (and later flags) entered the single source, so those are the keys it adds; upgrade when the
 // fixture is regenerated with the one-source defaults.
 const PINED = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "board_features_pinned.json"), "utf8"));
 const PYTHON_PINED = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "features_pinned.json"), "utf8"));
@@ -79,6 +79,7 @@ const PINED_EXTRA = [
   "opencode_live_stream",
   "ops_tools",
   "runner_engines",
+  "provider_cards",
 ];
 
 for (const [feature, forms] of Object.entries(PINED)) {

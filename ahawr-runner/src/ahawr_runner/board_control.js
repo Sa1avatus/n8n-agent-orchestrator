@@ -33,50 +33,69 @@ let selectedOps = "";  // the operator action chosen in the list; survives the r
 
 function dashEsc(v) { return ctx.esc(v ? v : ctx.t("none", "—")); }
 
-function statusRow(label, value, cls) {
-  return `<div class="ct-row"><span class="ct-label">${ctx.esc(label)}</span><span class="ct-st ${ctx.esc(cls)}">${ctx.esc(value)}</span></div>`;
+function tile(label, value, cls, note) {
+  return `<div class="ct-tile"${note ? ` title="${ctx.esc(note)}"` : ""}><span class="ct-label">${ctx.esc(label)}</span>`
+    + `<span class="ct-value ${ctx.esc(cls)}">${value}</span></div>`;
 }
 
 function statusHtml() {
   const agent = model.agent;
   const current = model.current;
-  const rows = [
-    statusRow(ctx.t("control.row_agent", "Host agent"), agent.label, agent.status === "alive" ? "ok" : "error"),
-    statusRow(ctx.t("control.row_queue", "Queue"), model.queue.label, model.queue.running ? "ok" : "off"),
-    `<div class="ct-row"><span class="ct-label">${ctx.esc(ctx.t("control.row_mission", "Mission"))}</span><span>${dashEsc(current.mission)}</span></div>`,
-    `<div class="ct-row"><span class="ct-label">${ctx.esc(ctx.t("control.row_task", "Task"))}</span><span>${dashEsc(current.task)}</span></div>`,
+  const tiles = [
+    tile(ctx.t("control.row_agent", "Host agent"), ctx.esc(agent.label), agent.status === "alive" ? "ct-dot ok" : "ct-dot error", ""),
+    tile(ctx.t("control.row_queue", "Queue"), ctx.esc(model.queue.label), "ct-dot " + model.queue.cls, model.queue.note),
+    tile(ctx.t("control.row_mission", "Mission"), dashEsc(current.mission), "", current.mission || ""),
+    tile(ctx.t("control.row_task", "Task"), dashEsc(current.task), "", current.task || ""),
   ];
   const banner = agent.banner ? `<div class="ct-banner">${ctx.esc(agent.banner)}</div>` : "";
-  // rows and banner are built from escaped parts above
-  return '<div class="ct-strip">' + rows.join("") + "</div>" + banner;
+  // tiles and banner are built from escaped parts above
+  return '<div class="ct-strip ct-tiles">' + tiles.join("") + "</div>" + banner;
 }
 
-// One list holds the queue actions and, behind the ops_tools flag, the operator tools; the key of an
-// entry is "action:<name>" or "ops:<key>".
-function controlEntries() {
-  const queue = model.buttons.map((b) => ({ id: "action:" + b.action, group: "queue", item: b, hintKey: b.action }));
-  const tools = model.ops_buttons.map((b) => ({ id: "ops:" + b.key, group: "tools", item: b, hintKey: b.key }));
-  return queue.concat(tools);
+// Tabler outline paths (MIT), one per queue action
+const ACTION_ICONS = {
+  resume: '<path d="M7 4v16l13-8z"/>',
+  pause_at_boundary: '<path d="M7 5v14M17 5v14"/>',
+  stop_mission: '<path d="M6 6h12v12H6z"/>',
+  restart_queue: '<path d="M20 11a8 8 0 1 0-.5 4M20 4v7h-7"/>',
+  start_mission_done_watch: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/>',
+};
+
+function actionButton(button) {
+  const reason = button.disabled_reason || ctx.t("control.hint_" + button.action, "");
+  return `<button type="button" data-action="${ctx.esc(button.action)}" title="${ctx.esc(reason)}"${button.enabled ? "" : " disabled"}>`
+    + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + (ACTION_ICONS[button.action] || "") + "</svg>" + ctx.esc(button.label) + "</button>";
 }
 
-function optionsHtml(entries, group) {
-  return entries.filter((e) => e.group === group).map((e) => '<option value="' + ctx.esc(e.id) + '"'
-    + (e.id === selectedOps ? " selected" : "") + ">" + ctx.esc(e.item.label) + "</option>").join("");
+// why buttons are greyed out, one line per reason (a title tooltip does not exist on a phone)
+function reasonsHtml() {
+  const byReason = new Map();
+  for (const button of model.buttons.filter((b) => !b.enabled)) {
+    byReason.set(button.disabled_reason, (byReason.get(button.disabled_reason) || []).concat(button.label));
+  }
+  return [...byReason].map(([reason, labels]) =>
+    `<div class="ct-sub">${ctx.esc(labels.join(", "))}: ${ctx.esc(reason)}</div>`).join("");
+}
+
+// The operator tools (flag ops_tools) stay a list with Run; the key of an entry is "ops:<key>".
+function toolsHtml() {
+  if (!model.ops_buttons.length) return "";
+  if (!model.ops_buttons.some((b) => "ops:" + b.key === selectedOps)) selectedOps = "ops:" + model.ops_buttons[0].key;
+  const chosen = model.ops_buttons.find((b) => "ops:" + b.key === selectedOps);
+  const options = model.ops_buttons.map((b) => '<option value="ops:' + ctx.esc(b.key) + '"'
+    + ("ops:" + b.key === selectedOps ? " selected" : "") + ">" + ctx.esc(b.label) + "</option>").join("");
+  const hint = chosen.disabled_reason || ctx.t("control.hint_" + chosen.key, "");
+  // each part is built from escaped values above
+  return '<div class="ct-ops-row"><select data-ops-select aria-label="' + ctx.esc(ctx.t("control.ops_tools", "Operator tools")) + '">'
+    + options + '</select><span class="ct-buttons"><button type="button" data-ops-run' + (chosen.enabled ? "" : " disabled") + ">"
+    + ctx.esc(ctx.t("control.ops_run", "Run")) + "</button></span></div>"
+    + '<div class="ct-sub ct-ops-hint">' + ctx.esc(hint) + "</div>";
 }
 
 function buttonsHtml() {
-  const entries = controlEntries();
-  if (!entries.some((e) => e.id === selectedOps)) selectedOps = entries[0].id;
-  const chosen = entries.find((e) => e.id === selectedOps);
-  const hint = chosen.item.disabled_reason || ctx.t("control.hint_" + chosen.hintKey, "");
-  const disabled = chosen.item.enabled ? "" : " disabled";
-  const tools = model.ops_buttons.length
-    ? '<optgroup label="' + ctx.esc(ctx.t("control.ops_tools", "Operator tools")) + '">' + optionsHtml(entries, "tools") + "</optgroup>" : "";
-  // each part is built from escaped values above
-  return '<div class="ct-ops-row"><select data-ops-select aria-label="' + ctx.esc(ctx.t("control.ops_select", "Operator action")) + '">'
-    + '<optgroup label="' + ctx.esc(ctx.t("control.queue_actions", "Queue")) + '">' + optionsHtml(entries, "queue") + "</optgroup>" + tools + "</select>"
-    + '<button type="button" data-ops-run' + disabled + ">" + ctx.esc(ctx.t("control.ops_run", "Run")) + "</button></div>"
-    + '<div class="ct-sub ct-ops-hint">' + ctx.esc(hint) + "</div>";
+  return '<div class="ct-buttons ct-actions">' + model.buttons.map(actionButton).join("") + "</div>"
+    + reasonsHtml() + toolsHtml();
 }
 
 function pendingHtml() {
@@ -94,11 +113,12 @@ function historyHtml() {
   if (!model.history.length) {
     return `<div class="ct-sub">${ctx.esc(ctx.t("control.no_history", "No commands yet."))}</div>`;
   }
-  const rows = model.history.map((c) =>
-    `<div class="ct-row"><span class="ct-label">${ctx.esc(c.requested_at)}</span>` +
-    `<span>${ctx.esc(c.action)}</span><span class="ct-st ${ctx.esc(c.status)}">${ctx.esc(c.status)}</span></div>` +
-    (c.result ? `<div class="ct-sub">${ctx.esc(c.result)}</div>` : ""));
-  return `<h3 class="ct-sec">${ctx.esc(ctx.t("control.history", "History"))}</h3>` + rows.join("");
+  const rows = V.historyRows(model.history, ctx.t).map((c) =>
+    `<div class="ct-hist" title="${ctx.esc(c.requested_at + (c.result ? " " + c.result : ""))}">`
+    + `<span class="ct-when">${ctx.esc(c.when)}</span><span class="ct-what">${ctx.esc(c.label)}`
+    + `${c.count > 1 ? ` <small>×${c.count}</small>` : ""}${c.note ? ` <small>${ctx.esc(c.note)}</small>` : ""}</span>`
+    + `<span class="ct-st ${ctx.esc(c.status)}">${ctx.esc(c.status)}</span></div>`);
+  return `<h3 class="ct-sec">${ctx.esc(ctx.t("control.history", "History"))}</h3><div class="ct-strip ct-log">${rows.join("")}</div>`;
 }
 
 function messageHtml() {
@@ -277,11 +297,15 @@ function onPoll() {
 }
 
 function onClick(e) {
+  const action = e.target.closest("[data-action]");
+  if (action) {
+    const button = model.buttons.find((b) => b.action === action.getAttribute("data-action"));
+    if (button && button.enabled) onAction(button.action);
+    return;
+  }
   if (e.target.closest("[data-ops-run]")) {
-    const entry = controlEntries().find((x) => x.id === selectedOps);
-    if (!entry || !entry.item.enabled) return;
-    if (entry.group === "queue") onAction(entry.item.action);
-    else onAction(entry.item.action, entry.item.args, entry.item.label);
+    const tool = model.ops_buttons.find((b) => "ops:" + b.key === selectedOps);
+    if (tool && tool.enabled) onAction(tool.action, tool.args, tool.label);
     return;
   }
   if (e.target.closest("[data-confirm]")) { onConfirm(); return; }

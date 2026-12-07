@@ -169,3 +169,22 @@ test("the host agent badge does not read queue_status", () => {
   assert.strictEqual(model.agent.status, "alive");
   assert.strictEqual(model.agent.banner, null);
 });
+
+test("an unpublished queue state reads as unknown, not as stopped", () => {
+  const status = { agent: { heartbeat_at: cases.now }, queue_status: { work: "stale", reason: "no queue_state published" },
+    process_panel: { queue: { alive: null } } };
+  const model = V.controlModel(status, { commands: [] }, cases.now, L);
+  assert.strictEqual(model.queue.label, "State unknown");
+  const pause = model.buttons.find((b) => b.action === "pause_at_boundary");
+  assert.strictEqual(pause.disabled_reason, "The queue state is unknown");
+});
+
+test("the history names the action, counts equal neighbours and drops empty notes", () => {
+  const restart = { action: "restart_queue", status: "done", requested_at: "2026-10-25T12:00:00Z", result_json: { queue_chain: "restarted" } };
+  const history = { commands: [restart, restart,
+    { action: "ops_archive_scan", status: "rejected", requested_at: "bad", result_json: { reason: "unknown action" } }] };
+  const rows = V.historyRows(V.controlModel({}, history, cases.now, L).history, L);
+  assert.deepStrictEqual(rows.map((r) => [r.label, r.count, r.note]),
+    [["Restart queue", 2, ""], ["Count archive candidates", 1, "unknown action"]]);
+  assert.strictEqual(rows[1].when, "bad");
+});

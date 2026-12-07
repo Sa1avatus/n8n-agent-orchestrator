@@ -62,18 +62,25 @@ function agentModel(heartbeatAt, now, L) {
   };
 }
 
-function buttonsModel(agentAlive, queueRunning, L) {
-  const labels = {
+function buttonLabels(L) {
+  return {
     resume: L("control.button_resume", "Resume"),
     pause_at_boundary: L("control.button_pause_at_boundary", "Pause at boundary"),
     stop_mission: L("control.button_stop_mission", "Stop mission"),
     restart_queue: L("control.button_restart_queue", "Restart queue"),
     start_mission_done_watch: L("control.button_start_mission_done_watch", "Start mission watcher"),
   };
+}
+
+function buttonsModel(agentAlive, queueRunning, queueUnknown, L) {
+  const labels = buttonLabels(L);
+  const notRunning = queueUnknown
+    ? L("control.reason_unknown", "The queue state is unknown")
+    : L("control.reason_not_running", "The queue is not running");
   const reasons = {
     resume: queueRunning ? L("control.reason_already_running", "The queue is already running") : null,
-    pause_at_boundary: queueRunning ? null : L("control.reason_not_running", "The queue is not running"),
-    stop_mission: queueRunning ? null : L("control.reason_not_running", "The queue is not running"),
+    pause_at_boundary: queueRunning ? null : notRunning,
+    stop_mission: queueRunning ? null : notRunning,
     restart_queue: null,
     start_mission_done_watch: null,
   };
@@ -112,15 +119,65 @@ function historyModel(history) {
   }));
 }
 
+// The history as the tab shows it: the button's name for the action, a short local time, a note only
+// where it says something (a refusal, a reason, a number), equal neighbours counted in one line.
+function whenText(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function noteText(row) {
+  const informative = row.status !== "done" || /\d|"reason"/.test(row.result);
+  return informative ? row.result : "";
+}
+
+function historyRows(history, L) {
+  const labels = buttonLabels(L);
+  for (const tool of OPS_TOOLS) {
+    if (!labels[tool.action]) labels[tool.action] = L("control.button_" + tool.key, tool.label);
+  }
+  const rows = [];
+  for (const row of history) {
+    const last = rows[rows.length - 1];
+    if (last && last.action === row.action && last.status === row.status && last.result === row.result) {
+      last.count += 1;
+      continue;
+    }
+    rows.push({ ...row, count: 1, label: labels[row.action] || row.action.replace(/_/g, " "),
+      when: whenText(row.requested_at), note: noteText(row) });
+  }
+  return rows;
+}
+
+// The Queue tile: the work state of queue_status when the answer has one, so an unpublished state
+// reads as unknown and not as stopped; an answer without it keeps the running/stopped pair.
+function queueModel(status, running, L) {
+  const queueStatus = (status && status.queue_status) || {};
+  if (queueStatus.work === "stale") {
+    return { running, unknown: !running, cls: "q-stale", note: queueStatus.reason || "",
+      label: L("control.queue_unknown", "State unknown") };
+  }
+  const state = QUEUE_STATES[queueStatus.work];
+  if (state) return { running, unknown: false, cls: state.cls, note: "", label: L(state.key, state.label) };
+  return { running, unknown: false, cls: running ? "ok" : "off", note: "",
+    label: running ? L("control.queue_running", "Queue running") : L("control.queue_stopped", "Queue stopped") };
+}
+
 function controlModel(status, history, now, L, opsToolsOn) {
   const queue = (status && status.process_panel && status.process_panel.queue) || {};
   const agent = agentModel(status && status.agent && status.agent.heartbeat_at, now, L);
   const running = !!queue.alive;
+  const queueState = queueModel(status, running, L);
+  const published = (status && status.queue_status) || {};
   return {
     agent,
-    queue: { running, label: running ? L("control.queue_running", "Queue running") : L("control.queue_stopped", "Queue stopped") },
-    current: { mission: queue.mission || null, task: queue.task || null },
-    buttons: buttonsModel(agent.status === "alive", running, L),
+    queue: queueState,
+    current: {
+      mission: queue.mission || (published.mission && published.mission.name) || null,
+      task: queue.task || (published.task && published.task.id) || null,
+    },
+    buttons: buttonsModel(agent.status === "alive", running, queueState.unknown, L),
     ops_buttons: opsToolButtons(!!opsToolsOn, agent.status === "alive", L),
     history: historyModel(history),
   };
@@ -170,7 +227,7 @@ function queueStatusHtml(queueStatus, L) {
     + reasonLine;
 }
 
-const BoardControlView = { THRESHOLDS, ACTIONS, OPS_TOOLS, controlModel, QUEUE_STATES, queueStatusHtml };
+const BoardControlView = { THRESHOLDS, ACTIONS, OPS_TOOLS, controlModel, historyRows, QUEUE_STATES, queueStatusHtml };
 if (typeof module !== "undefined" && module.exports) {
   module.exports = BoardControlView;
 } else {

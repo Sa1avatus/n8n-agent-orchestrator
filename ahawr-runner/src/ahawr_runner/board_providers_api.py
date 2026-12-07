@@ -27,6 +27,7 @@ from ahawr_runner.board_api import _feature_enabled, _require_dashboard_header, 
 from ahawr_runner.cli_engine_spec import validate_cli_spec
 from ahawr_runner.config import ProviderProfile
 from ahawr_runner.engine_contract import UnknownEngineError
+from ahawr_runner.engine_route import split_route
 from ahawr_runner.features_config import FEATURE_DEFAULTS
 from ahawr_runner.provider_api_types import (
     CAPABILITY_KEYS,
@@ -34,7 +35,7 @@ from ahawr_runner.provider_api_types import (
     get_api_type,
     worker_warning,
 )
-from ahawr_runner.engine_route import split_route
+from ahawr_runner.provider_icons import ProviderIcons
 from ahawr_runner.provider_registry import (
     OPENCODE_ENGINE_FLAG,
     available_templates,
@@ -73,6 +74,8 @@ PROBE_TOOL_NAME = "probe_ping"
 
 #: the flag of the runner-engines task (T006); off until features_defaults.json declares it
 RUNNER_ENGINES_FLAG = "runner_engines"
+#: tiles and custom icons on the Providers page
+PROVIDER_CARDS_FLAG = "provider_cards"
 #: seconds an engine list read from the runner stays valid before it is read again
 ENGINES_CACHE_TTL_SECONDS = 10
 #: the last successful engine list and its monotonic stamp; a failure is never cached
@@ -519,6 +522,21 @@ def _engines_flag_on(request: Request) -> bool:
     return _feature_enabled(_store_guard(request), None, RUNNER_ENGINES_FLAG)
 
 
+def _cards_icons(request: Request) -> ProviderIcons | None:
+    """The icon store while the provider_cards flag is on, else None."""
+    icons: ProviderIcons | None = request.app.state.provider_icons
+    if icons is None or not _feature_enabled(_store_guard(request), None, PROVIDER_CARDS_FLAG):
+        return None
+    return icons
+
+
+def _require_icons(request: Request) -> ProviderIcons:
+    icons = _cards_icons(request)
+    if icons is None:
+        raise KeyError(f"provider icons are off (flag {PROVIDER_CARDS_FLAG})")
+    return icons
+
+
 def _fetch_runner_engines(get: GetFn, source: RunnerSource) -> list[str]:
     """The engine names of the runner's ``GET /v1/providers``, with the bounds of
     RunnerSource.list_providers: PROVIDERS_MAX_ATTEMPTS tries, PROVIDERS_RETRY_DELAY_SECONDS
@@ -666,9 +684,15 @@ def _build_router() -> APIRouter:
         the answer is the plain provider list as before."""
         store, secrets = _deps(request)
         providers = [_with_key_state(v, secrets) for v in store.list_providers()]
-        if not _engines_flag_on(request):
-            return {"providers": providers}
-        return {"providers": providers, "engines": _runner_engines(request)}
+        answer: dict[str, Any] = {"providers": providers}
+        icons = _cards_icons(request)
+        if icons is not None:
+            stored = icons.all()
+            answer["providers"] = [{**v, "icon": stored.get(v["name"])} for v in providers]
+            answer["cards"] = True
+        if _engines_flag_on(request):
+            answer["engines"] = _runner_engines(request)
+        return answer
 
     @router.get("/import-from-env")
     def import_from_env(request: Request) -> dict[str, Any]:
@@ -739,6 +763,8 @@ def _build_router() -> APIRouter:
             raise ConflictError(f"provider {name!r} is used by a role of: {', '.join(users)}")
         store.delete_provider(name, expected_version)
         secrets.delete_key(name)
+        if request.app.state.provider_icons is not None:
+            request.app.state.provider_icons.delete(name)
         return {"deleted": name}
 
     @router.put("/{name}/key")
@@ -756,6 +782,27 @@ def _build_router() -> APIRouter:
         _require(store, name)
         secrets.delete_key(name)
         return {"key_state": _key_state(name, secrets)}
+
+    @router.put("/{name}/icon")
+    def put_icon(request: Request, name: str, body: dict[str, Any]) -> dict[str, Any]:
+        _require_dashboard_header(request)
+        store, _ = _deps(request)
+        icons = _require_icons(request)
+        _require(store, name)
+        unknown = sorted(set(body) - {"data_url"})
+        if unknown:
+            raise ValueError(f"unknown field(s): {', '.join(unknown)}")
+        icons.set(name, body.get("data_url"))
+        return {"icon": icons.all()[name]}
+
+    @router.delete("/{name}/icon")
+    def delete_icon(request: Request, name: str) -> dict[str, Any]:
+        _require_dashboard_header(request)
+        store, _ = _deps(request)
+        icons = _require_icons(request)
+        _require(store, name)
+        icons.delete(name)
+        return {"icon": None}
 
     @router.post("/{name}/test")
     def test_provider(request: Request, name: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -847,9 +894,11 @@ def add_provider_routes(
     post: PostFn = _httpx_post,
     get: GetFn = _httpx_get,
     env_source: Callable[[], list[dict[str, Any]]] | None = None,
+    icons: ProviderIcons | None = None,
 ) -> None:
     """Attach the provider routes; ``add_board_routes`` must already have set the error handlers."""
     app.state.provider_secrets = secrets
+    app.state.provider_icons = icons
     app.state.provider_profiles = dict(providers or {})
     app.state.provider_post = post
     app.state.provider_get = get

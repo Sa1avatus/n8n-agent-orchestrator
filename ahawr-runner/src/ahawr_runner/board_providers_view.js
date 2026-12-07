@@ -19,7 +19,8 @@
 "use strict";
 
 const state = { providers: [], proposals: [], templates: [], engines: [], enginesError: "",
-  notice: "", error: "", root: null, form: null, noticeLine: null, loginCard: null };
+  notice: "", error: "", root: null, form: null, noticeLine: null, loginCard: null,
+  cards: false, slots: {} };
 
 function L(key, en, params) {
   const text = t(key, params);
@@ -62,6 +63,7 @@ async function readProviders() {
   state.providers = list.providers;
   // the engine list of the provider answer drives the engine select of the form
   state.engines = list.engines || [];
+  state.cards = list.cards === true;
   state.proposals = proposals.proposals;
   state.templates = templates.templates;
 }
@@ -178,6 +180,7 @@ function formDeps() {
     engines: state.engines,
     enginesError: state.enginesError,
     template: state.form ? state.form.template : undefined,
+    cards: state.cards,
     notify: (text) => {
       state.notice = text;
       globalThis.BoardDnd.showNotice(text);
@@ -281,6 +284,7 @@ function closePage() {
   state.form = null;
   state.loginCard = null;
   if (globalThis.BoardEngineLogin) globalThis.BoardEngineLogin.stop();
+  state.slots = {};
   if (state.root) state.root.textContent = "";
   setPageOpen(false);
 }
@@ -296,8 +300,56 @@ function render() {
   root.appendChild(el("p", { className: "bad", textContent: state.error }, []));
   state.noticeLine = el("p", { className: "mono bvprov-notice", textContent: state.notice }, []);
   root.appendChild(state.noticeLine);
+  if (state.cards) {
+    for (const node of cardNodes()) root.appendChild(node);
+    return;
+  }
   if (state.loginCard) root.appendChild(state.loginCard);
   root.appendChild(el("div", { className: "bvprov-grid" }, [listNode(), detailNode()]));
+}
+
+/* Tiles (flag provider_cards): the grid, or the form of one provider with a way back. */
+function cardNodes() {
+  if (state.form) {
+    const detail = detailNode();
+    const all = el("button", { type: "button", textContent: L("prov.cards.all", "All providers") }, []);
+    all.addEventListener("click", () => {
+      state.form = null;
+      render();
+    });
+    return [all, detail];
+  }
+  const grid = globalThis.BoardProviderCards.grid({
+    L,
+    el,
+    providers: state.providers,
+    slots: state.slots,
+    open: (name) => openForm(name),
+    add: () => openForm(""),
+  });
+  return state.proposals.length ? [grid, importNode()] : [grid];
+}
+
+/* In the tile view each engine signs in inside a tile: the login module paints into the slots. */
+function buildLoginSlots() {
+  if (!globalThis.BoardEngineLogin) return Promise.resolve();
+  globalThis.BoardEngineLogin.stop();
+  state.loginCard = null;
+  state.slots = {};
+  const deps = {
+    L,
+    el,
+    notify: (text) => {
+      state.notice = text;
+      if (state.noticeLine) state.noticeLine.textContent = text;
+    },
+    slot: (engine) => {
+      if (!state.slots[engine]) state.slots[engine] = el("div", { className: "bvprov-signin" }, []);
+      return state.slots[engine];
+    },
+    alive: () => state.root.children.length > 0,
+  };
+  return globalThis.BoardEngineLogin.build(deps).catch(() => null);
 }
 
 function buildLoginCard() {
@@ -320,9 +372,14 @@ async function open() {
   }
   state.notice = "";
   setPageOpen(true);
-  state.loginCard = await buildLoginCard();
+  // the list first: the sign-in state needs the runner and can take seconds on a fresh install
   await reload();
-  if (!state.form && state.providers.length) openForm(state.providers[0].name);
+  if (state.cards) await buildLoginSlots();
+  else state.loginCard = await buildLoginCard();
+  // a form opened while the sign-in state was loading keeps what was typed into it
+  if (state.form) return;
+  if (!state.cards && state.providers.length) openForm(state.providers[0].name);
+  else if (state.cards || state.loginCard) render();
 }
 
 const BoardProvidersView = { open, close: closePage };

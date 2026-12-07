@@ -89,13 +89,15 @@ function row(L, deps, engine, status) {
   cancel.addEventListener("click", () => deps.act(call("POST", "/api/engine-login/" + engine + "/cancel", {})));
   start.disabled = waiting;
   cancel.disabled = !waiting;
-  const head = deps.el("p", {}, [
+  // in a provider tile the tile already names the provider, and Cancel shows only while waiting
+  const head = deps.el("p", {}, deps.slot ? [deps.el("small", { textContent: stateText(L, status) }, [])] : [
     deps.el("strong", { className: "mono", textContent: engine }, []),
     deps.el("span", { textContent: " " + stateText(L, status) }, []),
   ]);
   const extra = waiting ? waitingParts(L, deps, engine, status.session) : [];
   const note = deps.el("p", { className: "bad", textContent: sessionText(L, status.session) }, []);
-  return deps.el("div", { className: "bvlogin-row" }, [head, start, cancel, ...extra, note]);
+  const buttons = deps.slot && !waiting ? [start] : [start, cancel];
+  return deps.el("div", { className: "bvlogin-row" }, [head, ...buttons, ...extra, note]);
 }
 
 async function readAll(engines) {
@@ -115,7 +117,16 @@ async function build(deps) {
     card.textContent = "";
     card.appendChild(deps.el("h4", { textContent: L("login.title", "Engine sign-in") }, []));
     card.appendChild(deps.el("p", { textContent: L("login.hint", "Sign in with the subscription instead of a key in .env: open the link, sign in, then paste the code (Claude Code) or enter the shown code (Codex). The login is kept in the runner volume.") }, []));
-    for (const item of rows) card.appendChild(row(L, { ...deps, act }, item.engine, item.status));
+    for (const item of rows) {
+      const node = row(L, { ...deps, act }, item.engine, item.status);
+      if (!deps.slot) {
+        card.appendChild(node);
+        continue;
+      }
+      const slot = deps.slot(item.engine);
+      slot.textContent = "";
+      slot.appendChild(node);
+    }
     const waiting = rows.some((item) => item.status.session && item.status.session.state === "waiting");
     if (waiting && !timer) poll();
     if (!waiting) stop();
@@ -124,7 +135,7 @@ async function build(deps) {
   function poll() {
     timer = globalThis.setInterval(() => {
       polls += 1;
-      if (polls > maxPolls || !card.isConnected) {
+      if (polls > maxPolls || !(deps.alive ? deps.alive() : card.isConnected)) {
         stop();
         return;
       }

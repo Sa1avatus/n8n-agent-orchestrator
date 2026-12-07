@@ -672,6 +672,19 @@ button.ew-pri:hover:not(:disabled) { background: var(--acc); filter: brightness(
 .bvlogin-row button { margin-right: 8px; }
 .bvlogin-code { font-size: 20px; letter-spacing: 2px; }
 .bvlogin-form input { min-width: 260px; margin-right: 8px; }
+.bvprov-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-top: 8px; }
+.bvprov .bvprov-tile { display: flex; flex-direction: column; gap: 10px; min-height: 150px; padding: 14px 16px; border: 1px solid var(--glass-border); border-radius: var(--glass-radius-lg); background: var(--glass-surface); }
+.bvprov-tile small { color: var(--glass-muted); font-size: 12px; }
+.bvprov-tilehead { display: flex; align-items: center; gap: 10px; }
+.bvprov-tilename { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.bvprov-ic { display: flex; flex: none; align-items: center; justify-content: center; width: 38px; height: 38px; border: 1px solid var(--glass-border); border-radius: var(--glass-radius); font-weight: 600; }
+.bvprov-ic img { width: 24px; height: 24px; object-fit: contain; }
+.bvprov-signin .bvlogin-row { padding: 0; border-top: 0; }
+.bvprov-signin p { margin: 0 0 8px; }
+.bvprov-signin .bvlogin-form input { min-width: 0; width: 100%; margin-bottom: 8px; }
+.bvprov .bvprov-tile .bvprov-settings { margin-top: auto; }
+.bvprov .bvprov-add { align-items: center; justify-content: center; border-style: dashed; }
+.bvprov-iconfield { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .bvprov-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .bvprov-fields label, .bvprov-key label { display: block; font-size: 12.5px; color: var(--muted); }
 .bvprov-fields label span, .bvprov-key label span { display: block; margin-bottom: 4px; }

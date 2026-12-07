@@ -37,3 +37,17 @@
    (board_control_view.js queueStatusHtml). min-width: 0 lets the flex item shrink below its
    content so the ellipsis appears instead of widening the row. */
 .ct-ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* state tiles, action buttons and the history list; the glass surfaces come from .ct-strip */
+.ct-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--glass-gap); padding: 0; }
+#controlpane .ct-tiles { background: none; border: 0; }
+.ct-tile { display: flex; flex-direction: column; gap: var(--glass-gap-xs); min-width: 0; padding: var(--glass-pad); background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius); }
+.ct-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
+.ct-dot::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: currentColor; }
+.ct-value.ok { color: var(--glass-success-text); } .ct-value.error { color: var(--glass-error-text); } .ct-value.off { color: var(--glass-disabled-text); }
+.ct-actions button { display: inline-flex; align-items: center; gap: 8px; }
+.ct-actions svg { width: 16px; height: 16px; }
+.ct-log { max-width: 760px; }
+.ct-hist { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; align-items: baseline; gap: var(--glass-gap); padding: var(--glass-pad-sm) 0; font-size: 13px; }
+.ct-hist + .ct-hist { border-top: 1px solid var(--glass-border); }
+.ct-when, .ct-what small { font-size: var(--glass-text-xs); color: var(--glass-muted); }
+.ct-what { overflow-wrap: anywhere; }

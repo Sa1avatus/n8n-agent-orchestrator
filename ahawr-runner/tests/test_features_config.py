@@ -70,6 +70,7 @@ PARTIAL_INPUTS: dict[str, str] = {
     "opencode_live_stream": '{"opencode_live_stream": {"enabled": true}}',
     "ops_tools": '{"ops_tools": {"enabled": true}}',
     "runner_engines": '{"runner_engines": {"enabled": true}}',
+    "provider_cards": '{"provider_cards": {"enabled": true}}',
 }
 MISSION_OVERRIDE_INPUTS: dict[str, str] = {
     "plan_no_truncate": '{"plan_no_truncate": {"enabled": true, "max_tasks": 20}}',
@@ -92,6 +93,7 @@ MISSION_OVERRIDE_INPUTS: dict[str, str] = {
     "opencode_live_stream": '{"opencode_live_stream": {"enabled": true}}',
     "ops_tools": '{"ops_tools": {"enabled": true}}',
     "runner_engines": '{"runner_engines": {"enabled": true}}',
+    "provider_cards": '{"provider_cards": {"enabled": true}}',
 }
 PINNED_FIXTURE = Path(__file__).parent / "fixtures" / "features_pinned.json"
 
@@ -139,6 +141,7 @@ ON_BY_DEFAULT = frozenset(
         "opencode_engine",
         "opencode_live_stream",
         "plan_no_truncate",
+        "provider_cards",
         "qa_agent_model_resolution",
         "queue_container",
         "run_hygiene",
@@ -149,7 +152,7 @@ ON_BY_DEFAULT = frozenset(
         "stats_popup",
         "think_profiles",
     }
-)  # operator 2026-11-17, 2026-12-06; 1.6.000 adds glass_modern, runner_engines
+)  # operator 2026-11-17, 2026-12-06, 2026-12-07; 1.6.000 adds glass_modern, runner_engines
 
 
 def test_features_defaults_are_off_except_the_ones_the_operator_turned_on() -> None:
