@@ -1,5 +1,7 @@
 # Dub dashboard: redesigned pages
 
+Project: audio-translation
+
 > Note: the reference images are screenshots of the approved mockup
 > (`audio-translation/docs/ui-mockup/mockup.html`, rendered with Playwright), not of the built pages.
 > The mockup is the agreed look; the built pages must match its layout, texts and states, not its pixels.

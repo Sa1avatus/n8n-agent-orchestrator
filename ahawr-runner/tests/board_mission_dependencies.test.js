@@ -445,7 +445,7 @@ async function stubQueueRoutes(queue, refusal, accepted) {
   globalThis.fetch = async (url, options) => {
     const route = String(url);
     calls.push({ url: route, options: options || {} });
-    if (route === "/api/board/missions") {
+    if (route === "/api/board/missions?brief=1") {
       return { ok: true, status: 200, json: async () => ({ groups: {}, missions: [] }) };
     }
     if (route === "/api/board/queue") {
@@ -618,4 +618,18 @@ test("every t() key used by the module exists in both language tables", () => {
     assert.ok(Object.prototype.hasOwnProperty.call(EN, key), `missing in en: ${key}`);
     assert.ok(Object.prototype.hasOwnProperty.call(RU, key), `missing in ru: ${key}`);
   }
+});
+
+test("a card dropped into the queued column shows there before any server answer", () => {
+  const BoardDnd = require(path.join(SRC, "board_dnd.js"));
+  stubBoard();
+  BoardDnd.DndState.data = {
+    queue: [{ mission_id: "m2", enabled: true }, { mission_id: "m3", enabled: true }],
+    groups: { not_completed: ["m1"], stopped: [], queued: ["m2", "m3"] },
+  };
+  BoardDnd.showRequeueAtOnce("m1", "m2", "after");
+  const data = BoardDnd.DndState.data;
+  assert.deepEqual(data.queue.map((e) => e.mission_id), ["m2", "m1", "m3"], "the drop slot is kept");
+  assert.deepEqual(data.groups.not_completed, [], "the card left the Not completed group");
+  assert.ok(data.groups.queued.includes("m1"), "the card joined the queued group");
 });

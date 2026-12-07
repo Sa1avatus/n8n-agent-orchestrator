@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from ahawr_runner import hermes_run, runs
+from ahawr_runner import hermes_run
 from ahawr_runner.api import create_app
 from ahawr_runner.config import ProviderProfile, Settings, _providers
 from ahawr_runner.engine_events import PERMANENT, TRANSIENT
@@ -440,11 +440,14 @@ def _frozen_run_view(body: dict[str, Any]) -> str:
 
 
 class _NeverReached:
-    """Stand-in for the hermes client: any attribute access raises, so a dispatch that ignored
-    the flag would blow up instead of completing the run through the gateway."""
+    """Stand-in for the hermes client: any attribute access or call raises, so a dispatch that
+    ignored the flag would blow up instead of completing the run through the gateway."""
 
     def __getattr__(self, name: str) -> Any:
         raise AssertionError(f"the flag-off dispatch reached the hermes client: {name}")
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("the flag-off dispatch reached the hermes gateway")
 
 
 def test_flag_off_engine_hermes_is_rejected_by_the_config() -> None:
@@ -453,7 +456,7 @@ def test_flag_off_engine_hermes_is_rejected_by_the_config() -> None:
     with pytest.raises(ValueError) as exc:
         _providers({"CLAUDE_RUNNER_PROVIDER_HERMES__ENGINE": "hermes"})
     assert str(exc.value) == (
-        "provider HERMES: ENGINE must be one of claude, got 'hermes'"
+        "provider HERMES: ENGINE must be one of claude, codex, dsh, got 'hermes'"
     )
 
 
@@ -461,7 +464,9 @@ def test_flag_off_run_stays_on_the_claude_path_byte_for_byte(
     settings: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     assert settings.hermes_engine_enabled is False, "the T004A flag defaults to off"
-    monkeypatch.setattr(runs, "hermes_run", _NeverReached())
+    # the flag-off dispatch resolves the engine from the registry, so the pin sits on the gateway
+    # client the adapter calls: any start of a gateway run raises.
+    monkeypatch.setattr(hermes_run, "start_run", _NeverReached())
     object.__setattr__(
         settings,
         "providers",

@@ -25,6 +25,8 @@ __all__ = [
     "ACTIONS",
     "MEMORY_GB",
     "MEMORY_SERVICES",
+    "OPS_TOOLS_ACTIONS",
+    "OPS_TOOLS_FLAG",
     "PRESETS",
     "REBUILD_SERVICES",
     "validate_action",
@@ -47,6 +49,12 @@ MEMORY_GB: tuple[int, ...] = (2, 3, 4, 5, 6, 7, 8)
 
 # set_llama_preset: the existing scripts, run unmodified.
 PRESETS: tuple[str, ...] = ("enable_thinking", "ensure_prod_preset")
+
+# The ops tools (QA lock, ops archive, deploy) ship behind this flag, off by default; the
+# prepare route refuses these actions while it is off.
+OPS_TOOLS_FLAG = "ops_tools"
+ARCHIVE_GROUPS: tuple[str, ...] = ("one_shot_scripts", "old_logs", "backups")
+ARCHIVE_DAYS: tuple[int, ...] = (14, 30, 60)
 
 # No argument may carry a path separator.
 _PATH_SEPARATORS = ("/", "\\")
@@ -97,6 +105,15 @@ def _switch_model_pair_consequences(args: dict[str, Any]) -> str:
         f"Обновление hermes_config (модели и провайдеры worker/reviewer) на пару "
         f"«{pair}» с оптимистичной блокировкой; вступает в силу со "
         f"следующего запуска."
+    )
+
+
+def _ops_archive_move_consequences(args: dict[str, Any]) -> str:
+    group = args.get("group", "<group>")
+    days = args.get("days", 0)
+    return (
+        f"Перенос файлов группы {group} старше {days} дн. в ops/_archive/<метка>/ "
+        f"с манифестом. Файлы не удаляются; «Вернуть из архива» возвращает последнюю партию."
     )
 
 
@@ -220,6 +237,78 @@ ACTIONS: dict[str, dict[str, Any]] = {
             f"(worker/reviewer model+provider), effective from the next run"
         ),
     },
+    "reset_qa_lock": {
+        "args": {},
+        "dangerous": True,
+        "requires_boundary": False,
+        "repeatable": False,
+        "consequences": _no_args_consequences(
+            "Снятие замка QA-воркера (ops/heartbeat/qa_worker.lock), если не идёт ни один "
+            "запрос QA. Замок остаётся от оборванного запуска и блокирует QA."
+        ),
+        "command_preview": lambda _args: (
+            "remove ops/heartbeat/qa_worker.lock when no QA request runs"
+        ),
+    },
+    "ops_archive_scan": {
+        "args": {"days": {"allowed": ARCHIVE_DAYS}},
+        "dangerous": False,
+        "requires_boundary": False,
+        "repeatable": True,
+        "consequences": _no_args_consequences(
+            "Подсчёт кандидатов в архив ops: файлы не меняются."
+        ),
+        "command_preview": lambda args: (
+            f"count the ops archive candidates older than {args.get('days', 0)} days"
+        ),
+    },
+    "ops_archive_move": {
+        "args": {"group": {"allowed": ARCHIVE_GROUPS}, "days": {"allowed": ARCHIVE_DAYS}},
+        "dangerous": True,
+        "requires_boundary": False,
+        "repeatable": False,
+        "consequences": _ops_archive_move_consequences,
+        "command_preview": lambda args: (
+            f"move the {args.get('group', '<group>')} files older than {args.get('days', 0)} days "
+            f"into ops/_archive/<stamp>/ with a manifest"
+        ),
+    },
+    "ops_archive_restore": {
+        "args": {},
+        "dangerous": True,
+        "requires_boundary": False,
+        "repeatable": False,
+        "consequences": _no_args_consequences(
+            "Возврат файлов последней партии архива на место; существующие файлы не "
+            "перезаписываются."
+        ),
+        "command_preview": lambda _args: "move the newest ops/_archive batch back",
+    },
+    "deploy_containers": {
+        "args": {},
+        "dangerous": True,
+        "requires_boundary": False,
+        "repeatable": False,
+        "consequences": _no_args_consequences(
+            "Проверка кода (компиляция, JSON, JS), копирование в каталог релиза и запрос "
+            "пересоздания ahawr-dashboard, ahawr-qa и ahawr-runner через host-actions. "
+            "Образы не пересобираются; пересоздание раннера ждёт конца активного запуска."
+        ),
+        "command_preview": lambda _args: (
+            "gate the source, sync it into release/, request recreate of dashboard, qa, runner"
+        ),
+    },
+    "start_mission_done_watch": {
+        "args": {},
+        "dangerous": False,
+        "requires_boundary": False,
+        "repeatable": True,
+        "consequences": _no_args_consequences(
+            "Запуск сторожа, который при завершении миссии включает её флаги и пересобирает "
+            "контейнеры; если он уже работает, ничего не происходит."
+        ),
+        "command_preview": lambda _args: "start mission_done_watch unless it already runs",
+    },
     "send_test_notification": {
         "args": {},
         "dangerous": False,
@@ -231,6 +320,17 @@ ACTIONS: dict[str, dict[str, Any]] = {
         "command_preview": lambda _args: "send one test message through the host path",
     },
 }
+
+
+OPS_TOOLS_ACTIONS: frozenset[str] = frozenset(
+    {
+        "reset_qa_lock",
+        "ops_archive_scan",
+        "ops_archive_move",
+        "ops_archive_restore",
+        "deploy_containers",
+    }
+)
 
 
 def _check_value(

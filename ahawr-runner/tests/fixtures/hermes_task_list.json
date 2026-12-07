@@ -1,0 +1,191 @@
+{
+  "purpose": "Hermes gateway task records for the task-list panel tests: a created task whose raw status, owner and event provenance (seq, t) reach the row, a status update merged onto the same task, a completed task with a dependency, a blocked task, an unknown status word that stays unknown, a task list shipped as a JSON string, a task list with a malformed entry, a record with no id and no status, a task-tool call with structured arguments, and a task the gateway deleted by the verb of its event. The run's terminal status and role prose never become rows and none of the malformed records becomes completed; the unsupported_events stream carries no task payload at all. The live_task_events stream is the same gateway events read through live_entry: the tool pair with its outcome text, the task created and then updated (one row, the title kept), a task cancelled by the verb of its event, a record with no provider id that emits no entry, and a task list truncated mid-JSON that is dropped so the earlier row keeps its title.",
+  "events": [
+    {
+      "seq": 1,
+      "t": 1792314000.0,
+      "event": "run.started",
+      "run_id": "run_fx28"
+    },
+    {
+      "seq": 2,
+      "t": 1792314001.0,
+      "event": "tool.started",
+      "tool": "Bash",
+      "preview": "echo done"
+    },
+    {
+      "seq": 3,
+      "t": 1792314002.0,
+      "event": "task.created",
+      "task_id": "H1",
+      "title": "create the fixture rows",
+      "raw_status": "pending",
+      "owner": "worker-1",
+      "created_at": "2026-11-26T09:00:02.000Z"
+    },
+    {
+      "seq": 4,
+      "t": 1792314003.0,
+      "event": "task.updated",
+      "task_id": "H1",
+      "status": "in_progress",
+      "updated_at": "2026-11-26T09:00:03.000Z"
+    },
+    {
+      "seq": 5,
+      "t": 1792314004.0,
+      "event": "task.list",
+      "tasks": [
+        {
+          "task_id": "H2",
+          "title": "close the panel task",
+          "raw_status": "completed",
+          "dependencies": ["H1"]
+        }
+      ]
+    },
+    {
+      "seq": 6,
+      "t": 1792314005.0,
+      "event": "tasks.updated",
+      "tasks": [
+        {
+          "task_id": "H3",
+          "title": "waiting on the reviewer",
+          "status": "blocked",
+          "blockedBy": ["H2"],
+          "owner": "worker-2"
+        }
+      ]
+    },
+    {
+      "seq": 7,
+      "t": 1792314006.0,
+      "event": "plan.updated",
+      "plan": [
+        {
+          "id": "H4",
+          "title": "retired plan step",
+          "status": "archived"
+        }
+      ]
+    },
+    {
+      "seq": 8,
+      "t": 1792314007.0,
+      "event": "task.list",
+      "tasks": "{\"task_id\": \"H5\", \"title\": \"record shipped as a JSON string\", \"status\": \"done\"}"
+    },
+    {
+      "seq": 9,
+      "t": 1792314008.0,
+      "event": "task.list",
+      "tasks": [
+        {
+          "task_id": "H6",
+          "title": "plan step with a malformed entry",
+          "status": "parked"
+        },
+        "not an object"
+      ]
+    },
+    {
+      "seq": 10,
+      "t": 1792314009.0,
+      "event": "task",
+      "task": {
+        "title": "record without id or status"
+      }
+    },
+    {
+      "seq": 11,
+      "t": 1792314010.0,
+      "role": "assistant",
+      "tool_calls": [
+        {
+          "name": "TaskUpdate",
+          "arguments": {"taskId": "H7", "status": "in_progress", "assignee": "worker-3"}
+        }
+      ]
+    },
+    {
+      "seq": 12,
+      "t": 1792314011.0,
+      "event": "task.deleted",
+      "task_id": "H8",
+      "title": "gateway task removed before the run ended",
+      "blocked_by": ["H1"]
+    },
+    {
+      "seq": 13,
+      "t": 1792314012.0,
+      "event": "run.completed",
+      "status": "completed",
+      "output": "Task completed."
+    }
+  ],
+  "live_task_events": [
+    {
+      "event": "tool.started",
+      "tool": "Bash",
+      "preview": "ls -1 docs"
+    },
+    {
+      "event": "tool.completed",
+      "tool": "Bash",
+      "error": true,
+      "message": "command timed out after 30000 ms"
+    },
+    {
+      "event": "task.created",
+      "task_id": "L1",
+      "title": "normalize the adapter fold",
+      "raw_status": "pending",
+      "owner": "worker-1",
+      "created_at": "2026-11-26T09:00:05.000Z"
+    },
+    {
+      "event": "task.updated",
+      "task_id": "L1",
+      "status": "in_progress",
+      "dependencies": ["L2"],
+      "updated_at": "2026-11-26T09:00:06.000Z"
+    },
+    {
+      "event": "task.cancelled",
+      "task_id": "L2",
+      "title": "cancelled by the gateway before the run ended"
+    },
+    {
+      "event": "task",
+      "task": {
+        "title": "record with no provider task id"
+      }
+    },
+    {
+      "event": "task.list",
+      "tasks": "{\"task_id\": \"L3\", \"status\": \"complet"
+    },
+    {
+      "event": "run.completed",
+      "status": "completed",
+      "output": "Task completed."
+    }
+  ],
+  "unsupported_events": [
+    {
+      "seq": 1,
+      "t": 1792314012.0,
+      "kind": "prompt",
+      "text": "Fix the gateway adapter."
+    },
+    {
+      "seq": 2,
+      "t": 1792314013.0,
+      "event": "run.completed",
+      "status": "completed",
+      "output": "Task completed."
+    }
+  ]
+}

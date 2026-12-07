@@ -32,12 +32,24 @@ def config_dir() -> Path:
     return Path(raw) if raw else Path.home() / ".claude"
 
 
+def transcript_path(claude_session_id: str) -> Path | None:
+    """The transcript file of a Claude Code session, ``None`` when it is absent.
+
+    Claude Code keeps each session at ``<config>/projects/<project>/<id>.jsonl``; the
+    task-list adapter (task_list_adapters.py) reads it as a provider artifact."""
+    if not UUID_RE.match(claude_session_id):
+        return None
+    projects = config_dir() / "projects"
+    if not projects.is_dir():
+        return None
+    for path in projects.glob(f"*/{claude_session_id}.jsonl"):
+        return path
+    return None
+
+
 def transcript_exists(claude_session_id: str) -> bool:
     """Claude Code keeps each session at ``<config>/projects/<project>/<id>.jsonl``."""
-    if not UUID_RE.match(claude_session_id):
-        return False
-    projects = config_dir() / "projects"
-    return projects.is_dir() and any(projects.glob(f"*/{claude_session_id}.jsonl"))
+    return transcript_path(claude_session_id) is not None
 
 
 def _compact_hook_command(instructions: str) -> str:

@@ -1,0 +1,84 @@
+# Contract qa/contracts/ahawr-dashboard-opencode-blue-icon/contract.md (items C2, C3) and
+# qa/contracts/ahawr-dashboard-opencode-icon/contract.md (items C1, C6). The strip is the div
+# #srcstate (dashboard.html:358), painted from the sources of GET /api/runs by sourceBadge
+# (dashboard.html:647-657), one span per SOURCE_CLIENTS entry (:608-618, the opencode row at :616).
+# The probe answers "ok" in that order: the flag check first (dashboard.py:741-742), then the
+# command named in the opencode template argv on PATH (provider_templates.json:64, shutil.which at
+# dashboard.py:743), then the template with its model and base_url_from (:61, :73;
+# dashboard.py:744-755).
+# sourceBadge then emits the span with class srcicon ok (:648 decides the state, :657 writes the
+# class) plus the marker data-blue-ok='1' (:656) that the blue rule
+# .srcicon[data-src="opencode"].ok[data-blue-ok="1"] { color: var(--opencode-blue, #4A9EFF); }
+# (board.css:657, the colour defined once at board.css:9) hooks on; the dashboard page does not
+# link board.css, so the same rule is mirrored inline at dashboard.html:135. The label of the ok
+# mark is the i18n value "OpenCode: ok" (board_i18n_en.json:58, mirrored in BUNDLED_EN at
+# board_i18n.js:690) and no reason suffix is appended for an ok state (:654), so the span carries
+# aria-label="OpenCode: ok" and title="OpenCode: ok".
+# operator prerequisite (CLAUDE.md: inputs that live in a container are not readable by a Worker):
+# "ok" needs an executable literally named opencode on PATH (shutil.which, dashboard.py:743) and
+# the bundled opencode template with model and base_url_from (provider_templates.json). Stage the
+# repository shim first: cp tests/fixtures/opencode/fake_opencode.py /d/n8n/qa-staged/opencode,
+# chmod +x it, then put that folder on PATH (operator copy at /d/n8n/qa-staged). Without the shim
+# the probe answers not_installed (:729, :743) and the blue side is not proven.
+# shortcut: EXPECTATIONS (qa_runner.py:43-53) has no class or attribute key and text_visible matches
+# text nodes only (get_by_text, qa_runner.py:789-798), so class "ok", the data-blue-ok marker and
+# the string "OpenCode: ok" cannot be asserted from the page: they are pinned byte for byte by
+# tests/board_srcstate_opencode.test.js:88, the marker of the ok state by :95 and the marker count
+# by :104, the CSS hook by :111; the step screenshot is kept by _keep_screenshot (qa_runner.py:875).
+# upgrade when qa_runner reads an attribute, the same limit as
+# ahawr-dashboard-opencode-blue-icon.yaml:18-23.
+# target: dashboard, not app: qa_runner accepts both (qa_runner.py:58-60), but an app handle comes
+# only from a profile ui block in qa/projects.yaml (qa_app.py:66-67), which ahawr-runner has none,
+# and nothing that drives this shared folder ever passes one: _run_all (qa.py:407-413) and the ui
+# layer of the nightly run (qa.py:392-394) call run_browser_scenario with no app=, so a scenario
+# with target: app in qa/scenarios is blocked with "target app: no app handle was given"
+# (qa_runner.py:482-485); a handle reaches only scenarios under a profile scenarios_dir
+# (qa_worker.py:397,418-424). The strip this scenario checks is the stack dashboard.
+name: the dashboard srcstate paints the OpenCode mark ok with the blue marker when the flag is on
+tags: [ui]
+preconditions:
+  fixture: empty
+# target: app is impossible in this folder (lines 30-36), so the stack dashboard is the target.
+target: dashboard
+steps:
+  # the flag is pinned by the scenario rather than inherited: features_defaults.json ships
+  # opencode_engine off, so the first step writes the stored features (the step
+  # ahawr-dashboard-opencode-blue-icon.yaml:30-33 uses; PUT /api/board/features is
+  # board_api.py:2595-2597 and needs the dashboard header, which qa_runner sends,
+  # qa_runner.py:82).
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"opencode_engine": {"enabled": true}}'
+  - open: /
+    expect:
+      # the shell texts with the empty fixture: the header h1 "AHAWR" (dashboard.html:354), the
+      # empty pane "Select a run." (:374) and the empty run list "No runs yet." (:691).
+      text_visible: ["AHAWR"]
+      request_2xx: [/api/runs]
+      no_horizontal_scroll: true
+      no_console_error: true
+  # the extract raises when a path segment is missing (qa_runner.py:762-764): api/runs carries the
+  # opencode key whatever the probe answers (dashboard.py:526-527), so the strip has its span.
+  - api_get:
+      path: /api/runs
+      extract: sources.opencode
+    expect:
+      no_console_error: true
+  # one click on the theme button cycles Auto to Light (dashboard.html:355, :404-414);
+  # --opencode-blue is defined once (board.css:9), so the mark keeps its colour, markup unchanged.
+  - click: "Theme: Auto"
+    expect:
+      text_visible: ["Theme: Light", "AHAWR"]
+      request_2xx: [/api/runs]
+      no_console_error: true
+  # the header search (aria-label "Search run events", dashboard.html:360) asks /api/search
+  # (dashboard.py:547) over the run events, not over the source marks: with the empty fixture
+  # nothing matches, so the ok mark is not the cause of any error.
+  - type:
+      into: "Search run events"
+      text: opencode
+    expect:
+      text_visible: ["AHAWR"]
+      request_2xx: [/api/search]
+      no_console_error: true

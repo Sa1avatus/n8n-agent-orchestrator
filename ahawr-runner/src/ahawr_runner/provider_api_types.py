@@ -17,7 +17,28 @@ Route = Literal["direct", "litellm"]
 
 NO_TOOLS_WARNING = "no_tools"
 TEMPLATES_PATH = Path(__file__).with_name("provider_templates.json")
-TEMPLATE_FIELDS = frozenset({"name", "base_url", "api_type", "hint", "verified"})
+#: the fields the provider form reads on every row (docs/providers.md, "From a template")
+TEMPLATE_BASE_FIELDS = frozenset({"name", "base_url", "api_type", "hint", "verified"})
+#: the extra fields a row with an engine carries (docs/opencode-engine.md, "Provider template"),
+# read by cli_engine.spec_of_row; a row with none of them is a plain HTTP template
+TEMPLATE_ENGINE_FIELDS = frozenset(
+    {
+        "engine",
+        "argv",
+        "mapper",
+        "exit_codes",
+        "stop_signal",
+        "stop_grace_seconds",
+        "resume_flag",
+        "worktree_flag",
+        "base_url_from",
+        "prompt_pass",
+        "output_mode",
+        "env_vars",
+        "model",
+    }
+)
+TEMPLATE_FIELDS = TEMPLATE_BASE_FIELDS | TEMPLATE_ENGINE_FIELDS
 
 CAPABILITY_KEYS = frozenset(
     {
@@ -174,9 +195,10 @@ def check_public_base_url(base_url: str) -> None:
 def load_templates(path: Path = TEMPLATES_PATH) -> list[ProviderTemplate]:
     rows: list[ProviderTemplate] = json.loads(path.read_text(encoding="utf-8"))
     for row in rows:
-        if set(row) != TEMPLATE_FIELDS:
+        fields = set(row)
+        if not TEMPLATE_BASE_FIELDS <= fields <= TEMPLATE_FIELDS:
             name = row.get("name")
-            raise ValueError(f"template {name!r} has fields {sorted(row)}, not the allowed set")
+            raise ValueError(f"template {name!r} has fields {sorted(fields)}, not the allowed set")
         get_api_type(row["api_type"])
         check_public_base_url(row["base_url"])
     return rows

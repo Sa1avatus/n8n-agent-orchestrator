@@ -1,0 +1,46 @@
+# Contract qa/contracts/ahawr-dashboard-filter-regression-v1/contract.md (item C4):
+# "clear all" is the button renderTags appends when there is at least one chip
+# (dashboard.html:915, class "tag all"), and the tag row listener routes it to clearFilter
+# (dashboard.html:922-932, the clear branch at 925) which deletes every field (clearFilter,
+# dashboard.html:563-566); renderTags then hides the tag row and the hint (dashboard.html:919-920)
+# and writeUrl writes an empty hash for an empty filter (dashboard.html:715).
+# reload_persistence re-reads the page from the URL the click wrote
+# (_recheck_after_reload, qa_runner.py:577-585).
+# target: dashboard, not app: qa_runner accepts both (qa_runner.py:58-60), but an app handle comes
+# only from a profile with a ui block (qa/projects.yaml:51-75, mi-find-tracker), so target: app in
+# this folder is blocked "target app: no app handle was given" (qa_runner.py:482-484).
+# Pinned by the node test tests/dashboard_hash.test.js:478 (clear all empties every field and writes
+# no URL parameters).
+name: clear all empties every tag and leaves no filter in the URL
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+reload_persistence: true
+steps:
+  - open: "/#/session=hermes:qa-session&role=worker&provider=strata&cwd=/d/n8n"
+    expect:
+      text_visible:
+        - "Session: qa-session"
+        - "role: worker"
+        - "provider: strata"
+        - "cwd: /d/n8n"
+        - "clear all"
+        - "Fields are combined with AND; values of one field are combined with OR."
+      request_2xx: ["/api/runs?limit=150&session_id=hermes%3Aqa-session&role=worker&provider=strata&cwd=%2Fd%2Fn8n"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  - click: "clear all"
+    expect:
+      text_absent:
+        - "Session: qa-session✕"
+        - "role: worker✕"
+        - "provider: strata✕"
+        - "cwd: /d/n8n✕"
+        - "clear all"
+        - "Fields are combined with AND; values of one field are combined with OR."
+      text_visible: ["Select a run.", "No runs yet."]
+      # loadRuns with an empty filter asks the plain list (dashboard.html:779-780), which is the
+      # proof that the hash the page now carries holds no filter field.
+      request_2xx: ["/api/runs?limit=150"]
+      no_console_error: true

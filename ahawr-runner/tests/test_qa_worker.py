@@ -754,6 +754,41 @@ def test_two_concurrent_claims_run_one_at_a_time(
     assert not qa_worker._lock_path().exists()
 
 
+def _make_lock(age_seconds: float) -> Path:
+    lock_path = qa_worker._lock_path()
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path.write_text("")
+    stamp = time.time() - age_seconds
+    os.utime(lock_path, (stamp, stamp))
+    return lock_path
+
+
+def test_stale_lock_of_a_killed_worker_is_removed_and_the_run_proceeds(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _patch_heartbeat(monkeypatch, tmp_path / "heartbeat" / "qa_worker.json")
+    _make_lock(qa_worker.LOCK_STALE_SECONDS + 60)
+    served: list[str] = []
+    monkeypatch.setattr(qa_worker, "_serve", lambda row: served.append(str(row["id"])))
+
+    assert qa_worker._serve_locked({"id": "after-kill"}) is True
+
+    assert served == ["after-kill"]
+    assert not qa_worker._lock_path().exists()
+
+
+def test_fresh_lock_of_a_live_run_is_kept(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _patch_heartbeat(monkeypatch, tmp_path / "heartbeat" / "qa_worker.json")
+    lock_path = _make_lock(60)
+    monkeypatch.setattr(qa_worker, "_serve", lambda row: pytest.fail("must not run"))
+
+    assert qa_worker._serve_locked({"id": "second"}) is False
+
+    assert lock_path.exists()
+
+
 def test_heartbeat_file_holds_name_time_and_last_action(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -942,10 +977,17 @@ def _fake_contracts_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Pat
     return root
 
 
-def _write_contract(root: Path, mission_id: str, items: list[str]) -> Path:
+def _write_contract(
+    root: Path,
+    mission_id: str,
+    items: list[str],
+    project: str | None = None,
+) -> Path:
     contract_dir = root / mission_id
     contract_dir.mkdir(parents=True)
     lines = [f"# Board: {mission_id}", ""]
+    if project is not None:
+        lines.append(f"Project: {project}")
     lines.append("## Screen 1")
     lines.append("- Open: route /home")
     lines.append("- Viewport: 1280x800")
@@ -960,14 +1002,19 @@ def _write_contract(root: Path, mission_id: str, items: list[str]) -> Path:
 
 
 def _fake_capture(monkeypatch: pytest.MonkeyPatch, manifest: list[dict[str, str]]) -> None:
-    def fake_capture(contract: Any) -> tuple[list[dict[str, str]], str]:
-        return manifest, ""
+    def fake_capture(
+        contract: Any, _profile: qa_regression.Profile | None = None
+    ) -> tuple[list[dict[str, str]], str, str]:
+        return manifest, "", DASHBOARD_BASE_URL
 
     monkeypatch.setattr(qa_worker, "_capture_agent_screens", fake_capture)
 
 
+DASHBOARD_BASE_URL = "http://127.0.0.1:1234"
+
+
 class _FakeStack:
-    dashboard_url = "http://127.0.0.1:1234"
+    dashboard_url = DASHBOARD_BASE_URL
 
 
 def mock_stack() -> _FakeStack:
@@ -1001,14 +1048,16 @@ def _combined_urlopen(
     return sent
 
 
+AGENT_ALL_PASS_TEXT = json.dumps([
+    {"item": "C1", "verdict": "pass", "evidence": "run/Screen.png", "reason": ""},
+    {"item": "C2", "verdict": "pass", "evidence": "run/Screen 1.png", "reason": ""},
+])
+
+
 def _agent_all_pass_payloads() -> list[dict[str, Any]]:
-    final_text = json.dumps([
-        {"item": "C1", "verdict": "pass", "evidence": "run/Screen.png", "reason": ""},
-        {"item": "C2", "verdict": "pass", "evidence": "run/Screen 1.png", "reason": ""},
-    ])
     return [
         {"run_id": "run-agent-1"},
-        {"status": "completed", "output": final_text},
+        {"status": "completed", "output": AGENT_ALL_PASS_TEXT},
     ]
 
 
@@ -1049,9 +1098,11 @@ def test_flag_off_with_agent_layer_runs_no_capture_no_agent(
     """With the flag off, layer 'agent' is ignored: no capture, no agent run."""
     calls: list[str] = []
 
-    def _record_capture(_contract: Any) -> tuple[list[dict[str, str]], str]:
+    def _record_capture(
+        _contract: Any, _profile: qa_regression.Profile | None = None
+    ) -> tuple[list[dict[str, str]], str, str]:
         calls.append("capture")
-        return [], ""
+        return [], "", ""
 
     def _record_run(_prompt: str, _wd: str, **_: Any) -> qa_agent_run.AgentOutcome:
         calls.append("run_agent")
@@ -1167,6 +1218,543 @@ def test_flag_on_one_blocked_fails_the_gate(
     assert agent_verdicts[0]["verdict"] == "blocked"
     assert "C1" in body["error"]
     assert "route not found" in body["error"]
+
+
+def _record_agent_path(
+    monkeypatch: pytest.MonkeyPatch,
+    calls: list[str],
+    final_text: str = "[]",
+) -> list[str]:
+    """Records the stack, the capture and the agent run; the blocked path records none.
+
+    Returns the mission ids the agent was run with, in call order.
+    """
+    missions: list[str] = []
+
+    def fake_capture(
+        _contract: Any, _profile: qa_regression.Profile | None = None
+    ) -> tuple[list[dict[str, str]], str, str]:
+        calls.append("capture")
+        return [], "", ""
+
+    def fake_up(mode: str = "docker") -> _FakeStack:
+        calls.append("stack_up")
+        return mock_stack()
+
+    def fake_run(
+        _prompt: str, _wd: str, mission_id: str = "", **_: Any
+    ) -> qa_agent_run.AgentOutcome:
+        calls.append("run_agent")
+        missions.append(mission_id)
+        return qa_agent_run.AgentOutcome("completed", final_text=final_text)
+
+    monkeypatch.setattr(qa_worker, "_capture_agent_screens", fake_capture)
+    monkeypatch.setattr(qa_worker, "stack_up", fake_up)
+    monkeypatch.setattr(qa_worker, "stack_down", lambda _stack: None)
+    monkeypatch.setattr(qa_agent_run, "run_agent", fake_run)
+    return missions
+
+
+PROJECT_UNDER_TEST = "fake-project"
+UNKNOWN_PROJECT = "ghost-project"
+AGENT_PROJECT_OPTIONS = {"qa_agent": True, "project_apps": True}
+
+
+def _post_agent_verdicts(sent: list[urllib.request.Request]) -> dict[str, Any]:
+    result_request = [request for request in sent if request.full_url.endswith("/result")][0]
+    body: dict[str, Any] = json.loads(cast(bytes, result_request.data or b""))
+    return body
+
+
+def test_project_header_with_unknown_project_blocks_before_the_agent(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = _fake_contracts_root(monkeypatch, tmp_path)
+    _write_contract(root, "mission-unknown", [f"check C{i}" for i in range(1, 21)],
+                    project=UNKNOWN_PROJECT)
+    calls: list[str] = []
+    _record_agent_path(monkeypatch, calls, AGENT_ALL_PASS_TEXT)
+    _patch_projects(monkeypatch, "/w", [sys.executable, "-c", "pass"])
+    _patch_heartbeat(monkeypatch, tmp_path / "heartbeat" / "qa_worker.json")
+    sent = _combined_urlopen(monkeypatch, None)
+
+    qa_worker._serve_locked({
+        "id": "req-unknown-project",
+        "layers": ["agent"],
+        "mission_id": "mission-unknown",
+        "working_directory": "/w",
+        "options": AGENT_PROJECT_OPTIONS,
+    })
+
+    body = _post_agent_verdicts(sent)
+    assert len(body["verdicts"]) == 1
+    verdict = body["verdicts"][0]
+    assert verdict["layer"] == "agent"
+    assert verdict["verdict"] == "blocked"
+    assert "blocked: no ui profile for ghost-project" in verdict["blocked_reason"]
+    assert body["error"] == "blocked: no ui profile for ghost-project"
+    assert calls == []
+
+
+def test_project_header_of_a_profile_without_ui_block_blocks_before_the_agent(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = _fake_contracts_root(monkeypatch, tmp_path)
+    _write_contract(root, "mission-no-ui", ["check C1", "check C2"], project=PROJECT_UNDER_TEST)
+    calls: list[str] = []
+    _record_agent_path(monkeypatch, calls, AGENT_ALL_PASS_TEXT)
+    _patch_projects(monkeypatch, "/w", None)
+    _patch_heartbeat(monkeypatch, tmp_path / "heartbeat" / "qa_worker.json")
+    sent = _combined_urlopen(monkeypatch, None)
+
+    qa_worker._serve_locked({
+        "id": "req-no-ui-block",
+        "layers": ["agent"],
+        "mission_id": "mission-no-ui",
+        "working_directory": "/w",
+        "options": AGENT_PROJECT_OPTIONS,
+    })
+
+    body = _post_agent_verdicts(sent)
+    assert len(body["verdicts"]) == 1
+    assert "blocked: no ui profile for fake-project" in body["verdicts"][0]["blocked_reason"]
+    assert calls == []
+
+
+def test_project_header_with_ui_block_still_runs_the_agent(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = _fake_contracts_root(monkeypatch, tmp_path)
+    _write_contract(root, "mission-ui", ["check C1", "check C2"], project=PROJECT_UNDER_TEST)
+    calls: list[str] = []
+    missions = _record_agent_path(monkeypatch, calls, AGENT_ALL_PASS_TEXT)
+    _patch_projects(monkeypatch, "/w", [sys.executable, "-c", "pass"])
+    _patch_heartbeat(monkeypatch, tmp_path / "heartbeat" / "qa_worker.json")
+    sent = _combined_urlopen(monkeypatch, _agent_all_pass_payloads())
+
+    qa_worker._serve_locked({
+        "id": "req-ui-project",
+        "layers": ["agent"],
+        "mission_id": "mission-ui",
+        "working_directory": "/w",
+        "options": AGENT_PROJECT_OPTIONS,
+    })
+
+    body = _post_agent_verdicts(sent)
+    assert calls == ["capture", "run_agent"]
+    assert missions == ["mission-ui"]
+    agent_verdicts = [v for v in body["verdicts"] if v.get("layer") == "agent"]
+    assert len(agent_verdicts) == 2
+    assert all(v["verdict"] == "pass" for v in agent_verdicts)
+
+
+def test_contract_without_project_header_runs_the_agent_unchanged(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = _fake_contracts_root(monkeypatch, tmp_path)
+    _write_contract(root, "mission-no-project", ["check C1", "check C2"])
+    calls: list[str] = []
+    _record_agent_path(monkeypatch, calls, AGENT_ALL_PASS_TEXT)
+    _patch_projects(monkeypatch, "/w", [sys.executable, "-c", "pass"])
+    _patch_heartbeat(monkeypatch, tmp_path / "heartbeat" / "qa_worker.json")
+    sent = _combined_urlopen(monkeypatch, _agent_all_pass_payloads())
+
+    qa_worker._serve_locked({
+        "id": "req-no-project",
+        "layers": ["agent"],
+        "mission_id": "mission-no-project",
+        "working_directory": "/w",
+        "options": {"qa_agent": True},
+    })
+
+    body = _post_agent_verdicts(sent)
+    assert calls == ["capture", "run_agent"]
+    agent_verdicts = [v for v in body["verdicts"] if v.get("layer") == "agent"]
+    assert len(agent_verdicts) == 2
+    assert all(v["verdict"] == "pass" for v in agent_verdicts)
+    assert body["error"] == ""
+
+
+AGENT_QA_OPTIONS = {
+    "qa_agent": True,
+    "think": "think",
+    "max_polls": 9,
+    "poll_seconds": 1.5,
+    "max_minutes": 12,
+    "max_cost_usd": 2,
+}
+
+
+def test_agent_layer_sends_the_request_mission_id_to_the_agent_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The mission id of the QA request reaches run_agent unchanged, positionally."""
+    root = _fake_contracts_root(monkeypatch, tmp_path)
+    _write_contract(root, "mission-identity", ["check C1", "check C2"])
+    calls: list[str] = []
+    missions = _record_agent_path(monkeypatch, calls, AGENT_ALL_PASS_TEXT)
+
+    def capture(_contract: Any) -> tuple[list[dict[str, str]], str]:
+        """Adapt the fixture's fake capture to the (manifest, error) pair of qa_worker."""
+        calls.append("capture")
+        return [], ""
+
+    monkeypatch.setattr(qa_worker, "_capture_agent_screens", capture)
+    _patch_heartbeat(monkeypatch, tmp_path / "heartbeat" / "qa_worker.json")
+    sent = _combined_urlopen(monkeypatch, None)
+
+    qa_worker._serve_locked({
+        "id": "req-mission-identity",
+        "layers": ["agent"],
+        "mission_id": "mission-identity",
+        "working_directory": "/w",
+        "options": {"qa_agent": True},
+    })
+
+    assert missions == ["mission-identity"]
+    assert calls == ["capture", "run_agent"]
+    body = _post_agent_verdicts(sent)
+    agent_verdicts = [v for v in body["verdicts"] if v.get("layer") == "agent"]
+    assert len(agent_verdicts) == 2
+    assert all(v["verdict"] == "pass" for v in agent_verdicts)
+    assert body["error"] == ""
+
+
+def test_qa_options_of_the_request_reach_the_agent_run_unchanged(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The QA options configured on the request drive the agent run unchanged.
+
+    run_agent takes only max_polls and poll_seconds (qa_agent_run.py:54): the configured
+    values arrive unchanged and no other option key (think, the QA limits) is folded into
+    the polling arguments; without the polling keys the QA limit bounds the polls.
+    """
+    root = _fake_contracts_root(monkeypatch, tmp_path)
+    _write_contract(root, "mission-qa-options", ["check C1", "check C2"])
+    runs: list[dict[str, Any]] = []
+
+    def fake_run(
+        _prompt: str, _wd: str, _mission_id: str = "", **options: Any
+    ) -> qa_agent_run.AgentOutcome:
+        runs.append(options)
+        return qa_agent_run.AgentOutcome("completed", final_text=AGENT_ALL_PASS_TEXT)
+
+    monkeypatch.setattr(qa_worker, "_capture_agent_screens", lambda _contract: ([], ""))
+    monkeypatch.setattr(qa_worker, "stack_up", lambda mode="docker": mock_stack())
+    monkeypatch.setattr(qa_worker, "stack_down", lambda _stack: None)
+    monkeypatch.setattr(qa_agent_run, "run_agent", fake_run)
+    _patch_heartbeat(monkeypatch, tmp_path / "heartbeat" / "qa_worker.json")
+    sent = _combined_urlopen(monkeypatch, None)
+
+    qa_worker._serve_locked({
+        "id": "req-qa-options",
+        "layers": ["agent"],
+        "mission_id": "mission-qa-options",
+        "working_directory": "/w",
+        "options": AGENT_QA_OPTIONS,
+    })
+
+    assert len(runs) == 1
+    assert runs[0] == {
+        "max_polls": AGENT_QA_OPTIONS["max_polls"],
+        "poll_seconds": AGENT_QA_OPTIONS["poll_seconds"],
+    }
+
+    # with only the QA limit option the run keeps the limit's default polling values
+    qa_worker._serve_locked({
+        "id": "req-qa-limit",
+        "layers": ["agent"],
+        "mission_id": "mission-qa-options",
+        "working_directory": "/w",
+        "options": {"qa_agent": True, "max_minutes": 12},
+    })
+
+    assert runs[1] == {
+        "max_polls": qa_agent_run.DEFAULT_MAX_POLLS,
+        "poll_seconds": qa_agent_run.DEFAULT_POLL_SECONDS,
+    }
+    body = _post_agent_verdicts(sent)
+    assert all(v["verdict"] == "pass" for v in body["verdicts"] if v.get("layer") == "agent")
+
+
+def test_agent_layer_run_payload_is_the_mission_id_and_the_supported_options(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The run payload is the mission id of the request positionally and its supported
+    polling options, unchanged.
+
+    The run call of qa_worker._run_agent_layer (qa_worker.py:630-636) passes mission_id as
+    the third positional argument: a payload built from the call before that propagation
+    keeps the empty default, so these assertions fail without it. The run supports max_polls
+    and poll_seconds; think and the QA limits (max_minutes, max_cost_usd) of the request are
+    not run arguments and never reach the payload, and a request with only the QA limit keeps
+    the role's default polls (qa_agent_run.py:46-47).
+    """
+    root = _fake_contracts_root(monkeypatch, tmp_path)
+    _write_contract(root, "mission-payload", ["check C1", "check C2"])
+    payloads: list[dict[str, Any]] = []
+    unsupported_keys: list[list[str]] = []
+
+    def fake_capture(_contract: Any) -> tuple[list[dict[str, str]], str]:
+        return [], ""
+
+    def fake_run(
+        _prompt: str,
+        working_directory: str,
+        mission_id: str = "",
+        max_polls: int = qa_agent_run.DEFAULT_MAX_POLLS,
+        poll_seconds: float = qa_agent_run.DEFAULT_POLL_SECONDS,
+        **extra_options: Any,
+    ) -> qa_agent_run.AgentOutcome:
+        payloads.append(
+            {
+                "working_directory": working_directory,
+                "mission_id": mission_id,
+                "max_polls": max_polls,
+                "poll_seconds": poll_seconds,
+            }
+        )
+        unsupported_keys.append(sorted(extra_options))
+        return qa_agent_run.AgentOutcome("completed", final_text=AGENT_ALL_PASS_TEXT)
+
+    monkeypatch.setattr(qa_worker, "_capture_agent_screens", fake_capture)
+    monkeypatch.setattr(qa_agent_run, "run_agent", fake_run)
+
+    verdicts, gate_error = qa_worker._run_agent_layer({
+        "mission_id": "mission-payload",
+        "working_directory": "/w",
+        "options": AGENT_QA_OPTIONS,
+    })
+    qa_worker._run_agent_layer({
+        "mission_id": "mission-payload",
+        "working_directory": "/w",
+        "options": {"qa_agent": True, "max_minutes": 12},
+    })
+
+    assert payloads[0] == {
+        "working_directory": "/w",
+        "mission_id": "mission-payload",
+        "max_polls": AGENT_QA_OPTIONS["max_polls"],
+        "poll_seconds": AGENT_QA_OPTIONS["poll_seconds"],
+    }
+    assert payloads[1] == {
+        "working_directory": "/w",
+        "mission_id": "mission-payload",
+        "max_polls": qa_agent_run.DEFAULT_MAX_POLLS,
+        "poll_seconds": qa_agent_run.DEFAULT_POLL_SECONDS,
+    }
+    assert unsupported_keys == [[], []]
+    assert len(verdicts) == 2
+    assert gate_error == ""
+
+
+APP_BASE_URL = "http://127.0.0.1:8123"
+# the failure text a never-healthy app raises: qa_app._wait_until names the health path,
+# then the app's own log lines follow (qa_app.py:100, qa_stack.py:510)
+APP_HEALTH_LOG = "\n".join([
+    "app fake-project at http://127.0.0.1:8123/healthz is not healthy after 4 polls",
+    "app log line 1",
+    "app log line 2",
+    "app log line 3",
+    "app log line 4",
+    "app log line 5",
+    "app log line 6",
+])
+
+
+def _record_project_app_path(
+    monkeypatch: pytest.MonkeyPatch,
+    calls: list[str],
+    prompts: list[str],
+    final_text: str,
+    *,
+    app_start_error: Exception | None = None,
+    capture_error: Exception | None = None,
+) -> list[str]:
+    """Record the app start, the captured base URL, the app stop and the agent run.
+
+    The stack is recorded as well, so a test can see which path the capture used.
+    Returns the mission ids the agent was run with, in call order.
+    """
+    missions: list[str] = []
+    handle = qa_app.AppHandle(
+        base_url=APP_BASE_URL,
+        port=8123,
+        data_dir=Path("/tmp/fake-qa-app-data"),
+        process=cast(Any, None),
+    )
+
+    def fake_app_up(profile: qa_regression.Profile) -> qa_app.AppHandle:
+        calls.append("app_up")
+        if app_start_error is not None:
+            raise app_start_error
+        return handle
+
+    def fake_capture_with_playwright(
+        _contract: Any, base_url: str
+    ) -> list[dict[str, str]]:
+        calls.append(f"capture:{base_url}")
+        if capture_error is not None:
+            raise capture_error
+        return [{"screen": "Screen 1", "png": "run/Screen 1.png", "dom": "", "error": ""}]
+
+    def fake_stack_up(mode: str = "docker") -> _FakeStack:
+        calls.append("stack_up")
+        return mock_stack()
+
+    def fake_run(
+        prompt: str,
+        working_directory: str,
+        mission_id: str = "",
+        **_options: Any,
+    ) -> qa_agent_run.AgentOutcome:
+        prompts.append(prompt)
+        missions.append(mission_id)
+        calls.append("run_agent")
+        return qa_agent_run.AgentOutcome("completed", final_text=final_text)
+
+    monkeypatch.setattr(qa_app, "app_up", fake_app_up)
+    monkeypatch.setattr(qa_app, "app_down", lambda _handle: calls.append("app_down"))
+    monkeypatch.setattr(qa_worker, "_capture_with_playwright", fake_capture_with_playwright)
+    monkeypatch.setattr(qa_worker, "stack_up", fake_stack_up)
+    monkeypatch.setattr(qa_worker, "stack_down", lambda _stack: calls.append("stack_down"))
+    monkeypatch.setattr(qa_agent_run, "run_agent", fake_run)
+    return missions
+
+
+def test_agent_layer_captures_against_the_project_app_and_stops_the_handle(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = _fake_contracts_root(monkeypatch, tmp_path)
+    _write_contract(root, "mission-app", ["check C1", "check C2"], project=PROJECT_UNDER_TEST)
+    calls: list[str] = []
+    prompts: list[str] = []
+    missions = _record_project_app_path(monkeypatch, calls, prompts, AGENT_ALL_PASS_TEXT)
+    _patch_projects(monkeypatch, "/w", [sys.executable, "-c", "pass"])
+
+    verdicts, gate_error = qa_worker._run_agent_layer({
+        "mission_id": "mission-app",
+        "working_directory": "/w",
+        "options": AGENT_PROJECT_OPTIONS,
+    })
+
+    assert calls == ["app_up", f"capture:{APP_BASE_URL}", "app_down", "run_agent"]
+    assert gate_error == ""
+    assert len(verdicts) == 2
+    assert all(verdict["verdict"] == "pass" for verdict in verdicts)
+    assert f"Project: {PROJECT_UNDER_TEST}" in prompts[0]
+    assert f"Screens captured from: {APP_BASE_URL}" in prompts[0]
+    assert missions == ["mission-app"]
+
+
+def test_project_app_handle_is_stopped_when_the_capture_raises(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = _fake_contracts_root(monkeypatch, tmp_path)
+    _write_contract(root, "mission-app-raise", ["check C1"], project=PROJECT_UNDER_TEST)
+    calls: list[str] = []
+    prompts: list[str] = []
+    _record_project_app_path(
+        monkeypatch,
+        calls,
+        prompts,
+        AGENT_ALL_PASS_TEXT,
+        capture_error=RuntimeError("the browser died"),
+    )
+    _patch_projects(monkeypatch, "/w", [sys.executable, "-c", "pass"])
+
+    with pytest.raises(RuntimeError, match="the browser died"):
+        qa_worker._run_agent_layer({
+            "mission_id": "mission-app-raise",
+            "working_directory": "/w",
+            "options": AGENT_PROJECT_OPTIONS,
+        })
+
+    assert calls == ["app_up", f"capture:{APP_BASE_URL}", "app_down"]
+    assert prompts == []
+
+
+def test_project_app_that_is_not_healthy_blocks_without_the_agent(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = _fake_contracts_root(monkeypatch, tmp_path)
+    _write_contract(root, "mission-app-down", ["check C1", "check C2"], project=PROJECT_UNDER_TEST)
+    calls: list[str] = []
+    prompts: list[str] = []
+    _record_project_app_path(
+        monkeypatch,
+        calls,
+        prompts,
+        AGENT_ALL_PASS_TEXT,
+        app_start_error=QaStackError(APP_HEALTH_LOG),
+    )
+    _patch_projects(monkeypatch, "/w", [sys.executable, "-c", "pass"])
+
+    verdicts, gate_error = qa_worker._run_agent_layer({
+        "mission_id": "mission-app-down",
+        "working_directory": "/w",
+        "options": AGENT_PROJECT_OPTIONS,
+    })
+
+    assert calls == ["app_up"]
+    assert len(verdicts) == 1
+    assert verdicts[0]["verdict"] == "blocked"
+    reason = verdicts[0]["blocked_reason"]
+    assert reason.startswith("blocked: app did not start")
+    assert "app log line 6" in reason and "app log line 2" in reason
+    assert "app log line 1" not in reason
+    assert gate_error == reason
+
+
+def test_capture_without_a_project_target_keeps_the_dashboard_url(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    root = _fake_contracts_root(monkeypatch, tmp_path)
+    _write_contract(root, "mission-dash", ["check C1", "check C2"])
+    calls: list[str] = []
+    prompts: list[str] = []
+    _record_project_app_path(monkeypatch, calls, prompts, AGENT_ALL_PASS_TEXT)
+    _patch_projects(monkeypatch, "/w", [sys.executable, "-c", "pass"])
+
+    verdicts, gate_error = qa_worker._run_agent_layer({
+        "mission_id": "mission-dash",
+        "working_directory": "/w",
+        "options": {"qa_agent": True},
+    })
+
+    assert calls == ["stack_up", f"capture:{DASHBOARD_BASE_URL}", "stack_down", "run_agent"]
+    assert "## Target" not in prompts[0]
+    assert gate_error == ""
+    assert len(verdicts) == 2
+
+
+def test_the_agent_layer_sends_the_mission_id_positionally(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The mission of the request is the third positional argument of the agent run."""
+    root = _fake_contracts_root(monkeypatch, tmp_path)
+    _write_contract(root, "mission-run", ["check C1"])
+    missions: list[str] = []
+
+    def fake_capture(_contract: Any) -> tuple[list[dict[str, str]], str]:
+        return [], ""
+
+    def fake_run(
+        _prompt: str, _wd: str, mission_id: str = "", **_options: Any
+    ) -> qa_agent_run.AgentOutcome:
+        missions.append(mission_id)
+        return qa_agent_run.AgentOutcome("completed", final_text="[]")
+
+    monkeypatch.setattr(qa_worker, "_capture_agent_screens", fake_capture)
+    monkeypatch.setattr(qa_agent_run, "run_agent", fake_run)
+
+    qa_worker._run_agent_layer({
+        "mission_id": "mission-run",
+        "working_directory": "/w",
+        "options": {"qa_agent": True},
+    })
+
+    assert missions == ["mission-run"]
 
 
 def test_no_contract_keeps_scripted_verdicts_and_adds_note(

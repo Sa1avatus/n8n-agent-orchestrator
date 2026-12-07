@@ -1,0 +1,49 @@
+# Same page as provider-opencode-flag-off.yaml with the flag switched on through the stored
+# features (api_put /api/board/features, the step provider-cli-fields.yaml:22-25 uses), which
+# board_providers_api.py:523-529 reads back in available_templates (provider_registry.py:90-97),
+# so the templates answer carries the opencode row (provider_templates.json:58-76).
+# fixture: empty keeps no form open, so the chip list of emptyDetail is the template list
+# (board_providers_view.js:236-250); the chip click opens the form with that template applied
+# (board_providers_view.js:239, board_providers_form.js:569-571), which sets engine cli
+# (provider_templates.json:63) and writes prov.opencode.hint into the paragraph that carries
+# data-template="opencode" (board_providers_form.js:559-561).
+# shortcut: qa_runner locates click text with get_by_text(text, exact=True) (qa_runner.py:788-789)
+# and text_absent counts an exact match (:798); EXPECTATIONS (:45-50) has no attribute check,
+# so data-template="opencode" (board_providers_form.js:561) is pinned by the chip and the applied
+# hint, never by the attribute. The label "OpenCode (experimental)" (prov.opencode.label,
+# board_i18n_en.json:57) is only <option> text (board_providers_form.js:531-534), which
+# qa_runner never sees; upgrade when qa_runner reads an attribute or an option.
+# No contract file: no page or popup is added, only one option in the existing form.
+name: with the opencode_engine flag on the providers page offers the opencode template
+tags: [ui, settings]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"opencode_engine": {"enabled": true}}'
+  - open: /static/board.html#board/providers
+    expect:
+      text_visible: ["Providers", "From a template", "Blank provider", "opencode"]
+      request_2xx: [/api/board/providers, /api/board/providers/templates]
+      no_console_error: true
+  # The cli texts prove the template reached the form: engine cli shows the spec panel
+  # (board_providers_form.js:617) whose labels are CLI_SPEC_FIELDS (board_providers.js:91) and
+  # whose note is prov.cli.note (board_i18n_en.json:56).
+  - click: "opencode"
+    expect:
+      text_visible:
+        - "Add from template"
+        - "Engine"
+        # prov.opencode.hint (board_i18n_en.json:57) plus " unverified", appended because the
+        # opencode row is "verified": false (provider_templates.json:75) at
+        # board_providers_form.js:562-564. text_visible is a substring test (qa_runner.py:793-796),
+        # so the whole rendered paragraph is written here to pin the suffix too.
+        - "Experimental: the opencode template runs the OpenCode CLI through the cli engine; the \
+           opencode_engine feature flag is off by default until the fixture \
+           recordings are checked. unverified"
+        - "The cli engine runs the command of the engine itself, built from the argv template here."
+        - "argv template"
+      no_console_error: true

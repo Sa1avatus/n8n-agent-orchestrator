@@ -1,0 +1,45 @@
+# Contract qa/contracts/ahawr-run-task-list-panel/contract.md (items C1, C2, C3):
+# the panel ships only inside the <!--run-task-list-panel--> marker block (dashboard.html:350-380),
+# which the page build strips when the run_task_list_panel flag is off (_RUN_TASK_LIST_PANEL_MARKUP,
+# dashboard.py:143, applied at dashboard.py:326-327). The served page therefore requests
+# /static/board_task_list.js (dashboard.html:379) only when the gate is open, which is the
+# browser-observable half of the gate.
+# shortcut: EXPECTATIONS (qa_runner.py:49-58) has no "no such request" expectation, so the flag-off
+# half is pinned by tests/dashboard_task_list.test.js:186-192 instead. Upgrade when qa_runner can
+# assert an absent request.
+# Reachability: the QA stack starts no runner and the dashboard process loses CLAUDE_RUNNER_URL
+# (qa_stack.py:342-348), so /api/runs answers with no rows (dashboard.py:314-315) and render()
+# returns before renderHead (dashboard.html:1054-1057). The Tasks button itself
+# (dashboard.html:1081, aria-expanded="false", label from key run_task_list_button_label,
+# board_i18n_en.json:157) needs a selected run and is pinned by tests/run_task_list.test.js:329-340.
+name: the run task-list panel ships its script when the flag is on and the page still renders without a run
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"run_task_list_panel": {"enabled": true}}'
+  - open: /
+    expect:
+      text_visible: ["AHAWR", "Select a run.", "No runs yet."]
+      request_2xx: [/api/runs, /static/board_task_list.js]
+      # the panel div (dashboard.html:1090) is painted only by paint() with a payload
+      # (board_task_list.js:121-128), so with no run none of its state texts is on the page.
+      text_absent:
+        - "Waiting for task events"
+        - "No tasks reported by"
+        - "Task list not supported by"
+        - "Could not read the task list"
+        - "Close task list"
+      no_horizontal_scroll: true
+      no_console_error: true
+  # the panel script reads the same features store before it opens (flagOn, board_task_list.js:41-57),
+  # so the route the gate and the script both use answers with the key present.
+  - api_get:
+      path: /api/board/features
+      extract: features_json
+    expect:
+      no_console_error: true

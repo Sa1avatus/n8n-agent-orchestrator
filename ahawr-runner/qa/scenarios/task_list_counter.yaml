@@ -1,0 +1,63 @@
+# Contract qa/contracts/ahawr-unified-dashboard-tasklist-export-implementation-v1/contract.md
+# section "Task List: the "X of Y completed" counter" (C11-C13). Reference image: NOT RUN —
+# no png captured; the capture must save task-list-counter-reference.png.
+# C11: the header line is `${count} · ${percent}%` where count comes from the key
+# run_task_list_completed_count = "{completed} of {total} completed"
+# (board_task_list.js:204-205, painted at board_task_list.js:210; key in
+# board_i18n_en.json:168 and board_i18n_ru.json:168).
+# C12: the same counters drive <progress class="tl-progress" value=… max=…
+# aria-label="Task progress"> (board_task_list.js:209), the percent rounded by
+# progressPercent (board_task_list.js:108-111).
+# shortcut: EXPECTATIONS (qa_runner.py:43-54) reads no element attributes, so the bar of
+# C12 and its value/max cannot be pinned from a scenario; upgrade when the runner gains an
+# attribute expectation.
+# shortcut: the QA stack starts no runner (qa_stack.py:342-348) so /api/runs has no rows
+# (dashboard.py:314-315) and paint() never runs (board_task_list.js:121-128): the painted
+# counter line is unreachable. The en and ru templates are pinned through /api/board/i18n
+# with extract (qa_runner.py:338, 760-766) instead. Upgrade when the QA stack seeds a run.
+# C13 is pinned by qa/scenarios/run_task_list_responsive.yaml; the 390x844 step here only
+# re-checks the page has no horizontal scroll at that viewport.
+name: the task-list panel ships its counter script and its en and ru templates render without a run
+tags: [ui, i18n]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  # the gate: with run_task_list_panel on, the page build keeps the panel markup and its
+  # script (_RUN_TASK_LIST_PANEL_MARKUP, dashboard.py:143, applied at dashboard.py:326-327).
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"run_task_list_panel": {"enabled": true}}'
+  - viewport:
+      width: 1280
+      height: 800
+  - open: "/"
+    expect:
+      # C11-C12: the script that paints the counter line is served when the flag is on.
+      request_2xx: ["/api/runs", "/static/board_task_list.js"]
+      # with no run selected no header of the panel, counter or progress, is painted
+      # (paint() needs a payload, board_task_list.js:121-128).
+      text_visible: ["Select a run.", "No runs yet."]
+      text_absent: ["completed", "Task progress"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.en.run_task_list_completed_count
+    expect:
+      no_console_error: true
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.ru.run_task_list_completed_count
+    expect:
+      no_console_error: true
+  - viewport:
+      width: 390
+      height: 844
+    expect:
+      # C13 cross-check at the mobile viewport; the wrapped toolbar/tab behaviour itself is
+      # asserted in run_task_list_responsive.yaml.
+      text_visible: ["Select a run.", "No runs yet."]
+      no_horizontal_scroll: true
+      no_console_error: true

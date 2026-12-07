@@ -1,0 +1,988 @@
+/* Glass design token layer (T015) -------------------------------------------------
+   One token source for the glass surfaces of the board (kanban cards, run
+   panels, .stat tiles, the Control and Guards panes). The three themes resolve
+   the same names through the same scopes as board.css: Light is
+   :root[data-theme="light"], Dark is :root[data-theme="dark"], Auto is no
+   data-theme plus prefers-color-scheme (board.css:12-30).
+
+   Rules this file keeps:
+   - Sections 1-7: tokens and theme scopes only, no component rule, no layout, no
+     geometry change; the only selectors there are the :root scopes and the
+     accessibility scopes.
+   - Sections 8 (T020), 9 (T027), 10 (T033), 11 (T040) and 12 (T042) are the
+     exceptions this file records: component rules for classes and ids the board,
+     the Run view, the Providers page and the Control tab already emit, and nothing
+     else. Each rule names a selector the markup already carries and takes every
+     value from the tokens of sections 1-4.
+   - No name here redefines an existing token. The T011 inventory
+     (reports/css-tokens.txt) fixed 48 names in board.css; the base steps
+     --glass-surface, --glass-surface-strong, --glass-border,
+     --glass-radius-sm/--glass-radius/--glass-radius-lg,
+     --glass-gap-sm/--glass-gap/--glass-gap-lg, --glass-pad-sm/--glass-pad,
+     --glass-text-xs/sm/md/base/lg, --glass-ink and --glass-muted stay in
+     board.css untouched and are NOT repeated here. Every name below is new.
+   - Every surface token carries an explicit ink token in the same scope
+     (--glass-on-* and the --*-text pairs), so a component never has to guess
+     the readable colour of a translucent plate.
+   - Blur exists only as the value of --glass-blur-*; those values belong to
+     decorative background layers and modal scrims. No text-heavy surface
+     (card, pane, run panel, task list, editor) takes a backdrop-filter. The
+     filter panel plate of section 8 and the nav and metrics plates of section 11
+     are the exceptions it records: those plates carry --glass-blur-sm, and every
+     child that carries option, chip, label or log text sets backdrop-filter to
+     --glass-blur-none.
+   - Theme resolution order, matching board.css: an explicit theme wins over
+     the system setting, so :root[data-theme="light"] and
+     :root[data-theme="dark"] beat the Auto scope; Auto reads the media block.
+
+   Surface -> ink contract the components must use:
+     --glass-surface-subtle/raised/overlay/deep  ->  --glass-on-surface,
+       --glass-on-surface-muted for secondary text;
+     --glass-surface-scrim -> --glass-on-surface for modal titles;
+     --glass-selected-bg -> --glass-selected-text; --glass-hover-bg ->
+       --glass-hover-text; --glass-disabled-bg -> --glass-disabled-text;
+     --glass-error-bg -> --glass-error-text; --glass-success-bg ->
+       --glass-success-text; a --glass-accent fill -> --glass-on-accent.
+   Surface -> ink contract and component mapping (comment only, no rule):
+     page:      --glass-bg-layer-1..3 + --glass-bg-veil + --glass-bg-mesh,
+               blurred with --glass-blur-sm/md/lg;
+     card/pane: --glass-surface-raised over --glass-surface-subtle, frame
+               --glass-border-soft, ink --glass-on-surface, secondary ink
+               --glass-on-surface-muted;
+     overlay:   --glass-surface-overlay + --glass-shadow-lg + --glass-z-overlay;
+     modal:     --glass-surface-scrim (blurred) + --glass-radius-xl +
+               --glass-pad-xl + --glass-z-modal;
+     chips:     --glass-radius-pill / --glass-radius-xs + --glass-pad-xs +
+               --glass-gap-xs;
+     states:    hover --glass-hover-*; focus --glass-focus-ring with
+               --glass-focus-width/--glass-focus-offset; selected
+               --glass-selected-*; disabled --glass-disabled-*; error
+               --glass-error-*; success --glass-success-*.
+   The --*-text values were checked against their tinted surface to stay at
+   4.5:1 or better in each theme; the Auto theme inherits whichever block its
+   scope resolves to. ---------------------------------------------------------------- */
+
+/* 1. Theme-independent structure -------------------------------------------------
+   Scale steps that do not depend on the theme. The steps already fixed in
+   board.css (--glass-radius-sm/-/lg, --glass-gap-sm/-/lg, --glass-pad-sm
+   and --glass-pad, --glass-text-xs..lg) are not repeated; only the missing
+   steps of each scale are added here. */
+:root {
+--glass-radius-xs: 4px;                 /* micro chips and dots inside a glass surface */
+--glass-radius-xl: 16px;                /* modal sheets and overlay panels */
+--glass-radius-pill: 999px;             /* status pills */
+--glass-gap-xs: 2px;                    /* gap between the parts of one chip */
+--glass-gap-xl: 18px;                   /* gutter between glass cards */
+--glass-gap-2xl: 24px;                  /* gap between full glass sections */
+--glass-pad-xs: 4px;                    /* compact padding for chips */
+--glass-pad-lg: 16px;                   /* padding of overlay surfaces */
+--glass-pad-xl: 20px;                   /* padding of modal surfaces */
+--glass-text-xl: 18px;                  /* title above a glass section */
+--glass-text-2xl: 22px;                 /* modal heading */
+--glass-leading-sm: 1.2;                /* tight leading for display sizes */
+--glass-leading-lg: 1.6;                /* relaxed leading for body text */
+--glass-blur-sm: blur(6px);             /* decorative veil under a floating panel */
+--glass-blur-md: blur(10px);            /* backdrop of the modal scrim */
+--glass-blur-lg: blur(18px);            /* backdrop of the full-screen sheet */
+--glass-blur-none: none;                /* explicit no-blur for text-carrying plates */
+--glass-motion-fast: 120ms;             /* hover and focus transitions */
+--glass-motion-base: 200ms;             /* state and selection transitions */
+--glass-motion-slow: 320ms;             /* modal open and close */
+--glass-ease-out: cubic-bezier(.2,.8,.2,1);   /* decelerating settle */
+--glass-ease-in: cubic-bezier(.4,0,1,1);       /* accelerating exit */
+--glass-z-above: 2;                     /* chip above its own surface */
+--glass-z-bar: 10;                      /* sticky top bar over the content */
+--glass-z-overlay: 50;                  /* floating glass panels */
+--glass-z-modal: 100;                   /* modal sheet above everything */
+--glass-touch-min: 44px;                /* minimum size of a touch target */
+--glass-touch-gap: 8px;                 /* gap between touch targets */
+--glass-border-width: 1px;              /* plain glass frame */
+--glass-border-width-wide: 2px;         /* selection and focus frames */
+--glass-focus-width: 2px;               /* focus ring stroke */
+--glass-focus-offset: 2px;              /* ring gap between stroke and border */
+}
+
+/* 2. Light and Auto base -----------------------------------------------------------
+   :root without a data-theme carries the Light values for Light and Auto.
+   Auto flips to Dark through the scope in section 3. The values follow the
+   primitives of board.css (Light: --bg #f7f8fa, --panel #ffffff, --accent
+   #2f6fde; Dark: --bg #0f1218, --panel #161a22, --accent #6f9ef6) so the
+   glass layers blend with what the board already paints. */
+:root {
+/* background layers: the stacked translucency of the page, 1 is the deepest */
+--glass-bg-layer-1: rgba(247, 248, 250, .60);
+--glass-bg-layer-2: rgba(255, 255, 255, .45);
+--glass-bg-layer-3: rgba(255, 255, 255, .22);
+--glass-bg-veil: rgba(27, 33, 48, .05);            /* thin dark wash above the layers */
+--glass-bg-mesh: radial-gradient(rgba(47, 111, 222, .06) 0%, transparent 60%);
+
+/* translucent surface variants beside --glass-surface and --glass-surface-strong */
+--glass-surface-subtle: rgba(255, 255, 255, .55);  /* recessed wells and side rails */
+--glass-surface-raised: rgba(255, 255, 255, .82);  /* cards sitting above a layer */
+--glass-surface-overlay: rgba(255, 255, 255, .92); /* floating panels and menus */
+--glass-surface-deep: rgba(228, 232, 238, .70);    /* code plates and preview wells */
+--glass-surface-scrim: rgba(27, 33, 48, .55);      /* modal backdrop, blurred with --glass-blur-md only */
+
+/* borders: soft for plain plates, strong for focus, accent for selection */
+--glass-border-soft: rgba(201, 207, 216, .50);
+--glass-border-strong: #c9ced8;
+--glass-border-accent: rgba(47, 111, 222, .35);
+--glass-border-scrim: rgba(255, 255, 255, .28);
+
+/* accent */
+--glass-accent: #2f6fde;                          /* same as --accent in Light */
+--glass-accent-hover: #235bb8;
+--glass-accent-soft: rgba(47, 111, 222, .12);     /* tinted hover fill */
+--glass-accent-line: rgba(47, 111, 222, .50);     /* focus and selection stroke */
+
+/* contrast-safe ink on the glass surfaces: each value sits at 4.5:1 or more
+   on the surface tints above and on --glass-accent */
+--glass-on-surface: #1b2130;
+--glass-on-surface-muted: #4c5568;                /* secondary labels */
+--glass-on-surface-faint: #5b6474;                /* meta lines, timestamps */
+--glass-on-accent: #ffffff;                       /* ink on an accent fill */
+
+/* interaction states: each state declares surface, ink and border */
+--glass-hover-bg: #eef1f6;
+--glass-hover-text: #1b2130;
+--glass-hover-border: #c8d0dc;
+--glass-focus-ring: #2f6fde;                      /* outline colour, width from --glass-focus-width */
+--glass-focus-glow: rgba(47, 111, 222, .35);      /* soft ring behind the outline */
+--glass-selected-bg: #e9f0fd;
+--glass-selected-text: #14386f;
+--glass-selected-border: #9fb8e6;
+--glass-disabled-bg: #e4e7ee;
+--glass-disabled-text: #5f6875;                  /* 4.56:1 on --glass-disabled-bg */
+--glass-disabled-border: #cfd5e0;
+--glass-error-bg: #fbe3e0;
+--glass-error-text: #a02b21;
+--glass-error-border: #e08f85;
+--glass-success-bg: #e2f3e8;
+--glass-success-text: #14632f;
+--glass-success-border: #8fc49f;
+
+/* elevation */
+--glass-shadow-sm: 0 1px 2px rgba(0, 0, 0, .12);  /* resting lift */
+--glass-shadow-lg: 0 8px 24px rgba(0, 0, 0, .18); /* floating overlay */
+}
+
+/* 3. Auto Dark -------------------------------------------------------------------
+   The same scope shape as board.css:13-22: only :root without a data-theme
+   reacts to the system setting, so an explicit Light wins over the media. */
+@media (prefers-color-scheme: dark) {
+:root:not([data-theme="light"]) {
+/* background layers */
+--glass-bg-layer-1: rgba(15, 18, 24, .60);
+--glass-bg-layer-2: rgba(22, 26, 34, .45);
+--glass-bg-layer-3: rgba(22, 26, 34, .22);
+--glass-bg-veil: rgba(227, 231, 238, .05);
+--glass-bg-mesh: radial-gradient(rgba(111, 158, 246, .08) 0%, transparent 60%);
+
+/* surfaces */
+--glass-surface-subtle: rgba(22, 26, 34, .55);
+--glass-surface-raised: rgba(22, 26, 34, .82);
+--glass-surface-overlay: rgba(22, 26, 34, .92);
+--glass-surface-deep: rgba(10, 13, 18, .70);
+--glass-surface-scrim: rgba(10, 13, 18, .60);
+
+/* borders */
+--glass-border-soft: rgba(48, 54, 64, .50);
+--glass-border-strong: #3a4250;
+--glass-border-accent: rgba(111, 158, 246, .35);
+--glass-border-scrim: rgba(227, 231, 238, .22);
+
+/* accent */
+--glass-accent: #6f9ef6;
+--glass-accent-hover: #85b3ff;
+--glass-accent-soft: rgba(111, 158, 246, .16);
+--glass-accent-line: rgba(111, 158, 246, .50);
+
+/* ink on dark glass: lighter than the plates, 4.5:1 or more on the tints */
+--glass-on-surface: #e6eaf2;
+--glass-on-surface-muted: #a8b1c1;
+--glass-on-surface-faint: #8e97a8;
+--glass-on-accent: #0f1218;                       /* dark ink on the lighter accent fill */
+
+/* interaction states */
+--glass-hover-bg: #1b2029;
+--glass-hover-text: #e6eaf2;
+--glass-hover-border: #333b47;
+--glass-focus-ring: #6f9ef6;
+--glass-focus-glow: rgba(111, 158, 246, .40);
+--glass-selected-bg: #1d2940;
+--glass-selected-text: #d7e4fb;
+--glass-selected-border: #4c74ad;
+--glass-disabled-bg: #141822;
+--glass-disabled-text: #8e97a8;
+--glass-disabled-border: #2b3240;
+--glass-error-bg: #2b1815;
+--glass-error-text: #f2766b;
+--glass-error-border: #8a4a42;
+--glass-success-bg: #16241c;
+--glass-success-text: #4cc27a;
+--glass-success-border: #3f7957;
+
+/* elevation */
+--glass-shadow-sm: 0 1px 2px rgba(0, 0, 0, .40);
+--glass-shadow-lg: 0 8px 24px rgba(0, 0, 0, .50);
+}
+}
+
+/* 4. Explicit Dark -----------------------------------------------------------------
+   A forced dark theme must win over any system setting, so the dark scope
+   carries the same values as section 3, exactly as board.css:23-30 repeats
+   the media block of board.css:13-22. */
+:root[data-theme="dark"] {
+/* background layers */
+--glass-bg-layer-1: rgba(15, 18, 24, .60);
+--glass-bg-layer-2: rgba(22, 26, 34, .45);
+--glass-bg-layer-3: rgba(22, 26, 34, .22);
+--glass-bg-veil: rgba(227, 231, 238, .05);
+--glass-bg-mesh: radial-gradient(rgba(111, 158, 246, .08) 0%, transparent 60%);
+
+/* surfaces */
+--glass-surface-subtle: rgba(22, 26, 34, .55);
+--glass-surface-raised: rgba(22, 26, 34, .82);
+--glass-surface-overlay: rgba(22, 26, 34, .92);
+--glass-surface-deep: rgba(10, 13, 18, .70);
+--glass-surface-scrim: rgba(10, 13, 18, .60);
+
+/* borders */
+--glass-border-soft: rgba(48, 54, 64, .50);
+--glass-border-strong: #3a4250;
+--glass-border-accent: rgba(111, 158, 246, .35);
+--glass-border-scrim: rgba(227, 231, 238, .22);
+
+/* accent */
+--glass-accent: #6f9ef6;
+--glass-accent-hover: #85b3ff;
+--glass-accent-soft: rgba(111, 158, 246, .16);
+--glass-accent-line: rgba(111, 158, 246, .50);
+
+/* ink on dark glass */
+--glass-on-surface: #e6eaf2;
+--glass-on-surface-muted: #a8b1c1;
+--glass-on-surface-faint: #8e97a8;
+--glass-on-accent: #0f1218;
+
+/* interaction states */
+--glass-hover-bg: #1b2029;
+--glass-hover-text: #e6eaf2;
+--glass-hover-border: #333b47;
+--glass-focus-ring: #6f9ef6;
+--glass-focus-glow: rgba(111, 158, 246, .40);
+--glass-selected-bg: #1d2940;
+--glass-selected-text: #d7e4fb;
+--glass-selected-border: #4c74ad;
+--glass-disabled-bg: #141822;
+--glass-disabled-text: #8e97a8;
+--glass-disabled-border: #2b3240;
+--glass-error-bg: #2b1815;
+--glass-error-text: #f2766b;
+--glass-error-border: #8a4a42;
+--glass-success-bg: #16241c;
+--glass-success-text: #4cc27a;
+--glass-success-border: #3f7957;
+
+/* elevation */
+--glass-shadow-sm: 0 1px 2px rgba(0, 0, 0, .40);
+--glass-shadow-lg: 0 8px 24px rgba(0, 0, 0, .50);
+}
+
+/* 5. Explicit Light ------------------------------------------------------------------
+   The :root block already carries the Light values; only the color-scheme
+   needs an explicit scope, the same way board.css:12 does. */
+:root[data-theme="light"] { color-scheme: light; }
+
+/* 6. Accessibility scopes ------------------------------------------------------------
+   Conditions, not themes: each scope declares the token values that apply
+   under that condition. Tokens and scopes only, no component rule. */
+@media (prefers-reduced-motion: reduce) {
+:root {
+--glass-motion-fast: 1ms;                /* no hover or focus animation */
+--glass-motion-base: 1ms;
+--glass-motion-slow: 1ms;
+--glass-ease-out: linear;
+--glass-ease-in: linear;
+}
+}
+
+@media (pointer: coarse) {
+:root {
+--glass-touch-min: 48px;                 /* finger targets on touch devices */
+--glass-touch-gap: 12px;
+}
+}
+
+@media (prefers-contrast: more) {
+:root {
+--glass-on-surface-muted: #414b5c;       /* stronger secondary ink on light glass */
+--glass-on-surface-faint: #4c5566;
+--glass-border-soft: rgba(184, 191, 202, .70);
+--glass-disabled-text: #545c69;       /* 5.45:1 on --glass-disabled-bg */
+}
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+:root:not([data-theme="light"]) {
+--glass-on-surface-muted: #b7c0cf;       /* stronger secondary ink on dark glass */
+--glass-on-surface-faint: #99a3b3;
+--glass-border-soft: rgba(56, 63, 74, .70);
+--glass-disabled-text: #959eae;
+}
+}
+
+@media (prefers-contrast: more) {
+:root[data-theme="dark"] {
+--glass-on-surface-muted: #b7c0cf;       /* same stronger ink for a forced dark theme */
+--glass-on-surface-faint: #99a3b3;
+--glass-border-soft: rgba(56, 63, 74, .70);
+--glass-disabled-text: #959eae;
+}
+}
+
+/* 7. Forced colors ---------------------------------------------------------------
+   When the OS forces its own palette, the glass tints cannot survive: each
+   surface falls back to transparent so the system plate shows, the frame
+   keeps the system colour, and elevation is dropped. Tokens only. */
+@media (forced-colors: active) {
+:root {
+--glass-bg-layer-1: transparent;         /* the page keeps the system background */
+--glass-bg-layer-2: transparent;
+--glass-bg-layer-3: transparent;
+--glass-bg-veil: transparent;
+--glass-bg-mesh: none;
+--glass-surface-subtle: transparent;     /* the system paints the plate */
+--glass-surface-raised: transparent;
+--glass-surface-overlay: transparent;
+--glass-surface-deep: transparent;
+--glass-surface-scrim: transparent;
+--glass-border-soft: currentColor;       /* frames stay visible in forced colours */
+--glass-border-strong: currentColor;
+--glass-border-accent: currentColor;
+--glass-border-scrim: currentColor;
+--glass-focus-ring: Highlight;           /* the system focus colour */
+--glass-shadow-sm: none;                 /* elevation is not painted in forced colours */
+--glass-shadow-lg: none;
+}
+}
+
+/* 8. Filter panel components (T020) -------------------------------------------------
+   The filter panel board_filters.js mounts (T019): the classes below are exactly
+   the ones its paint() and mountFilterPanel emit, plus the .filter-panel container
+   the mount is given. No colour, radius or size literal appears in this section:
+   every value is a token of sections 1-4 (the base steps --glass-radius-sm,
+   --glass-gap-sm, --glass-pad-sm and --glass-text-sm stay in board.css and are read
+   through the same names).
+   Tint family: the glass state tokens are the mirrors of the status badge tokens the
+   board already paints (.tl-status.tl-completed -> --okbg/--ok, .p-ok -> --okbg/--ok,
+   .p-bad -> --badbg/--bad, .p-off -> --disbg/--dis at board.css:723-726 and
+   board.css:328-330), so a chip reads like an existing status badge.
+   Blur on the plate only: the panel carries --glass-blur-sm, every child that
+   carries option, chip or label text sets backdrop-filter to --glass-blur-none.
+   Breakpoints are the recorded bands of the shell (docs/dashboard-tab-registry.md,
+   "Responsive breakpoints that change a visible screen"): 1100 (board.css:250), the
+   tablet band 900 (board.css:292, 406), 760 (board.css:253, 673, 784, the shell
+   breakpoint) and the narrow sub-band 520 (board.css:412). */
+
+/* the panel plate: raised glass surface, soft frame, the blurred surface */
+.filter-panel {
+  display: flex; flex-direction: column; gap: var(--glass-gap);
+  padding: var(--glass-pad);
+  background: var(--glass-surface-raised);
+  border: var(--glass-border-width) solid var(--glass-border-soft);
+  border-radius: var(--glass-radius-lg);
+  box-shadow: var(--glass-shadow-sm);
+  color: var(--glass-on-surface);
+  backdrop-filter: var(--glass-blur-sm);
+}
+
+/* nothing that carries option or chip text blurs: the blur belongs to the plate */
+.filter-panel > *, .filter-field > *, .filter-chip > * { backdrop-filter: var(--glass-blur-none); }
+
+.filter-head { display: flex; align-items: center; gap: var(--glass-gap-sm); }
+.filter-title { font-size: var(--glass-text-md); font-weight: 600; color: var(--glass-on-surface); }
+
+/* the count badge: the selected tint of the status badge family, as a pill */
+.filter-count {
+  font-size: var(--glass-text-xs);
+  padding: var(--glass-pad-xs) var(--glass-pad-sm);
+  border: var(--glass-border-width) solid var(--glass-selected-border);
+  border-radius: var(--glass-radius-pill);
+  background: var(--glass-selected-bg);
+  color: var(--glass-selected-text);
+}
+
+/* hint, loading and empty: secondary ink on the plate, no surface of their own */
+.filter-hint, .filter-loading, .filter-empty {
+  font-size: var(--glass-text-sm); color: var(--glass-on-surface-muted);
+}
+
+/* the failed-load state: the error tint pair */
+.filter-error {
+  font-size: var(--glass-text-sm);
+  padding: var(--glass-pad-sm);
+  border: var(--glass-border-width) solid var(--glass-error-border);
+  border-radius: var(--glass-radius-sm);
+  background: var(--glass-error-bg);
+  color: var(--glass-error-text);
+}
+
+/* every control of the panel shares the focus ring */
+.filter-panel :focus-visible {
+  outline: var(--glass-focus-width) solid var(--glass-focus-ring);
+  outline-offset: var(--glass-focus-offset);
+  box-shadow: var(--glass-focus-glow);
+}
+
+/* the search box: a recessed well on the plate */
+.filter-search {
+  min-width: 0; font: inherit; font-size: var(--glass-text-sm);
+  padding: var(--glass-pad-sm) var(--glass-pad);
+  border: var(--glass-border-width) solid var(--glass-border-soft);
+  border-radius: var(--glass-radius-sm);
+  background: var(--glass-surface-subtle);
+  color: var(--glass-on-surface);
+}
+.filter-search:hover {
+  background: var(--glass-hover-bg); border-color: var(--glass-hover-border);
+  color: var(--glass-hover-text);
+}
+
+/* the chips of the values already selected: one pill per field value */
+.filter-chips { display: flex; flex-wrap: wrap; gap: var(--glass-gap-sm); }
+.filter-chip {
+  position: relative; z-index: var(--glass-z-above);
+  display: inline-flex; align-items: center; gap: var(--glass-gap-xs);
+  padding: var(--glass-pad-xs) var(--glass-pad-sm);
+  border: var(--glass-border-width) solid var(--glass-border-soft);
+  border-radius: var(--glass-radius-pill);
+  background: var(--glass-surface-subtle);
+  color: var(--glass-on-surface);
+}
+.filter-chip-label { font-size: var(--glass-text-xs); color: var(--glass-on-surface-muted); }
+.filter-chip-remove {
+  border: none; background: transparent; color: inherit; font: inherit;
+  font-size: var(--glass-text-xs); padding: 0 var(--glass-pad-xs);
+  border-radius: var(--glass-radius-xs); cursor: pointer;
+  transition: background var(--glass-motion-fast) var(--glass-ease-out),
+              color var(--glass-motion-fast) var(--glass-ease-out);
+}
+.filter-chip-remove:hover { background: var(--glass-hover-bg); color: var(--glass-hover-text); }
+.filter-chip-remove:disabled {
+  background: var(--glass-disabled-bg); color: var(--glass-disabled-text); cursor: default;
+}
+
+/* the status tint of a chip comes from the stored status value its remove button
+   carries (data-field and data-value from board_api.py _filter_options), never from
+   a reason text. shortcut: the tint list covers the statuses the run records carry;
+   upgrade when the panel emits its own status class instead of an attribute match. */
+.filter-chip:has(.filter-chip-remove[data-field="status"][data-value="completed"]) {
+  background: var(--glass-success-bg);
+  border-color: var(--glass-success-border);
+  color: var(--glass-success-text);
+}
+.filter-chip:has(.filter-chip-remove[data-field="status"][data-value="running"]),
+.filter-chip:has(.filter-chip-remove[data-field="status"][data-value="in_progress"]) {
+  background: var(--glass-selected-bg);
+  border-color: var(--glass-selected-border);
+  color: var(--glass-selected-text);
+}
+.filter-chip:has(.filter-chip-remove[data-field="status"][data-value="failed"]),
+.filter-chip:has(.filter-chip-remove[data-field="status"][data-value="interrupted"]) {
+  background: var(--glass-error-bg);
+  border-color: var(--glass-error-border);
+  color: var(--glass-error-text);
+}
+.filter-chip:has(.filter-chip-remove[data-field="status"][data-value="cancelled"]),
+.filter-chip:has(.filter-chip-remove[data-field="status"][data-value="deleted"]) {
+  background: var(--glass-disabled-bg);
+  border-color: var(--glass-disabled-border);
+  color: var(--glass-disabled-text);
+}
+
+/* the offered values: one option chip per value of one field */
+.filter-fields { display: flex; flex-wrap: wrap; gap: var(--glass-gap); }
+.filter-field {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--glass-gap-sm); min-width: 0;
+}
+.filter-field-label { font-size: var(--glass-text-xs); color: var(--glass-on-surface-muted); }
+.filter-option {
+  font: inherit; font-size: var(--glass-text-sm);
+  padding: var(--glass-pad-xs) var(--glass-pad-sm);
+  border: var(--glass-border-width) solid var(--glass-border-soft);
+  border-radius: var(--glass-radius-pill);
+  background: var(--glass-surface-subtle);
+  color: var(--glass-on-surface); cursor: pointer;
+  transition: background var(--glass-motion-fast) var(--glass-ease-out),
+              border-color var(--glass-motion-fast) var(--glass-ease-out);
+}
+.filter-option:hover:not(:disabled) {
+  background: var(--glass-hover-bg); border-color: var(--glass-hover-border);
+  color: var(--glass-hover-text);
+}
+.filter-option.sel {
+  background: var(--glass-selected-bg);
+  border-color: var(--glass-selected-border);
+  border-width: var(--glass-border-width-wide);
+  color: var(--glass-selected-text);
+}
+.filter-option:disabled {
+  background: var(--glass-disabled-bg); border-color: var(--glass-disabled-border);
+  color: var(--glass-disabled-text); cursor: default;
+}
+
+/* clear-all: an accent text control on the plate */
+.filter-clear {
+  border: none; background: transparent; color: var(--glass-accent);
+  font: inherit; font-size: var(--glass-text-sm);
+  padding: var(--glass-pad-xs) var(--glass-pad-sm);
+  border-radius: var(--glass-radius-sm); cursor: pointer;
+}
+.filter-clear:hover { background: var(--glass-accent-soft); color: var(--glass-accent-hover); }
+.filter-clear:disabled { color: var(--glass-disabled-text); cursor: default; }
+
+/* 1100px: the panel gives up its gutter and its padding, the fields stack */
+@media (max-width: 1100px) {
+  .filter-panel {
+    gap: var(--glass-gap-sm); padding: var(--glass-pad-sm);
+    border-radius: var(--glass-radius-sm);
+  }
+  .filter-fields { gap: var(--glass-gap-sm); }
+}
+
+/* 900px (the tablet band of board.css:292 and 406): one field group per line, the
+   search spans the plate, the chip row wraps under the fields instead of beside them */
+@media (max-width: 900px) {
+  .filter-panel { gap: var(--glass-gap-sm); }
+  .filter-fields { display: grid; gap: var(--glass-gap-sm); }
+  .filter-search { width: 100%; }
+}
+
+/* 760px: the drawer variant - the panel becomes a fixed sheet at the bottom of the
+   viewport above the runs list, with the touch sizes the coarse-pointer scope of
+   section 6 sets (--glass-touch-min and --glass-touch-gap) */
+@media (max-width: 760px) {
+  .filter-panel {
+    position: fixed; top: auto; bottom: var(--glass-gap-xl);
+    left: var(--glass-gap-xl); right: var(--glass-gap-xl);
+    max-height: calc(100vh - var(--glass-gap-2xl));
+    overflow: auto;
+    z-index: var(--glass-z-overlay);
+    gap: var(--glass-gap-sm);
+    padding: var(--glass-pad-lg);
+    border-radius: var(--glass-radius-xl);
+    background: var(--glass-surface-overlay);
+    box-shadow: var(--glass-shadow-lg);
+    backdrop-filter: var(--glass-blur-md);
+  }
+  .filter-option, .filter-chip-remove, .filter-clear { min-height: var(--glass-touch-min); }
+  .filter-chips, .filter-field { gap: var(--glass-touch-gap); }
+}
+
+/* 520px (the narrow sub-band of board.css:412): the sheet spans the whole bottom edge,
+   its parts take the base padding and the head wraps so the count badge never clips */
+@media (max-width: 520px) {
+  .filter-panel {
+    bottom: var(--glass-gap-sm); left: var(--glass-gap-sm); right: var(--glass-gap-sm);
+    padding: var(--glass-pad);
+  }
+  .filter-head { flex-wrap: wrap; }
+}
+
+/* 9. Mission group components (T027) -------------------------------------------------
+   The group shell board_mission_groups.js (T026) paints: the classes below are
+   exactly the ones renderGroup emits (.mission-group, .mission-group.collapsed,
+   .mission-group-head, .mission-glyph, .mission-group-name, .mission-group-meta,
+   .mission-group-count, .mission-group-body). No colour, radius or size literal
+   appears in this section: every value is a token of sections 1-4 or a base step
+   left in board.css. The shell reuses the run-card set (--glass-surface,
+   --glass-border, --glass-radius at board.css:347), the badges take the chip
+   family of section 8. shortcut: renderGroup paints the role/status counts as one
+   meta string, so the chip style sits on the whole meta line; upgrade when the JS
+   emits one span per count. */
+
+/* the group plate: the surface, frame and radius of a run card */
+.mission-group {
+  display: flex; flex-direction: column; gap: var(--glass-gap-sm);
+  margin: 0 0 var(--glass-gap);
+  padding: var(--glass-pad-sm);
+  background: var(--glass-surface);
+  border: var(--glass-border-width) solid var(--glass-border);
+  border-radius: var(--glass-radius);
+  box-shadow: var(--glass-shadow-sm);
+  color: var(--glass-on-surface);
+}
+
+/* the head: the fold control, a plate inside the group */
+.mission-group-head {
+  display: flex; align-items: center; gap: var(--glass-gap-sm);
+  min-width: 0;
+  font: inherit; font-size: var(--glass-text-md); font-weight: 600;
+  padding: var(--glass-pad-xs) var(--glass-pad-sm);
+  border: var(--glass-border-width) solid var(--glass-border-soft);
+  border-radius: var(--glass-radius-sm);
+  background: var(--glass-surface-subtle);
+  color: var(--glass-on-surface);
+}
+button.mission-group-head { cursor: pointer; }
+button.mission-group-head:hover {
+  background: var(--glass-hover-bg); border-color: var(--glass-hover-border);
+  color: var(--glass-hover-text);
+}
+.mission-group-head:focus-visible {
+  outline: var(--glass-focus-width) solid var(--glass-focus-ring);
+  outline-offset: var(--glass-focus-offset);
+  box-shadow: var(--glass-focus-glow);
+}
+
+/* the fold glyph: ▣ when the runs show, ⌄ when they are folded away */
+.mission-glyph { flex: none; font-size: var(--glass-text-sm); color: var(--glass-accent); }
+
+/* the name carries the meta line: the count text of roles and statuses */
+.mission-group-name { min-width: 0; overflow-wrap: anywhere; }
+.mission-group-meta { font-size: var(--glass-text-xs); font-weight: 400; color: var(--glass-on-surface-muted); }
+
+/* the count badge: the selected tint of the badge family, as a pill */
+.mission-group-count {
+  flex: none;
+  font-size: var(--glass-text-xs); font-weight: 600;
+  padding: var(--glass-pad-xs) var(--glass-pad-sm);
+  border: var(--glass-border-width) solid var(--glass-selected-border);
+  border-radius: var(--glass-radius-pill);
+  background: var(--glass-selected-bg);
+  color: var(--glass-selected-text);
+  margin-left: auto;
+}
+
+/* collapsed: the runs are folded away, the head stays the visible expand control */
+.mission-group.collapsed .mission-group-body { display: none; }
+.mission-group.collapsed .mission-group-head {
+  background: var(--glass-hover-bg); border-color: var(--glass-hover-border);
+  color: var(--glass-hover-text);
+}
+
+/* empty: a group whose body holds no run renders nothing (renderGroup only builds
+   a group when a run lands in it; this is the guard for a caller that passes an
+   empty list) */
+.mission-group:has(.mission-group-body:empty) { display: none; }
+
+/* coarse pointers: the fold head is a finger-sized target */
+@media (pointer: coarse) {
+  .mission-group-head { min-height: var(--glass-touch-min); }
+}
+
+/* 10. Run task list overlay (T033) ---------------------------------------------------------
+   Geometry of the compact floating task-list overlay painted by board_task_list.js
+   (docs/task-list-panel.md): the shell of dashboard.html pins the top-right corner of the
+   Run view, this section gives it the size band: width 340px..380px, panel height in the
+   40vh..45vh band with internal scroll (overflow-y), so a long list never runs off screen.
+   Every value comes from the tokens of sections 1-4. The gutter pin of board.css
+   (min-width:761px: fixed top 164px, right calc(440px+12px), max-width 320px) is overridden
+   here because this overlay pins to the top-right shell instead of the ledger gutter; the
+   bottom-sheet rule of board.css at max-width 760px is untouched. The .collapsed rule
+   (two classes, higher specificity) still clears the max-height when the rows are folded.
+   Surfaces, borders and inks stay on the shell's inline rule and the board.css base rule;
+   only geometry and the new row blocks of rowHTML are sized here. */
+.run-task-list-shell {
+  width: clamp(340px, 36vw, 380px);
+  min-width: 340px;
+  max-width: 380px;
+  box-shadow: var(--glass-shadow-lg);
+  z-index: var(--glass-z-overlay);
+}
+@media (min-width: 761px) {
+  /* static inside the pinned shell: the overlay floats in the top-right corner itself, not
+     in the gutter below the toolbar band */
+  .run-task-list-panel {
+    position: static;
+    max-width: none;
+    max-height: clamp(40vh, 42vh, 45vh);
+    overflow-y: auto;
+  }
+}
+/* 900px (the tablet band of board.css:292 and 406): beside the fixed 440px inspector
+   column the shell can no longer hold the desktop width band, so it gives up the band
+   and the panel caps at the lower end of the height range with its internal scroll */
+@media (max-width: 900px) {
+  .run-task-list-shell { width: auto; min-width: 0; }
+  .run-task-list-panel { max-height: 40vh; overflow-y: auto; }
+}
+@media (max-width: 760px) {
+  /* narrow screens keep the board.css bottom sheet: the shell drops its desktop width band
+     so the sheet spans the full edge, the height band still caps at 45vh */
+  .run-task-list-shell { width: auto; min-width: 0; max-width: none; }
+  .run-task-list-panel { max-height: 45vh; overflow-y: auto; }
+}
+/* 520px (the narrow sub-band of board.css:412): the sheet keeps the whole bottom edge,
+   so the head line wraps and the fold/close controls take the coarse-pointer size of
+   section 6 (--glass-touch-min, --glass-touch-gap) */
+@media (max-width: 520px) {
+  .run-task-list-panel .tl-head { flex-wrap: wrap; }
+  .run-task-list-panel .tl-tools { gap: var(--glass-touch-gap); }
+  .run-task-list-panel button { min-height: var(--glass-touch-min); }
+}
+/* the overlay controls share the glass focus ring: the inline rule of dashboard.html and
+   board.css:702 draw the accent outline, this token rule wins by cascade order and covers
+   Light, Auto Dark and Explicit Dark (--glass-focus-ring of sections 2-4) */
+.run-task-list-panel :focus-visible {
+  outline: var(--glass-focus-width) solid var(--glass-focus-ring);
+  outline-offset: var(--glass-focus-offset);
+  box-shadow: var(--glass-focus-glow);
+}
+/* the three row containers rowHTML now emits: head line (ordinal, ✓ mark, status chip, raw
+   word, provider id), title line, one secondary block per present field (docs section 3) */
+.run-task-list-panel .tl-row-head {
+  display: flex; align-items: center; gap: var(--glass-gap-xs); flex-wrap: wrap;
+  font-size: var(--glass-text-xs); font-weight: 600; color: var(--glass-on-surface-muted);
+  margin-bottom: var(--glass-gap-xs);
+}
+.run-task-list-panel .tl-row-title { font-size: var(--glass-text-sm); color: var(--glass-on-surface); }
+.run-task-list-panel .tl-row-secondary { font-size: var(--glass-text-xs); color: var(--glass-on-surface-muted); margin-top: var(--glass-gap-xs); }
+
+/* 11. Run page region (T040) -----------------------------------------------------------
+   Header (#head), nav band (#run-toolbar), metrics plate (.stats), overview
+   timeline (#run-timeline), event ledger (#run-ledger) and inspector
+   (#run-inspector). Every selector names markup dashboard.html already emits: no
+   selector is removed or renamed, and no rule here sets a width, so the ledger's
+   flex:1 column and the inspector's inline 440px column keep their geometry and
+   the central working area is unchanged. Blur sits only on the nav and metrics
+   plates; the log plates take --glass-blur-none. Every value is a token of
+   sections 1-4 or a base step left in board.css. State colours of the ledger
+   (.dur.slow, .dur.vslow, .stat.none) stay inline so they keep their exception. */
+
+/* compact nav band: the toolbar sits tight on the raised plate, controls aligned */
+#run-toolbar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--glass-gap-sm);
+  padding: var(--glass-pad-xs) var(--glass-pad-lg);
+  border-bottom: var(--glass-border-width) solid var(--glass-border-soft);
+  background: var(--glass-surface-raised);
+  color: var(--glass-on-surface-muted);
+  backdrop-filter: var(--glass-blur-sm);
+}
+/* the plate blurs, the nav's own controls and chips do not */
+#run-toolbar label, #run-toolbar input, #run-toolbar button { backdrop-filter: var(--glass-blur-none); }
+#run-toolbar label { gap: var(--glass-gap-xs); }
+#run-export-full-mission {
+  font: inherit; font-size: var(--glass-text-sm);
+  color: var(--glass-accent); background: var(--glass-surface);
+  border: var(--glass-border-width) solid var(--glass-border-soft);
+  border-radius: var(--glass-radius-sm);
+  padding: var(--glass-pad-xs) var(--glass-pad-sm);
+  cursor: pointer;
+}
+#run-export-full-mission:hover {
+  color: var(--glass-accent-hover); background: var(--glass-accent-soft);
+  border-color: var(--glass-accent-hover);
+}
+#run-export-full-mission:focus-visible {
+  outline: var(--glass-focus-width) solid var(--glass-focus-ring);
+  outline-offset: var(--glass-focus-offset);
+}
+
+/* header plate: title above meta, one token separator before the nav band */
+#head {
+  padding: var(--glass-pad-sm) var(--glass-pad-lg);
+  border-bottom: var(--glass-border-width) solid var(--glass-border-soft);
+  background: var(--glass-surface-raised);
+  color: var(--glass-on-surface);
+}
+#head h2 { margin: 0; font-size: var(--glass-text-xl); font-weight: 620; }
+#head .meta {
+  display: flex; flex-wrap: wrap; gap: var(--glass-gap-sm) var(--glass-gap-lg);
+  margin-top: var(--glass-gap-sm); font-size: var(--glass-text-sm);
+  color: var(--glass-on-surface-muted);
+}
+#head .meta b { color: var(--glass-on-surface); }
+#head .meta a { color: var(--glass-accent); }
+
+/* metrics plate: the chips align on one line, the plate blurs, the chips do not */
+.stats {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--glass-gap-sm);
+  margin-top: var(--glass-gap-sm);
+  padding: var(--glass-pad-sm) var(--glass-pad-lg);
+  border: var(--glass-border-width) solid var(--glass-border-soft);
+  border-radius: var(--glass-radius-sm);
+  background: var(--glass-surface-subtle);
+  color: var(--glass-on-surface-muted);
+  backdrop-filter: var(--glass-blur-sm);
+}
+.stats .stat, .stats .exports { backdrop-filter: var(--glass-blur-none); }
+.stats .stat { padding: var(--glass-pad-xs) var(--glass-pad-sm); font-size: var(--glass-text-sm); }
+.stats .stat b { color: var(--glass-on-surface); font-weight: 600; }
+
+/* overview timeline: a recessed well under the nav, its spans stay crisp */
+#run-timeline {
+  background: var(--glass-surface-subtle);
+  border-bottom: var(--glass-border-width) solid var(--glass-border-soft);
+  font-size: var(--glass-text-xs);
+  color: var(--glass-on-surface-faint);
+  backdrop-filter: var(--glass-blur-none);
+}
+
+/* event ledger: the log plate never blurs; rows carry token separators and the
+   hover/selected fills come from the state pairs of sections 4-5 */
+#run-ledger { background: var(--glass-surface); backdrop-filter: var(--glass-blur-none); }
+#run-ledger .row, #run-ledger .steprow {
+  border-bottom: var(--glass-border-width) solid var(--glass-border-soft);
+  background: var(--glass-surface-subtle);
+  color: var(--glass-on-surface-muted);
+}
+#run-ledger .row:hover, #run-ledger .steprow:hover {
+  background: var(--glass-hover-bg); color: var(--glass-hover-text);
+}
+#run-ledger .row.sel, #run-ledger .steprow.sel {
+  background: var(--glass-selected-bg); color: var(--glass-selected-text);
+}
+
+/* inspector column: surfaces, separators and ink only; the inline 440px width
+   of the column is untouched here, and its header plate never blurs */
+#run-inspector { border-left: var(--glass-border-width) solid var(--glass-border-soft); }
+#run-inspector .ih {
+  padding: var(--glass-pad-sm) var(--glass-pad-lg);
+  border-bottom: var(--glass-border-width) solid var(--glass-border-soft);
+  background: var(--glass-surface-raised);
+  color: var(--glass-on-surface);
+  backdrop-filter: var(--glass-blur-none);
+}
+#run-inspector .ih .where { font-size: var(--glass-text-xs); color: var(--glass-on-surface-muted); }
+#run-inspector .ih button { color: var(--glass-on-surface-muted); }
+#run-inspector .ih button:hover { color: var(--glass-accent-hover); }
+#run-inspector .kv { padding: var(--glass-pad) var(--glass-pad-lg); font-size: var(--glass-text-sm); color: var(--glass-on-surface); }
+#run-inspector .kv dt { color: var(--glass-on-surface-muted); }
+
+/* 12. Providers and Control view states (T042) ---------------------------------------
+   The tint layer for the two panes whose plate, frame and geometry board.css and
+   board_control.css already own: the Providers page (board_providers_view.js,
+   board_providers_form.js) and the Control tab (board_control.js,
+   board_control_view.js). Every selector names a class the JS already paints, no
+   class is renamed and no rule here sets a width. Each value comes from a token of
+   sections 1-4 or a base step of board.css, so the plain state fills become the
+   pairs: the enabled/ok/done pills take the success pair, the off/error/failed/
+   rejected pills, the danger button and the bad paragraph the error pair, the
+   selected provider row the selected pair, every disabled field and button the
+   disabled pair, the confirm popover the overlay plate and the preview well the
+   deep plate. Error, disabled and resting surfaces are three different tints in
+   Light, Auto Dark and Explicit Dark. shortcut: running has no warn pair in this
+   layer, so --warnbg (board.css) and --retry (board_control.css) stay where they
+   are until a warn token is defined. */
+
+/* provider status pills: enabled takes the success pair, off the error pair */
+.bvprov-pill {
+  background: var(--glass-success-bg);
+  border: var(--glass-border-width) solid var(--glass-success-border);
+  color: var(--glass-success-text);
+}
+.bvprov-pill.off {
+  background: var(--glass-error-bg);
+  border-color: var(--glass-error-border);
+  color: var(--glass-error-text);
+}
+
+/* the bad paragraph reads as an error plate, the engine note line as error ink */
+.bvprov > p.bad {
+  background: var(--glass-error-bg);
+  border: var(--glass-border-width) solid var(--glass-error-border);
+  border-radius: var(--glass-radius-sm);
+  padding: var(--glass-pad-xs) var(--glass-pad-sm);
+  color: var(--glass-error-text);
+}
+.bvprov .bvprov-engine-note { color: var(--glass-error-text); }
+.bvprov button.danger {
+  color: var(--glass-error-text);
+  border-color: var(--glass-error-border);
+  background: var(--glass-surface);
+}
+
+/* selected provider row: the selected pair, not the accent fill */
+.bvprov .bvprov-item.on { background: var(--glass-selected-bg); border-color: var(--glass-selected-border); }
+.bvprov .bvprov-item.on, .bvprov .bvprov-item.on small { color: var(--glass-selected-text); }
+
+/* form focus ring on the same token as the Run export button */
+.bvprov input:focus, .bvprov select:focus, .bvprov textarea:focus {
+  outline: var(--glass-focus-width) solid var(--glass-focus-ring);
+  outline-offset: var(--glass-focus-offset);
+  border-color: var(--glass-accent-line);
+}
+.bvprov button:focus-visible, .bvprov .bvprov-item:focus-visible {
+  outline: var(--glass-focus-width) solid var(--glass-focus-ring);
+  outline-offset: var(--glass-focus-offset);
+}
+
+/* disabled form fields and buttons: the disabled pair, so a dead control reads as
+   a plate of its own instead of a faded one */
+.bvprov button:disabled, .bvprov input:disabled, .bvprov select:disabled, .bvprov textarea:disabled {
+  background: var(--glass-disabled-bg);
+  border-color: var(--glass-disabled-border);
+  color: var(--glass-disabled-text);
+  cursor: not-allowed;
+}
+
+/* Control status pills: the pill shape stays in the Control glass section of
+   board.css, each state adds the tint and frame of the pair of its own name */
+#controlpane .ct-st { border: var(--glass-border-width) solid var(--glass-border-soft); }
+#controlpane .ct-st.ok, #controlpane .ct-st.done {
+  background: var(--glass-success-bg);
+  border-color: var(--glass-success-border);
+}
+#controlpane .ct-st.error, #controlpane .ct-st.failed, #controlpane .ct-st.rejected {
+  background: var(--glass-error-bg);
+  border-color: var(--glass-error-border);
+  color: var(--glass-error-text);
+}
+#controlpane .ct-st.off {
+  background: var(--glass-disabled-bg);
+  border-color: var(--glass-disabled-border);
+  color: var(--glass-disabled-text);
+}
+
+/* the confirm popover: an overlay plate with its own lift, the preview a recessed well */
+#controlpane .ct-confirm {
+  background: var(--glass-surface-overlay);
+  box-shadow: var(--glass-shadow-sm);
+  color: var(--glass-on-surface);
+}
+#controlpane .ct-preview { background: var(--glass-surface-deep); color: var(--glass-on-surface); }
+
+/* Control action buttons: hover takes the hover pair, disabled the disabled pair */
+#controlpane .ct-buttons button:hover:not(:disabled) {
+  background: var(--glass-hover-bg);
+  border-color: var(--glass-hover-border);
+}
+#controlpane .ct-buttons button:focus-visible, #controlpane button[data-refresh]:focus-visible {
+  outline: var(--glass-focus-width) solid var(--glass-focus-ring);
+  outline-offset: var(--glass-focus-offset);
+}
+#controlpane .ct-buttons button:disabled, #controlpane button[data-refresh]:disabled {
+  background: var(--glass-disabled-bg);
+  border-color: var(--glass-disabled-border);
+  color: var(--glass-disabled-text);
+}
+
+/* 13. Guards view containers and states (T043) ---------------------------------------
+   The tint layer of the Guards pane built by board_guards.js: the Detail list row takes the
+   recessed plate and the selected pair, the tab and window buttons share the focus ring of the
+   Control view, and the loading line (.gt-loading) plus the empty and load-error marker (a .gt-head
+   with no <b> header) share the secondary ink of the filter hint/loading/empty rule in section 8.
+   No selector is renamed: every class is one the guards JS paints, and no rule here sets a width. */
+#guardspane .gt-item {
+  background: var(--glass-surface-subtle);
+  border: var(--glass-border-width) solid var(--glass-border-soft);
+  border-radius: var(--glass-radius-sm);
+  color: var(--glass-on-surface);
+}
+#guardspane .gt-item.on {
+  background: var(--glass-selected-bg);
+  border-color: var(--glass-selected-border);
+  color: var(--glass-selected-text);
+}
+#guardspane .gt-views button:focus-visible, #guardspane .gt-windows button:focus-visible {
+  outline: var(--glass-focus-width) solid var(--glass-focus-ring);
+  outline-offset: var(--glass-focus-offset);
+}
+/* shortcut: the guards markup paints the empty marker and the load-error line as the same bare
+   .gt-head, so both take the empty-state ink; upgrade when board_guards.js gives them own classes */
+#guardspane .gt-loading, #guardspane .gt-head:not(:has(b)):not(.gt-loading) {
+  font-size: var(--glass-text-sm); color: var(--glass-on-surface-muted);
+}

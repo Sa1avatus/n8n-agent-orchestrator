@@ -38,7 +38,12 @@ function makeNode(tag) {
       (node.listeners[type] = node.listeners[type] || []).push(fn);
     },
     dispatch(type, extra) {
-      const event = { stopped: false, stopPropagation() { event.stopped = true; }, ...(extra || {}) };
+      const event = {
+        stopped: false,
+        preventDefault() {},
+        stopPropagation() { event.stopped = true; },
+        ...(extra || {}),
+      };
       for (const fn of node.listeners[type] || []) fn(event);
       return event;
     },
@@ -258,11 +263,11 @@ async function renderWithStats(featuresJson) {
   }
 }
 
-test("no Statistics button on project cards when stats_popup is off (default)", async () => {
-  const body = await renderWithStats("");
+test("no Statistics button on project cards when stats_popup is off", async () => {
+  const body = await renderWithStats('{"stats_popup":{"enabled":false}}');
   assert.equal(byClass(body, "pr").length, 2, "the existing cards are still rendered");
   assert.equal(walk(body, (n) => n.className === "sp-btn").length, 0,
-    "the flag is off by default: no button is added anywhere");
+    "the flag is off: no button is added anywhere");
 });
 
 test("one Statistics button per project card when stats_popup is on", async () => {
@@ -274,4 +279,116 @@ test("one Statistics button per project card when stats_popup is on", async () =
   assert.equal(buttons[0].listeners.click.length, 1, "the button carries a click handler");
   assert.equal(walk(body, (n) => n.classes.has("kc")).length, 3,
     "the mission rows of the cards are untouched by the button");
+});
+
+// --- T006: collapsed/expanded mission rows ---
+
+// A fresh module per call: the expanded-state map and the pending toggle
+// timers stay out of the tests above.
+function freshProjects() {
+  const p = path.join(__dirname, "..", "src", "ahawr_runner", "board_view_projects.js");
+  delete require.cache[require.resolve(p)];
+  return require(p);
+}
+
+const TOGGLE_WAIT_MS = 300; // above TOGGLE_DELAY_MS (250) of the view
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function renderFresh(views, overrides) {
+  const { ctx } = ctxFor(overrides);
+  const body = makeNode("div");
+  views.render(body, ctx);
+  return body;
+}
+
+function detailsOf(row) {
+  return row.children.find((c) => c.classes.has("card-details"));
+}
+
+test("a collapsed mission row shows only name, code and progress, the details stay hidden", () => {
+  const views = freshProjects();
+  const body = renderFresh(views, { data: {}, missions: MISSIONS, projects: PROJECTS });
+  const row = byClass(body, "kc")[0];
+  const details = detailsOf(row);
+  assert.ok(details, "the details section exists");
+  assert.equal(details.hidden, true, "the details are hidden when collapsed");
+  const visible = row.children.filter((c) => c !== details);
+  assert.deepEqual(visible.map((n) => n.tag), ["b", "span", "div", "span"],
+    "only name, code, progress bar and count are on the collapsed row");
+  assert.equal(visible[0].textContent, "Alpha", "the mission name");
+  assert.equal(visible[1].textContent, "m1", "the mission code");
+  assert.equal(byClass(details, "pill")[0].textContent, "st.run", "the state pill moved into the details");
+  assert.equal(byClass(details, "mono").length, 1, "the hours moved into the details");
+});
+
+test("a single click on a mission row toggles its details", async () => {
+  const views = freshProjects();
+  const body = renderFresh(views, { data: {}, missions: MISSIONS, projects: PROJECTS });
+  const row = byClass(body, "kc")[0];
+  const details = detailsOf(row);
+  row.dispatch("click");
+  await wait(TOGGLE_WAIT_MS);
+  assert.equal(row.classes.has("open"), true);
+  assert.equal(details.hidden, false);
+  assert.equal(row.getAttribute("aria-expanded"), "true");
+  row.dispatch("click");
+  await wait(TOGGLE_WAIT_MS);
+  assert.equal(row.classes.has("open"), false);
+  assert.equal(details.hidden, true);
+  assert.equal(row.getAttribute("aria-expanded"), "false");
+});
+
+test("a click from an embedded control does not toggle the row", async () => {
+  const views = freshProjects();
+  const body = renderFresh(views, { data: {}, missions: MISSIONS, projects: PROJECTS });
+  const row = byClass(body, "kc")[0];
+  const details = detailsOf(row);
+  row.dispatch("click", { target: { closest: () => ({}) } }); // any button, link or input
+  await wait(TOGGLE_WAIT_MS);
+  assert.equal(details.hidden, true, "the embedded control kept its click");
+});
+
+test("a double click opens the mission and produces no net toggle", async () => {
+  globalThis.location = { hash: "" };
+  const views = freshProjects();
+  const body = renderFresh(views, { data: {}, missions: MISSIONS, projects: PROJECTS });
+  const row = byClass(body, "kc")[0];
+  const details = detailsOf(row);
+  row.dispatch("click");
+  row.dispatch("dblclick");
+  await wait(TOGGLE_WAIT_MS);
+  assert.equal(globalThis.location.hash, "#board/m1", "the double click still navigates");
+  assert.equal(details.hidden, true, "the double click produced no net toggle");
+});
+
+test("the mission row is focusable: Enter and Space toggle, aria reflects the state", () => {
+  const views = freshProjects();
+  const body = renderFresh(views, { data: {}, missions: MISSIONS, projects: PROJECTS });
+  const row = byClass(body, "kc")[0];
+  const details = detailsOf(row);
+  assert.equal(row.getAttribute("tabindex"), "0");
+  assert.equal(row.getAttribute("aria-controls"), details.getAttribute("id"));
+  assert.equal(row.getAttribute("aria-expanded"), "false");
+  row.dispatch("keydown", { key: "Enter" });
+  assert.equal(row.classes.has("open"), true);
+  assert.equal(details.hidden, false);
+  assert.equal(row.getAttribute("aria-expanded"), "true");
+  row.dispatch("keydown", { key: " " });
+  assert.equal(row.classes.has("open"), false);
+  assert.equal(details.hidden, true);
+  assert.equal(row.getAttribute("aria-expanded"), "false");
+  row.dispatch("keydown", { key: "a" });
+  assert.equal(details.hidden, true, "any other key leaves the row alone");
+});
+
+test("the expanded state survives a re-render of the view", () => {
+  const views = freshProjects();
+  const first = renderFresh(views, { data: {}, missions: MISSIONS, projects: PROJECTS });
+  byClass(first, "kc")[0].dispatch("keydown", { key: "Enter" });
+  const second = renderFresh(views, { data: {}, missions: MISSIONS, projects: PROJECTS });
+  const row = byClass(second, "kc")[0];
+  const details = detailsOf(row);
+  assert.equal(row.classes.has("open"), true, "m1 is still expanded on the new row");
+  assert.equal(details.hidden, false);
+  assert.equal(row.getAttribute("aria-expanded"), "true");
 });

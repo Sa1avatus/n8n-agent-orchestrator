@@ -21,8 +21,10 @@ import json
 import logging
 import os
 import re
+import shutil
 import socket
 import sys
+from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -46,6 +48,7 @@ from .board_stats import _mission_run_ids
 from .config import (
     DASHBOARD_BIND_HOST,
     DASHBOARD_PORT,
+    RUN_TASK_LIST_PANEL_FLAG,
     RUNS_LIST_DEFAULT_ROWS,
     RUNS_LIST_MAX_ROWS,
     SEARCH_DEFAULT_ROWS,
@@ -55,6 +58,7 @@ from .config import (
 from .dashboard_auth import AuthGuard, login_routes, request_is_readonly
 from .dashboard_auth_config import DashboardAuthSettings, validate_startup
 from .dashboard_auth_limit import LoginLimiter
+from .features_config import parse_features
 from .guard_heartbeat import HeartbeatSettings, HostHeartbeatGuard
 from .guard_queue import (
     STALL_MINUTES_DEFAULT,
@@ -74,6 +78,11 @@ from .guards import (
 )
 from .guards_history import WINDOWS_S, GuardHistory
 from .host_actions import host_actions_enabled
+from .provider_registry import (
+    OPENCODE_ENGINE_FLAG,
+    OPENCODE_TEMPLATE_NAME,
+    available_templates,
+)
 from .provider_secrets import ProviderSecrets
 from .qa_fixture import board_store_from_rows, load_fixture
 from .remote_manager import RemoteRunManager
@@ -83,6 +92,24 @@ logger = logging.getLogger("ahawr_runner.dashboard")
 QA_FIXTURE_ENV = "DASHBOARD_QA_FIXTURE"
 # Fail-closed bind used when AHAWR_DASHBOARD_BIND is unset or empty (see main()).
 LOOPBACK_BIND_HOST = "127.0.0.1"
+#: the srcstate entry the OpenCode probe answers, and the reason codes its off answers carry
+#: (the dashboard.html label reads them through dashboard.srcstate.opencode.reason.<code>)
+OPENCODE_SOURCE_KEY = "opencode"
+OPENCODE_BINARY_NAME = "opencode"
+REASON_ENGINE_DISABLED = "engine_disabled"
+REASON_BINARY_NOT_INSTALLED = "not_installed"
+REASON_PROVIDER_MISSING = "provider_missing"
+#: reason code of a stop Hermes refuses: the dashboard 'hermes:' id holds a session id and
+#: the gateway stops only run ids (docs/hermes-dashboard-parity.md, "Stop for Hermes")
+HERMES_STOP_REASON = "no_session_stop_route"
+#: what the UI can show under the error: where the operator can stop the run instead
+HERMES_STOP_ALTERNATIVES = (
+    "stop the session in the Hermes app itself",
+    "stop the board mission that owns the run",
+    "stop the n8n execution of the run",
+)
+#: the fields /api/filter-values counts distinct values from, and the runs tab offers as filters
+RUN_FILTER_FIELDS = ("source", "provider", "role", "status", "model", "session_id", "cwd")
 
 
 @dataclass(frozen=True)
@@ -122,6 +149,13 @@ class DashboardSettings:
 
 
 _HOST_ACTION_ID = re.compile(r"[0-9a-f]{32}")
+
+#: the panel block of the run task list, marked like the ops tab so the page build can strip it
+#: when the ``run_task_list_panel`` flag is off (docs/task-list-panel.md, section 6)
+_RUN_TASK_LIST_PANEL_MARKUP = re.compile(
+    r"<!--run-task-list-panel-->.*?<!--/run-task-list-panel-->\n?",
+    re.DOTALL,
+)
 
 
 async def runner_host_action(
@@ -297,13 +331,19 @@ def create_dashboard_app(
         return {"readonly": request_is_readonly(auth_settings, request)}
 
     @app.get("/", response_class=HTMLResponse)
-    async def index() -> HTMLResponse:
-        return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+    async def index(request: Request) -> HTMLResponse:
+        # Off means no panel markup and no fetch of its rows: the page answers byte-for-byte as
+        # before, since dashboard.html carries no such block until the panel ships.
+        body = page
+        if not _run_task_list_panel_enabled(board_api.live_store(request.app)):
+            body = _RUN_TASK_LIST_PANEL_MARKUP.sub("", body)
+        return HTMLResponse(body, headers={"Cache-Control": "no-store"})
 
     # Board static assets: board*.js, board*.css and board*.html (created by
-    # T017-T020). Anything else is 404; a file that does not exist yet is 404
+    # T017-T020), plus the glass layer glass.css (T015) and any future
+    # glass*.js. Anything else is 404; a file that does not exist yet is 404
     # with a short message, so the app still starts.
-    _board_static = re.compile(r"^board[a-z0-9_]*[.](js|css|html)$")
+    _board_static = re.compile(r"^(?:board[a-z0-9_]*|glass[a-z0-9_]*)[.](js|css|html)$")
     _board_media = {
         "js": "application/javascript",
         "css": "text/css; charset=utf-8",
@@ -510,12 +550,35 @@ def create_dashboard_app(
             else:
                 states.setdefault(src.name, "ok")
                 runs += result
+        states[OPENCODE_SOURCE_KEY] = opencode_source_status(board_api.live_store(request.app))
         runs = _runs_match([_with_display_status(r) for r in runs], values)
         runs = _runs_from(runs, source)
         if mission_runs is not None:
             runs = [r for r in runs if r.get("run_id") in mission_runs]
         runs.sort(key=lambda r: str(r.get("updated_at") or r.get("created_at") or ""), reverse=True)
         return {"runs": runs[:limit], "sources": states}
+
+    @app.get("/api/filter-values")
+    async def filter_values(request: Request) -> dict[str, Any]:
+        """The selectable filter values for the Runs tab, derived from the fetched run records.
+
+        Every field maps a value to the number of run records carrying it; counts are per
+        record, not per session group. There is no static list here: a role, provider or
+        status no source has used yet is selectable as soon as a record carries it.
+        """
+        calls: list[tuple[Any, Any]] = [
+            (s, s.list_runs(RUNS_LIST_MAX_ROWS, "", "", "")) for s in sources(request)
+        ]
+        results = await asyncio.gather(*(c[1] for c in calls), return_exceptions=True)
+        runs: list[dict[str, Any]] = []
+        states: dict[str, str] = {}
+        for (src, _), result in zip(calls, results, strict=True):
+            if isinstance(result, BaseException):
+                states[src.name] = _describe_error(result)
+            else:
+                states.setdefault(src.name, "ok")
+                runs += [_with_display_status(r) for r in result]
+        return {"total": len(runs), "values": _distinct_filter_values(runs), "sources": states}
 
     async def fetch_events(request: Request, run_id: str, after: int = 0) -> Any:
         """The run's activity, or a JSONResponse error."""
@@ -573,6 +636,7 @@ def create_dashboard_app(
                     incomplete = True
                 if result.get("note") and not note:
                     note = result["note"]
+        states[OPENCODE_SOURCE_KEY] = opencode_source_status(board_api.live_store(request.app))
         runs = _runs_from(runs, source)
         runs.sort(key=lambda r: str(r.get("started_at") or r.get("created_at") or ""), reverse=True)
         return {"runs": runs[:limit], "incomplete": incomplete, "sources": states, "note": note}
@@ -588,9 +652,18 @@ def create_dashboard_app(
         if request_is_readonly(auth_settings, request):
             return JSONResponse({"error": "dashboard is in read-only mode"}, status_code=403)
         if run_id.startswith(HERMES_PREFIX):
-            return JSONResponse(
-                {"error": "Hermes sessions are stopped in Hermes itself"}, status_code=400
-            )
+            hermes = request.app.state.hermes
+            if hermes is None:
+                return JSONResponse({"error": "source not configured"}, status_code=404)
+            try:
+                body = await hermes.cancel(run_id)
+            except (SourceError, httpx.HTTPError) as exc:
+                return _hermes_stop_refusal(_describe_error(exc))
+            if body is None:
+                return _hermes_stop_refusal(
+                    f"Hermes: no gateway run with id {run_id.removeprefix(HERMES_PREFIX)}"
+                )
+            return body
         runner = request.app.state.runner
         if runner is None:
             return JSONResponse({"error": "source not configured"}, status_code=404)
@@ -701,12 +774,97 @@ def _runs_match(runs: list[dict[str, Any]], values: dict[str, set[str]]) -> list
     return out
 
 
+def _distinct_filter_values(runs: list[dict[str, Any]]) -> dict[str, dict[str, int]]:
+    """Distinct values per filter field and how many run records carry each.
+
+    Empty values are not offered; values sort by count descending, then by value.
+    """
+    counts: dict[str, Counter[str]] = {field: Counter() for field in RUN_FILTER_FIELDS}
+    for run in runs:
+        for field in RUN_FILTER_FIELDS:
+            value = str(run.get(field) or "")
+            if value:
+                counts[field][value] += 1
+    return {
+        field: {
+            value: count
+            for value, count in sorted(cnt.items(), key=lambda kv: (-kv[1], kv[0]))
+        }
+        for field, cnt in counts.items()
+    }
+
+
 def _describe_error(exc: BaseException) -> str:
     if isinstance(exc, httpx.ConnectError):
         return f"unreachable ({exc.request.url.host}:{exc.request.url.port})"
     if isinstance(exc, httpx.TimeoutException):
         return "timed out"
     return str(exc) or type(exc).__name__
+
+
+def _hermes_stop_refusal(detail: str) -> JSONResponse:
+    """400 with the reason Hermes refused the stop and the alternatives for the UI text."""
+    return JSONResponse(
+        {
+            "error": detail,
+            "reason": HERMES_STOP_REASON,
+            "alternatives": list(HERMES_STOP_ALTERNATIVES),
+        },
+        status_code=400,
+    )
+
+
+def _opencode_engine_enabled(store: Any) -> bool:
+    """The ``opencode_engine`` flag of the board: an unreachable store or an invalid
+    ``features_json`` leaves it off, the same fail-closed read as ``_event_schema_enabled``."""
+    try:
+        features, errors = parse_features(
+            (store.hermes_config() or {}).get("features_json"), None
+        )
+    except RuntimeError as exc:  # no board store behind the dashboard
+        logger.warning("opencode_engine: %s", exc)
+        return False
+    if features is None:
+        logger.warning("opencode_engine: invalid features_json: %s", "; ".join(errors))
+        return False
+    return bool(features[OPENCODE_ENGINE_FLAG]["enabled"])
+
+
+def _run_task_list_panel_enabled(store: Any) -> bool:
+    """The ``run_task_list_panel`` flag of the board (docs/task-list-panel.md, section 6).
+
+    An unreachable store or an invalid ``features_json`` leaves it off, the same fail-closed
+    read as ``_opencode_engine_enabled``; the defaults file states the flag as false."""
+    try:
+        features, errors = parse_features(
+            (store.hermes_config() or {}).get("features_json"), None
+        )
+    except RuntimeError as exc:  # no board store behind the dashboard
+        logger.warning("run_task_list_panel: %s", exc)
+        return False
+    if features is None:
+        logger.warning("run_task_list_panel: invalid features_json: %s", "; ".join(errors))
+        return False
+    return bool(features[RUN_TASK_LIST_PANEL_FLAG]["enabled"])
+
+
+def opencode_source_status(store: Any) -> str:
+    """The srcstate answer of the OpenCode mark (docs/opencode-engine.md, "Status probe").
+
+    Flag first, then PATH, then the provider templates: the disabled engine answers before
+    anything is looked up, and a binary that is not on PATH is checked before the registry.
+    The command is looked up only, never run."""
+    if not _opencode_engine_enabled(store):
+        return REASON_ENGINE_DISABLED
+    if shutil.which(OPENCODE_BINARY_NAME) is None:
+        return REASON_BINARY_NOT_INSTALLED
+    for template in available_templates(opencode_engine_enabled=True):
+        row: dict[str, Any] = dict(template)
+        if row.get("name") != OPENCODE_TEMPLATE_NAME:
+            continue
+        if row.get("model") and row.get("base_url_from"):
+            return "ok"
+    return REASON_PROVIDER_MISSING
 
 
 def _build_guards(

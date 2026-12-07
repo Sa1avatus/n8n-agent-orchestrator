@@ -3,6 +3,12 @@
 # server (llama-server). Values come from the container environment (see ../.env.example).
 
 model_list:
+  # OpenCode — отдельный upstream
+  - model_name: opencode/glm-5.3-flash-free
+    litellm_params:
+      model: openai/glm-5.3-flash-free
+      api_base: os.environ/OPENCODE_API_BASE
+      api_key: os.environ/OPENCODE_API_KEY
   # Every model name is passed to llama-server unchanged: the model is chosen by the role's
   # *_model in hermes_config (e.g. worker_model=qwen3.8-27b-gsq-rco-iq2-s-mtp). llama-server in
   # router mode (--models-dir/--models-preset) loads the model with that name; a single-model

@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ahawr_runner.qa_contract import (
     CONTRACT_FILE_NAME,
+    Contract,
     Item,
     NoContract,
     Screen,
@@ -165,3 +166,133 @@ def test_directory_without_contract_md(tmp_path: Path) -> None:
     result = load_contract("mission", contracts_root=tmp_path)
     assert isinstance(result, NoContract)
     assert "no contract" in str(result)
+
+
+def test_project_header_before_first_screen(tmp_path: Path) -> None:
+    text = VALID.replace("# Board: providers", "# Board: providers\nProject: providers-ui")
+    contract_dir = _write(tmp_path, text, images=("providers-reference.png",))
+    contract = parse_contract(text)
+    assert contract.project == "providers-ui"
+    assert validate_contract(contract, contract_dir) == []
+
+
+def test_project_header_after_first_screen(tmp_path: Path) -> None:
+    text = VALID.replace(
+        "- C3: the list shows no rows while there is no provider in the database\n",
+        "- C3: the list shows no rows while there is no provider in the database\n"
+        "Project: providers-ui\n",
+    )
+    contract_dir = _write(tmp_path, text, images=("providers-reference.png",))
+    contract = parse_contract(text)
+    assert contract.project is None
+    assert validate_contract(contract, contract_dir) == [
+        "project header must be one Project line before the first screen"
+    ]
+
+
+def test_project_header_duplicated(tmp_path: Path) -> None:
+    text = VALID.replace(
+        "# Board: providers",
+        "# Board: providers\nProject: providers-ui\nProject: providers-ui-2",
+    )
+    contract_dir = _write(tmp_path, text, images=("providers-reference.png",))
+    contract = parse_contract(text)
+    assert contract.project == "providers-ui"
+    assert contract.extra_project_lines == ("providers-ui-2",)
+    assert validate_contract(contract, contract_dir) == [
+        "project header must be one Project line before the first screen"
+    ]
+
+
+def test_project_header_empty_name(tmp_path: Path) -> None:
+    text = VALID.replace("# Board: providers", "# Board: providers\nProject:")
+    contract_dir = _write(tmp_path, text, images=("providers-reference.png",))
+    contract = parse_contract(text)
+    assert contract.project == ""
+    assert validate_contract(contract, contract_dir) == ["project header has no name"]
+
+
+def test_project_header_invalid_name(tmp_path: Path) -> None:
+    text = VALID.replace("# Board: providers", "# Board: providers\nProject: Board providers!")
+    contract_dir = _write(tmp_path, text, images=("providers-reference.png",))
+    contract = parse_contract(text)
+    assert contract.project == "Board providers!"
+    assert validate_contract(contract, contract_dir) == [
+        "project header 'Board providers!' must use letters, digits, '-', '_' or '.'"
+    ]
+
+
+def test_contract_without_project_header_is_unchanged() -> None:
+    contract = parse_contract(VALID)
+    assert contract.project is None
+    assert contract.extra_project_lines == ()
+    assert contract == Contract(contract.title, contract.screens, contract.items)
+
+
+def test_audio_translation_header_before_first_screen(tmp_path: Path) -> None:
+    text = VALID.replace(
+        "# Board: providers",
+        "# Board: providers\nProject: audio-translation",
+    )
+    contract_dir = _write(tmp_path, text, images=("providers-reference.png",))
+    contract = parse_contract(text)
+    assert contract.project == "audio-translation"
+    assert validate_contract(contract, contract_dir) == []
+
+
+def test_audio_translation_without_header_same_screens_items(tmp_path: Path) -> None:
+    with_header = VALID.replace(
+        "# Board: providers",
+        "# Board: providers\nProject: audio-translation",
+    )
+    without_header = with_header.replace("Project: audio-translation\n", "")
+    contract_dir = _write(tmp_path, without_header, images=("providers-reference.png",))
+    header_contract = parse_contract(with_header)
+    plain_contract = parse_contract(without_header)
+    assert plain_contract.project is None
+    assert plain_contract.title == header_contract.title
+    assert plain_contract.screens == header_contract.screens
+    assert plain_contract.items == header_contract.items
+    assert validate_contract(plain_contract, contract_dir) == []
+
+
+def test_audio_translation_header_after_first_screen(tmp_path: Path) -> None:
+    text = VALID.replace(
+        "## Providers page",
+        "## Providers page\nProject: audio-translation",
+    )
+    contract_dir = _write(tmp_path, text, images=("providers-reference.png",))
+    contract = parse_contract(text)
+    assert contract.project is None
+    assert contract.extra_project_lines == ("audio-translation",)
+    assert validate_contract(contract, contract_dir) == [
+        "project header must be one Project line before the first screen"
+    ]
+
+
+def test_audio_translation_header_duplicate(tmp_path: Path) -> None:
+    text = VALID.replace(
+        "# Board: providers",
+        "# Board: providers\nProject: audio-translation\nProject: audio-translation",
+    )
+    contract_dir = _write(tmp_path, text, images=("providers-reference.png",))
+    contract = parse_contract(text)
+    assert contract.project == "audio-translation"
+    assert contract.extra_project_lines == ("audio-translation",)
+    assert validate_contract(contract, contract_dir) == [
+        "project header must be one Project line before the first screen"
+    ]
+
+
+def test_audio_translation_header_empty_name(tmp_path: Path) -> None:
+    text = VALID.replace(
+        "# Board: providers",
+        "# Board: providers\nProject: audio-translation\nProject: ",
+    )
+    contract_dir = _write(tmp_path, text, images=("providers-reference.png",))
+    contract = parse_contract(text)
+    assert contract.project == "audio-translation"
+    assert contract.extra_project_lines == ("",)
+    assert validate_contract(contract, contract_dir) == [
+        "project header must be one Project line before the first screen"
+    ]

@@ -11,20 +11,37 @@ import threading
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from ahawr_runner.cli_engine import CLI_ENGINE_NAME
 from ahawr_runner.config import (
     CREDENTIAL_VARS,
+    DEFAULT_ENGINE,
     PROVIDERS_RELOAD_POLL_SECONDS,
     ProviderProfile,
     provider_key,
 )
 from ahawr_runner.context_probe import window_env
 from ahawr_runner.contract_schema import validate_provider_block
-from ahawr_runner.provider_api_types import route_for
+from ahawr_runner.provider_api_types import (
+    TEMPLATES_PATH,
+    ProviderTemplate,
+    load_templates,
+    route_for,
+)
 from ahawr_runner.provider_secrets import ProviderSecrets
 
 logger = logging.getLogger(__name__)
 
 RELOAD_MAX_BACKOFF_SECONDS = 300
+#: the feature flag that gates the OpenCode template rows (docs/features-config.md)
+OPENCODE_ENGINE_FLAG = "opencode_engine"
+OPENCODE_TEMPLATE_NAME = "opencode"
+OPENCODE_STRATA_TEMPLATE_NAME = "opencodestrata"
+#: the template rows the flag gates, and the cli templates a provider row may name as its
+# identity: the OpenCode rows are templates of the cli engine, not engine names of their own
+# (docs/opencode-engine.md, "Provider template")
+_CLI_TEMPLATE_NAMES = frozenset({OPENCODE_TEMPLATE_NAME, OPENCODE_STRATA_TEMPLATE_NAME})
+#: the same names as the registry keys them, so a row of either casing is recognised
+_CLI_TEMPLATE_KEYS = frozenset(provider_key(name) for name in _CLI_TEMPLATE_NAMES)
 # Credential env vars that mark a provider as keyed (mirrors api.PROVIDER_KEY_VARS).
 _KEY_VARS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
 
@@ -54,6 +71,86 @@ def poll_delay_seconds(poll_seconds: int, failures: int) -> int:
     return min(poll_seconds << failures, RELOAD_MAX_BACKOFF_SECONDS)
 
 
+def available_templates(opencode_engine_enabled: bool = False) -> list[ProviderTemplate]:
+    """The template rows the provider form offers: every row of provider_templates.json,
+    with the OpenCode rows dropped while the ``opencode_engine`` flag is off."""
+    rows = load_templates()
+    if opencode_engine_enabled:
+        return rows
+    return [row for row in rows if row["name"] not in _CLI_TEMPLATE_NAMES]
+
+
+def _cli_template_row(name: str) -> ProviderTemplate | None:
+    """The template row of provider_templates.json that carries a cli spec under this name."""
+    key = provider_key(name)
+    for template in load_templates():
+        if provider_key(str(template.get("name") or "")) == key:
+            return template
+    return None
+
+
+def cli_template_identity(row: dict[str, Any]) -> str:
+    """The engine identity a provider row rides, "" for a row with no cli template.
+
+    A row is a cli provider when its engine names the generic cli engine, when it names one of
+    the OpenCode template rows, or when the provider's own name is that template: the saved row
+    has no engine column (board_providers_api._without_engine drops it), so the identity comes
+    from provider_templates.json the same way the run reads its spec
+    (cli_engine._spec_for_provider, docs/opencode-engine.md "Provider template"). A provider
+    named by a cli template that provider_templates.json has no cli row for is refused: the error
+    names the provider and the identity that is missing, never the claude default.
+    """
+    engine = str(row.get("engine") or "")
+    name = str(row.get("name") or "")
+    if engine == CLI_ENGINE_NAME:
+        return CLI_ENGINE_NAME
+    # an engine the templates do not gate (codex, hermes, an unregistered name) and a provider
+    # named after no cli template name name no cli identity: the registry gates no engine names,
+    # it only reads the identity it can run
+    template_name = engine or name
+    if provider_key(template_name) not in _CLI_TEMPLATE_KEYS:
+        return ""
+    template = _cli_template_row(template_name)
+    if template is not None and template.get("engine") == CLI_ENGINE_NAME:
+        return CLI_ENGINE_NAME
+    raise ValueError(
+        f"provider {name!r} resolves to the cli template {template_name!r}, which "
+        f"{TEMPLATES_PATH.name} has no {CLI_ENGINE_NAME} row for"
+    )
+
+
+def _cli_env_vars(row: dict[str, Any]) -> tuple[str, ...]:
+    """The variable names the cli spec of this row declares.
+
+    The names live in provider_templates.json, where the cli spec is (the saved row has no engine
+    column at all, board_providers_api._without_engine); a row that names the generic cli engine
+    itself carries its own spec, so its own field is the source then."""
+    template = _cli_template_row(str(row.get("engine") or row.get("name") or ""))
+    declared = template.get("env_vars") if template is not None else row.get("env_vars")
+    if not isinstance(declared, list):
+        return ()
+    return tuple(str(name) for name in declared)
+
+
+def _cli_env_from_vars(
+    row: dict[str, Any], api_key: str | None, env_vars: tuple[str, ...]
+) -> dict[str, str]:
+    """The env block the cli child of this provider needs: every name the spec declares is filled
+    from the provider row it stands for, the ``*_BASE_URL`` name with the row's base URL and the
+    ``*_API_KEY`` name with the key of the secrets store (cli_engine._child_env reads exactly the
+    names the spec lists, docs/opencode-engine.md "Base URL, model and API key")."""
+    env: dict[str, str] = {}
+    base_url = str(row.get("base_url") or "")
+    for name in env_vars:
+        # shortcut: only the *_BASE_URL / *_API_KEY names are filled; upgrade when a template
+        # declares a variable of another kind
+        if name.endswith("_BASE_URL") and base_url:
+            env[name] = base_url
+        elif name.endswith("_API_KEY") and api_key:
+            env[name] = api_key
+    return env
+
+
 def _profile_from_row(row: dict[str, Any], api_key: str | None) -> ProviderProfile:
     # shortcut: api_type is not mapped, every row becomes Anthropic env; upgrade with routes
     env: dict[str, str] = {}
@@ -61,8 +158,15 @@ def _profile_from_row(row: dict[str, Any], api_key: str | None) -> ProviderProfi
         env["ANTHROPIC_BASE_URL"] = str(row["base_url"])
     if api_key:
         env["ANTHROPIC_AUTH_TOKEN"] = api_key
+    # a cli row keeps its cli identity; a row naming no cli template stays on the default engine
+    identity = cli_template_identity(row)
+    if identity == CLI_ENGINE_NAME:
+        # the cli child reads the base URL and the key under the names of the template's env_vars,
+        # not under the Anthropic names the HTTP path uses
+        env.update(_cli_env_from_vars(row, api_key, _cli_env_vars(row)))
     profile = ProviderProfile(
         name=provider_key(row["name"]),
+        engine=identity or DEFAULT_ENGINE,
         env=env,
         tools=row.get("tools") or "",
         compact_pct=row.get("compact_pct"),

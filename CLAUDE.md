@@ -35,6 +35,9 @@ git diff --check
 - On the Windows host many runner tests fail for POSIX reasons (fake CLI, `killpg`): compare with the failing list
   before your change, do not chase them.
 - Run only the tests your change can affect. A command that may take more than 100 seconds goes to the background.
+- `git apply` is denied for agents (it changes the tree, with or without `--check`). Check that a patch applies with
+  `patch -p1 --dry-run -i <file>` (read-only, exit 0 = applies); never write a plan or review step that needs `git apply`.
+  A command the harness denies is not a reason to stop the task: use the read-only equivalent and quote its output.
 - A check counts only if it ran. Say which ran, which did not, and quote the key lines (at most 30), never "should pass".
 
 ## How to change code

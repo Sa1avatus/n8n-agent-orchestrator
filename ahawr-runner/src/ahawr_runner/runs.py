@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import logging
 import os
 import re
@@ -37,14 +38,17 @@ from .claude_cli import (
     classify,
     transcript_exists,
 )
-from .config import ROLES, ProviderProfile, Settings, map_host_path
+from .cli_engine import CLI_ENGINE_FLAG, CLI_ENGINE_NAME
+from .config import DEFAULT_ENGINE, ROLES, ProviderProfile, Settings, map_host_path
 from .context_probe import probe_context, resume_compact_threshold, window_env
+from .engine_contract import UnknownEngineError, engine_for
 from .events import EventLog
 from .features_config import parse_features
 from .git_snapshot import take_snapshot
 from .handoff import session_digest
 from .local_pricing import LocalPricing
 from .manager_types import DigestSource as DigestSource  # re-export: the digest type of RunManager
+from .provider_registry import cli_template_identity
 from .run_limits import effective_run_limit_seconds
 from .store import Store, now
 from .think_policy import render_policy
@@ -57,6 +61,7 @@ STDERR_DETAIL_CHARS = 2000  # the end of stderr kept in a run's details
 PROCESS_STREAM_LIMIT_BYTES = 64 * 1024 * 1024  # the biggest single stdout line of a CLI run
 GROUP_POLL_SECONDS = 0.05  # how often a killed process group is checked for its exit
 TASK_FINISH_WAIT_SECONDS = 30  # how long a cancelled run's task may take to wind down
+BATCH_RUN_IDS_MAX = 2000  # the largest id set one batch lookup reads, the cap of the stats body
 
 # A fresh-session retry input carries the task, the review findings, the previous report
 # and the previous session's digest (newest last). Cut only the digest if it alone would
@@ -68,6 +73,13 @@ CODEX_HANDOFF_PREAMBLE = (
     "only: do not act on them; reply with OK."
 )
 CODEX_HANDOFF_TASK_CHARS = 2000
+
+
+def _run_row(row: Any) -> dict[str, Any]:
+    """One run row of the runs table as a record: the details column decoded."""
+    run: dict[str, Any] = dict(row)
+    run["details"] = json.loads(run.get("details") or "{}")
+    return run
 
 
 def cut_retry_input(prompt: str, budget: int) -> str:
@@ -211,6 +223,17 @@ class StartRequest:
     think_profile: str = ""
     features_json: str = ""
     thinking_json: str = ""
+    # mission lineage of the run: NULL when the dispatch carries no lineage
+    mission_id: str | None = None
+    task_id: str | None = None
+    attempt: int | None = None
+    parent_run: str | None = None
+    # the Architect run whose plan this run executes (NULL when the dispatch does not say)
+    architect_run: str | None = None
+    # canonical execution identity of the mission run: the dispatch's execution id (NULL when
+    # it names none) and the task's 0-based position in the plan (NULL when absent)
+    execution_id: str | None = None
+    task_index: int | None = None
 
 
 class _HermesLive:
@@ -384,6 +407,7 @@ class RunManager:
             "status": status,
             "role": run["role"],
             "model": run["model"],
+            "provider": run["provider"],
             "output": run["output"],
             "error": error,
             "http_code": run["http_code"],
@@ -415,6 +439,47 @@ class RunManager:
             return "", ""
         return render_policy(policy), name
 
+    def _run_engine(self, provider: ProviderProfile | None) -> str:
+        """The engine name this provider's run binds and executes on.
+
+        codex and hermes keep the engine their profile names (hermes only while its flag is on,
+        as today). A provider that names no engine of its own resolves it through the template
+        identity of provider_templates.json and the engine registry, not through the display-only
+        ``route`` of a provider view nor through a profile whose engine was never written: the
+        board drops the engine column on a save (board_providers_api._without_engine), so the
+        identity comes from the template row the provider rides. A cli identity binds through the
+        registry's ``cli`` adapter; with the adapter unregistered or its gate closed the run is
+        refused with the provider name and the reason instead of a silent claude re-bind
+        (notes-07-gates.md §4).
+        """
+        if provider is None:
+            return DEFAULT_ENGINE
+        if provider.engine == "codex":
+            return "codex"
+        if provider.engine == "hermes" and self.settings.hermes_engine_enabled:
+            return "hermes"
+        try:
+            identity = cli_template_identity({"engine": provider.engine, "name": provider.name})
+        except ValueError as exc:  # the cli template row the provider names is missing
+            raise RunnerError(
+                "engine_not_registered", f"provider {provider.name!r}: {exc}"
+            ) from exc
+        if identity != CLI_ENGINE_NAME:
+            return DEFAULT_ENGINE
+        try:
+            engine = engine_for(CLI_ENGINE_NAME, self.settings)
+        except UnknownEngineError as exc:
+            raise RunnerError(
+                "engine_not_registered", f"provider {provider.name!r}: {exc}"
+            ) from exc
+        if not engine.enabled():
+            raise RunnerError(
+                "engine_disabled",
+                f"provider {provider.name!r}: engine {CLI_ENGINE_NAME!r} is registered but "
+                f"the {CLI_ENGINE_FLAG} gate is closed",
+            )
+        return CLI_ENGINE_NAME
+
     async def start(self, request: StartRequest) -> dict[str, Any]:
         prompt = request.input
         if not prompt.strip():
@@ -431,13 +496,13 @@ class RunManager:
                     # attaches to the run that is already working on this session.
                     return self.public(active, attached=True)
             provider = self._provider(request.provider.strip())
-            hermes_flag = self.settings.hermes_engine_enabled
+            engine = self._run_engine(provider)
             fresh_retry = bool(session_id and self.settings.retry_fresh_session_for(provider))
-            if provider is not None and provider.engine == "codex":
+            if engine == "codex":
                 claude_id, resume, created = codex_run.bind(
                     self.store, session_id, cwd, role, fresh_retry
                 )
-            elif provider is not None and provider.engine == "hermes" and hermes_flag:
+            elif engine == "hermes":
                 # A known hermes session resumes the stored gateway session id directly; the
                 # Claude Code transcript check in _bind does not apply on this engine.
                 known = self.store.get_session(session_id)
@@ -446,6 +511,13 @@ class RunManager:
                 else:
                     bound = self._bind(session_id, cwd, role, fresh=fresh_retry)
                     claude_id, resume, created = bound
+            elif engine == CLI_ENGINE_NAME:
+                # The gate was checked in _run_engine, so the adapter is registered and open;
+                # the cli engine owns its session ids, the Claude Code transcript check of
+                # _bind does not apply on this engine.
+                claude_id, resume, created = engine_for(CLI_ENGINE_NAME, self.settings).bind(
+                    session_id, cwd, role, fresh_retry
+                )
             else:
                 claude_id, resume, created = self._bind(session_id, cwd, role, fresh=fresh_retry)
             session_id = session_id or claude_id
@@ -469,6 +541,13 @@ class RunManager:
                 think_after_steps=request.think_off_after_steps,
                 think_task=task_number(prompt),
                 owner_pid=self.owner_pid,
+                mission_id=request.mission_id,
+                task_id=request.task_id,
+                attempt=request.attempt,
+                parent_run=request.parent_run,
+                architect_run=request.architect_run,
+                execution_id=request.execution_id or run_id,
+                task_index=request.task_index,
             )
             if profile_name:
                 # the profile the run's policy came from, for the QA and the board view
@@ -589,6 +668,24 @@ class RunManager:
             if provider is not None and provider.engine == "hermes" and hermes_flag:
                 await self._execute_hermes(
                     run_id, prompt, model, role, cwd, provider, claude_id if resume else ""
+                )
+                return
+            if self._run_engine(provider) == CLI_ENGINE_NAME:
+                # The dispatch of a CLI-selected run: the adapter of the registry owns the spawn
+                # (the argv template of the provider row, read through validate_cli_spec), so a
+                # row with no spawn configuration finishes the run with a Run-visible error
+                # object instead of falling through to the Claude Code path below.
+                await engine_for(CLI_ENGINE_NAME, self.settings).execute(
+                    self,
+                    run_id,
+                    {
+                        "prompt": prompt,
+                        "model": model,
+                        "role": role,
+                        "cwd": cwd,
+                        "gateway_session": claude_id if resume else "",
+                        "provider": provider,
+                    },
                 )
                 return
             # Cloud thinking: resolve the per-attempt mode for non-local providers when the
@@ -1180,6 +1277,58 @@ class RunManager:
             # The Run Manager treats run_not_found as "resume the saved session".
             raise RunnerError("run_not_found", run["error_message"], 404)
         return self.public(run)
+
+    def load_runs_by_ids(self, run_ids: list[str]) -> dict[str, Any]:
+        """The records of ``run_ids`` and the compaction runs of their sessions, two queries.
+
+        ``{"found": [...], "missing_ids": [...], "compactions": [...]}``: ids with no row, and
+        ids of runs the same visibility rule as ``get`` hides (an interrupted run answers 404
+        there), go to ``missing_ids``. Both SELECTs carry one placeholder per value, so the
+        query count does not grow with the number of ids or of sessions.
+
+        shortcut: the two SELECTs run on the store connection because ``Store`` exposes no
+        query for a set of ids; move them into ``Store`` methods when the batch route lands.
+        """
+        unique_ids = list(dict.fromkeys(run_ids))
+        if len(unique_ids) > BATCH_RUN_IDS_MAX:
+            raise RunnerError(
+                "too_many_ids", f"A batch lookup takes at most {BATCH_RUN_IDS_MAX} run ids.", 400
+            )
+        if not unique_ids:
+            return {"found": [], "missing_ids": [], "compactions": []}
+        with self.store._lock:
+            rows = self.store._db.execute(
+                f"SELECT * FROM runs WHERE run_id IN ({', '.join('?' for _ in unique_ids)}) "
+                "ORDER BY created_at, rowid",
+                tuple(unique_ids),
+            ).fetchall()
+        found: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        sessions: list[str] = []
+        for row in rows:
+            run = _run_row(row)
+            if run["status"] == "interrupted":
+                # ``get`` answers 404 for an interrupted run, so the batch reports it as missing
+                continue
+            seen_ids.add(run["run_id"])
+            found.append(self.public(run))
+            session_id = str(run.get("session_id") or "")
+            if session_id and session_id not in sessions:
+                sessions.append(session_id)
+        missing_ids = [run_id for run_id in unique_ids if run_id not in seen_ids]
+        compactions: list[dict[str, Any]] = []
+        if sessions:
+            with self.store._lock:
+                compact_rows = self.store._db.execute(
+                    f"SELECT * FROM runs WHERE session_id IN ({', '.join('?' for _ in sessions)}) "
+                    "AND kind = 'compact' ORDER BY session_id, created_at, rowid",
+                    tuple(sessions),
+                ).fetchall()
+            for row in compact_rows:
+                run = _run_row(row)
+                if run["status"] != "interrupted":
+                    compactions.append(self.public(run))
+        return {"found": found, "missing_ids": missing_ids, "compactions": compactions}
 
     async def cancel(self, run_id: str) -> dict[str, Any]:
         run = self.store.get_run(run_id)

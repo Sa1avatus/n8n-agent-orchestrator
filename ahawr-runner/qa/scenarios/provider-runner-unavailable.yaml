@@ -1,0 +1,57 @@
+# The Engine select of the provider form and the note that says the runner did not answer.
+# The view takes the engine list from the providers answer (board_providers_view.js:64) and sets
+# enginesError only from a 503 of GET /api/board/providers (board_providers_view.js:80), which the
+# form passes to the fields (board_providers_view.js:179) and renders as the paragraph of class
+# "bad bvprov-engine-note" with the text of the prov.engine.load_error key
+# (board_providers_form.js:622-628, board_i18n_en.json:56, board_i18n_ru.json:56, BUNDLED_EN
+# board_i18n.js:678); the select itself is engineSelect (board_providers_form.js:130-136) and its
+# label is labelled(ui, "prov.engine", "Engine", inputs.engine) (board_providers_form.js:678).
+# blocker: the 503 reason itself is not browser-checkable in this QA stack. The engines key is
+# emitted only when the runner_engines flag is on (board_providers_api.py:597-601) and the guard
+# keeps an undeclared flag off (board_providers_api.py:475-482): runner_engines is absent from
+# features_defaults.json, and features_config.py:111 refuses an unknown feature in features_json,
+# so no api_put step can switch it on. Switched on, qa_stack.py starts only the dashboard
+# (_spawn_dashboard, qa_stack.py:334-357) with no runner service, so _runner_engines
+# (board_providers_api.py:529-546) fails and GET /api/board/providers answers 503:
+# qa_runner.py:649-652 records every status at or above SERVER_ERROR_MIN (qa_runner.py:81) as a
+# network error and any network error fails the verdict (qa_runner.py:198), and allow_http_status
+# accepts only 409 (qa_runner.py:68, validated at qa_runner.py:168-173). An api step cannot read
+# the 503 either: _api_request raises StepFailed on a non-ok answer (qa_runner.py:724-738).
+# shortcut: the note text stays pinned by tests/board_providers_form.test.js:531-545 ("the
+# runner-unavailable engine list shows the loading reason, not an empty select); upgrade the
+# scenario when qa_stack.py starts a runner stub or runner_engines is declared in
+# features_defaults.json.
+name: the providers page renders the Engine select with no runner engine list and no load note
+tags: [ui, settings]
+# fixture: empty: with providers in the fixture open() auto-opens the first one
+# (board_providers_view.js:308) and the detail with "Blank provider" (board_providers_view.js:253)
+# is never drawn.
+preconditions:
+  fixture: empty
+steps:
+  - open: /static/board.html#board/providers
+    expect:
+      text_visible: ["Providers", "Back to missions", "No providers yet.", "Blank provider"]
+      request_2xx: [/api/board/providers]
+      no_console_error: true
+  # The QA answer carries no engines key (board_providers_api.py:597-601), so engineSelect gets an
+  # empty ui.engines and renders no options: the built-in names of engine_builtins.py:23-26 must
+  # not appear, and enginesError stays empty (board_providers_view.js:74), leaving the load note
+  # without text. text_absent is an exact match (qa_runner.py:796-798), so it pins the whole option
+  # text of the select, not a substring of it.
+  - click: "Blank provider"
+    expect:
+      text_visible: ["Engine", "Base URL", "Save"]
+      text_absent: [claude, hermes, codex, cli]
+      no_console_error: true
+  # Reopen reads the answer again: the note still has no text and the Engine select still has no
+  # options, because the 503 that fills it cannot happen in the stack (blocker above).
+  - click: "Close"
+    expect:
+      text_visible: ["Blank provider", "From a template"]
+      no_console_error: true
+  - open: /static/board.html?reload=1#board/providers
+    expect:
+      text_visible: ["Providers", "Blank provider"]
+      request_2xx: [/api/board/providers]
+      no_console_error: true

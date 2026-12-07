@@ -6,6 +6,7 @@
   --line: #e6e8ee; --hover: #f2f4f8; --sel: #e9f0fd; --code: #f3f5f8; --accent: #2f6fde;
   --ok: #16803c; --err: #d03b30; --retry: #b98900; --dis: #7c4dc4; --disbg: #efe9fa;
   --shadow: rgba(0,0,0,.15);
+  --opencode-blue: #4A9EFF;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 :root[data-theme="light"] { color-scheme: light; }
@@ -27,26 +28,54 @@
   --ok: #4cc27a; --err: #f2766b; --retry: #e3b341;
   --shadow: rgba(0,0,0,.35);
 }
+
+/* glass modern tokens (one shared set) ----------------------------------
+   Defined exactly once, derived through color-mix from the theme-switched
+   primitives above: Light (data-theme="light"), Dark (data-theme="dark")
+   and Auto (no data-theme, prefers-color-scheme) resolve the same
+   --glass-* names, so no second palette is introduced. Surfaces are
+   translucent, never blurred: no backdrop-filter, the density of the
+   working interface (paddings, sizes, radii) stays as it was. */
+:root {
+  --glass-surface: color-mix(in srgb, var(--panel) 86%, transparent);
+  --glass-surface-strong: color-mix(in srgb, var(--panel) 94%, transparent);
+  --glass-border: color-mix(in srgb, var(--line) 65%, transparent);
+  --glass-radius-sm: 6px;
+  --glass-radius: 8px;
+  --glass-radius-lg: 12px;
+  --glass-gap-sm: 4px;
+  --glass-gap: 10px;
+  --glass-gap-lg: 14px;
+  --glass-pad-sm: 6px;
+  --glass-pad: 12px;
+  --glass-text-xs: 11px;
+  --glass-text-sm: 11.5px;
+  --glass-text-md: 12.5px;
+  --glass-text-base: 13.5px;
+  --glass-text-lg: 15px;
+  --glass-ink: var(--ink);      /* readable contrast: ink and muted follow the theme */
+  --glass-muted: var(--muted);
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
-body { background: var(--bg); color: var(--ink); font: 13.5px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { background: var(--bg); color: var(--glass-ink); font: var(--glass-text-base)/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 button { font: inherit; color: inherit; }
 .mono { font-family: var(--mono); }
 
 /* top bar ---------------------------------------------------------- */
 #board { display: flex; flex-direction: column; height: 100%; }
-#boardbar { display: flex; align-items: center; gap: 14px; padding: 10px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
-#boardbar h1 { font-size: 15px; font-weight: 650; margin: 0; }
+#boardbar { display: flex; align-items: center; gap: var(--glass-gap-lg); padding: 10px 14px; background: var(--glass-surface-strong); border-bottom: 1px solid var(--glass-border); }
+#boardbar h1 { font-size: var(--glass-text-lg); font-weight: 650; margin: 0; }
 #boardbar a { color: var(--accent); text-decoration: none; font-size: 12px; }
 #boardbar a:hover { text-decoration: underline; }
 
 /* view header (board_views.js) ------------------------------------- */
-#boardviews { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
-#boardviews button, #boardviews select, #boardviews input { font: inherit; font-size: 12.5px; color: var(--ink); background: var(--panel); border: 1px solid var(--line2, var(--line)); border-radius: 8px; padding: 6px 12px; }
+#boardviews { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 14px; background: var(--glass-surface-strong); border-bottom: 1px solid var(--glass-border); }
+#boardviews button, #boardviews select, #boardviews input { font: inherit; font-size: var(--glass-text-md); color: var(--ink); background: var(--panel); border: 1px solid var(--line2, var(--line)); border-radius: var(--glass-radius); padding: var(--glass-pad-sm) var(--glass-pad); }
 #boardviews button:hover { background: var(--hover); cursor: pointer; }
 #boardviews .bv-title { font-size: 15px; font-weight: 650; }
-#boardviews .bv-tabs, #boardviews .bv-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+#boardviews .bv-tabs, #boardviews .bv-chips { display: flex; flex-wrap: wrap; gap: var(--glass-gap-sm); }
 #boardviews .bv-tab.on, #boardviews .bv-chip.on { background: var(--accbg, var(--sel)); border-color: var(--accent); color: var(--accent); }
 #boardviews .bv-search { min-width: 180px; flex: 1 1 180px; }
 #boardviews .bv-lang, #boardviews .bv-theme, #boardviews .bv-tr { margin-left: auto; }
@@ -56,22 +85,22 @@ button { font: inherit; color: inherit; }
 #boardviewbody .bv-card.sel { border-color: var(--accent); background: var(--sel); }
 
 /* board states ----------------------------------------------------- */
-#boardstate { margin: auto; padding: 20px; color: var(--muted); }
+#boardstate { margin: auto; padding: 20px; color: var(--glass-muted); }
 #boardstate.bad { color: var(--err); }
 #boardstate.ok { color: var(--ok); }
-#boardnotice { margin: 8px 14px 0; padding: 8px 12px; color: var(--err); border: 1px solid var(--err); border-radius: 6px; }
+#boardnotice { margin: 8px 14px 0; padding: 8px 12px; color: var(--err); border: 1px solid var(--err); border-radius: var(--glass-radius-sm); }
 
 /* queue view ------------------------------------------------------- */
 #boardqueue { flex: 1; overflow-y: auto; padding: 12px 14px; }
 .qgroup { margin-bottom: 14px; }
 .qgroup h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; margin: 0 0 8px; }
-.qitem { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); margin-bottom: 6px; }
+.qitem { display: flex; gap: var(--glass-gap); align-items: center; padding: 8px var(--glass-pad); border: 1px solid var(--glass-border); border-radius: var(--glass-radius); background: var(--glass-surface); margin-bottom: 6px; }
 .qitem.running { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .qitem.qcard-disabled { border-color: var(--dis); background: var(--disbg); }
 .qitem.qcard-disabled .pos { color: var(--dis); }
 .qitem .pos { color: var(--faint); font: 600 11px var(--mono); min-width: 28px; }
 .qitem .name { flex: 1; font-weight: 520; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qitem .id { font: 11px var(--mono); color: var(--muted); }
+.qitem .id { font: var(--glass-text-xs) var(--mono); color: var(--glass-muted); }
 .qitem .status { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .qitem .status.ok { color: var(--ok); } .qitem .status.bad { color: var(--err); } .qitem .status.retry { color: var(--retry); }
 
@@ -231,7 +260,7 @@ button { font: inherit; color: inherit; }
 }
 
 /* projects view ---------------------------------------------------- */
-#boardviewbody .pr { border: 1px solid var(--line); border-radius: 12px; margin: 0 0 10px; overflow: hidden; }
+#boardviewbody .pr { border: 1px solid var(--glass-border); border-radius: var(--glass-radius-lg); margin: 0 0 10px; overflow: hidden; }
 #boardviewbody .pr.sel { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--sel); }
 #boardviewbody .prh { display: grid; grid-template-columns: minmax(150px, 1.4fr) minmax(160px, 2fr) repeat(4, minmax(70px, .7fr)) 40px; gap: 10px; align-items: center; padding: 12px 14px; cursor: pointer; user-select: none; }
 #boardviewbody .prh b { font-size: 14px; display: block; }
@@ -247,14 +276,14 @@ button { font: inherit; color: inherit; }
 #boardviewbody .kpi b { font-weight: 600; }
 #boardviewbody .arr { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 2px 8px; transition: transform .15s; }
 #boardviewbody .pr.open .arr { transform: rotate(90deg); }
-#boardviewbody .prb { display: none; border-top: 1px solid var(--line); padding: 10px 14px; background: var(--panel); }
+#boardviewbody .prb { display: none; border-top: 1px solid var(--glass-border); padding: 10px 14px; background: var(--panel); }
 #boardviewbody .pr.open .prb { display: block; }
-#boardviewbody .kc { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 6px; cursor: pointer; user-select: none; }
+#boardviewbody .kc { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--glass-gap); align-items: center; padding: 6px 8px; border-radius: var(--glass-radius-sm); cursor: pointer; user-select: none; }
 #boardviewbody .kc:hover { background: var(--hover); }
 #boardviewbody .kc.sel { outline: 2px solid var(--accent); outline-offset: -1px; background: var(--sel); }
 #boardviewbody .kc b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #boardviewbody .kc .mono { color: var(--muted); font-size: 12px; }
-#boardviewbody .pill { display: inline-block; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; font-weight: 500; }
+#boardviewbody .pill { display: inline-block; font-size: var(--glass-text-sm); padding: 1px 8px; border-radius: 999px; font-weight: 500; }
 #boardviewbody .p-run { color: var(--accent); }
 #boardviewbody .p-q { color: var(--muted); }
 #boardviewbody .p-ok { color: var(--ok); }
@@ -275,8 +304,8 @@ button { font: inherit; color: inherit; }
 
 /* mission dependencies (docs/mission-dependencies.md §e): the "after: <ids>" line
  * of a queue row and the waiting / blocked chip, in the .ch / .kchip chip shape */
-.q-deps { display: inline-block; font: 11px var(--mono); color: var(--muted); white-space: nowrap; }
-.dep-chip { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 5px; background: var(--panel2); color: var(--muted); }
+.q-deps { display: inline-block; font: var(--glass-text-xs) var(--mono); color: var(--muted); white-space: nowrap; }
+.dep-chip { display: inline-block; font-size: var(--glass-text-xs); padding: 0 6px; border-radius: var(--glass-radius-sm); background: var(--panel2); color: var(--muted); }
 .dep-chip.q-dep-waiting { background: var(--warnbg); color: var(--warn); }
 .dep-chip.q-dep-blocked { background: var(--badbg); color: var(--bad); }
 #boardviewbody .kdeps { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 5px; }
@@ -292,17 +321,17 @@ button { font: inherit; color: inherit; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --panel2: #1e232d; --line2: #3a4252; --mut: #a3acbc; --acc: #6ea0ff; --accbg: #1c2c4d; --okbg: #14301f; --warn: #f0c15a; --warnbg: #3a2c0e; --bad: #ff8a80; --badbg: #401a18; --run: #6ea0ff; --runbg: #1c2c4d; } }
 
 #boardviews .bv-chip { border-radius: 999px; padding: 3px 10px; font-size: 12px; }
-#boardviewbody .bv-note, #boardviewbody .sub { color: var(--mut); font-size: 12.5px; margin: 0 0 10px; }
-#boardviewbody .pill { display: inline-block; font-size: 11.5px; padding: 1px 8px; border-radius: 999px; font-weight: 500; }
+#boardviewbody .bv-note, #boardviewbody .sub { color: var(--mut); font-size: var(--glass-text-md); margin: 0 0 10px; }
+#boardviewbody .pill { display: inline-block; font-size: var(--glass-text-sm); padding: 1px 8px; border-radius: 999px; font-weight: 500; }
 #boardviewbody .p-run { background: var(--runbg); color: var(--run); }
 #boardviewbody .p-q { background: var(--panel2); color: var(--mut); }
 #boardviewbody .p-ok { background: var(--okbg); color: var(--ok); }
 #boardviewbody .p-bad { background: var(--badbg); color: var(--bad); }
 #boardviewbody .p-off { background: var(--disbg); color: var(--dis); }
-#boardviewbody .mono { font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
-#boardviewbody button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line2); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+#boardviewbody .mono { font-family: var(--mono); font-size: var(--glass-text-sm); color: var(--faint); }
+#boardviewbody button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line2); border-radius: var(--glass-radius); padding: 4px 10px; cursor: pointer; }
 #boardviewbody button:hover { background: var(--panel2); }
-#boardviewbody .pr { background: var(--panel); }
+#boardviewbody .pr { background: var(--glass-surface); }
 #boardviewbody .prb { background: var(--panel2); }
 #boardviewbody .pr.sel { background: var(--accbg); }
 #boardviewbody .stack .s-run { background: var(--run); }
@@ -313,9 +342,9 @@ button { font: inherit; color: inherit; }
 
 /* Kanban */
 #boardviewbody .kb { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; align-items: start; }
-#boardviewbody .kcol { background: var(--panel2); border-radius: 12px; padding: 10px; min-height: 120px; min-width: 0; }
-#boardviewbody .kcol h3 { font-size: 12.5px; margin: 0 0 8px; color: var(--mut); display: flex; justify-content: space-between; font-weight: 600; }
-#boardviewbody .kcard { display: block; width: auto; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line2); border-radius: 8px; padding: 9px 10px; margin: 0 0 8px; cursor: pointer; user-select: none; text-align: left; }
+#boardviewbody .kcol { background: var(--panel2); border-radius: var(--glass-radius-lg); padding: 10px; min-height: 120px; min-width: 0; }
+#boardviewbody .kcol h3 { font-size: var(--glass-text-md); margin: 0 0 8px; color: var(--mut); display: flex; justify-content: space-between; font-weight: 600; }
+#boardviewbody .kcard { display: block; width: auto; background: var(--glass-surface); border: 1px solid var(--glass-border); border-left: 4px solid var(--line2); border-radius: var(--glass-radius); padding: 9px 10px; margin: 0 0 8px; cursor: pointer; user-select: none; text-align: left; }
 #boardviewbody .kcard[data-group="running"] { border-left-color: var(--run); }
 #boardviewbody .kcard[data-group="completed"] { border-left-color: var(--ok); }
 #boardviewbody .kcard[data-group="not_completed"] { border-left-color: var(--bad); }
@@ -324,18 +353,18 @@ button { font: inherit; color: inherit; }
 #boardviewbody .kcard[data-group="disabled"] b { color: var(--dis); }
 #boardviewbody .kcard.sel { outline: 2px solid var(--acc); outline-offset: -1px; background: var(--accbg); }
 #boardviewbody .kcard b { display: block; font-weight: 600; font-size: 13px; margin: 4px 0; }
-#boardviewbody .kchip { font-size: 11px; color: var(--acc); background: var(--accbg); padding: 0 6px; border-radius: 5px; margin-right: 6px; }
+#boardviewbody .kchip { font-size: var(--glass-text-xs); color: var(--acc); background: var(--accbg); padding: 0 6px; border-radius: var(--glass-radius-sm); margin-right: 6px; }
 #boardviewbody .kcol.drop, #boardviewbody .kcard.drop, #boardviewbody .kcol-cards .drop { outline: 2px dashed var(--acc); }
 
 /* Lanes */
 #boardviewbody .lane { display: grid; grid-template-columns: 150px repeat(5, minmax(0, 1fr)); gap: 6px; margin: 0 0 8px; }
-#boardviewbody .lane > div { background: var(--panel2); border-radius: 8px; padding: 6px; min-height: 70px; min-width: 0; }
+#boardviewbody .lane > div { background: var(--panel2); border-radius: var(--glass-radius); padding: 6px; min-height: 70px; min-width: 0; }
 #boardviewbody .lane .lh { background: transparent; padding: 4px 2px; }
 #boardviewbody .lane .lh b { display: block; font-size: 13px; }
 #boardviewbody .lane.hd > div { background: transparent; min-height: 0; text-align: center; font-size: 12px; color: var(--mut); font-weight: 600; }
-#boardviewbody .ln-note { display: block; border-radius: 5px; padding: 4px 7px; margin: 0 0 5px; font-size: 11.8px; line-height: 1.3; overflow: hidden; background: var(--panel); border: 1px solid var(--line); color: var(--ink); }
+#boardviewbody .ln-note { display: block; border-radius: var(--glass-radius-sm); padding: 4px 7px; margin: 0 0 5px; font-size: 11.8px; line-height: 1.3; overflow: hidden; background: var(--glass-surface); border: 1px solid var(--glass-border); color: var(--ink); }
 #boardviewbody .ln-note .ln-title { font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#boardviewbody .ln-note small, #boardviewbody .ln-note .ln-stats { display: block; font-size: 11px; opacity: .8; font-family: var(--mono); }
+#boardviewbody .ln-note small, #boardviewbody .ln-note .ln-stats { display: block; font-size: var(--glass-text-xs); opacity: .8; font-family: var(--mono); }
 #boardviewbody .ln-note.ln-wait { background: var(--warnbg); color: var(--warn); border-color: transparent; }
 #boardviewbody .ln-note.ln-run { background: var(--accbg); color: var(--acc); border-color: transparent; }
 #boardviewbody .ln-note.ln-rev { background: var(--warnbg); color: var(--warn); border-color: transparent; }
@@ -348,22 +377,22 @@ button { font: inherit; color: inherit; }
 
 /* Sprint */
 #boardviewbody .spr { display: grid; grid-template-columns: 210px minmax(0, 1fr) 250px; gap: 12px; align-items: start; }
-#boardviewbody .spr .col { background: var(--panel2); border-radius: 12px; padding: 10px; min-width: 0; }
-#boardviewbody .spr h3 { font-size: 12.5px; margin: 0 0 8px; color: var(--mut); font-weight: 600; }
-#boardviewbody .bl { display: block; width: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; margin: 0 0 6px; font-size: 12.5px; cursor: pointer; text-align: left; }
+#boardviewbody .spr .col { background: var(--panel2); border-radius: var(--glass-radius-lg); padding: 10px; min-width: 0; }
+#boardviewbody .spr h3 { font-size: var(--glass-text-md); margin: 0 0 8px; color: var(--mut); font-weight: 600; }
+#boardviewbody .bl { display: block; width: auto; background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius); padding: 7px 9px; margin: 0 0 6px; font-size: var(--glass-text-md); cursor: pointer; text-align: left; }
 #boardviewbody .bl.sel { outline: 2px solid var(--acc); outline-offset: -1px; background: var(--accbg); }
 #boardviewbody .sb { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-#boardviewbody .spr-task { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 7px; margin: 0 0 5px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
-#boardviewbody .kp { background: var(--panel2); border-radius: 10px; padding: 9px 11px; margin: 0 0 8px; }
-#boardviewbody .kp span { display: block; color: var(--mut); font-size: 11.5px; }
+#boardviewbody .spr-task { background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); padding: 5px 7px; margin: 0 0 5px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+#boardviewbody .kp { background: var(--panel2); border-radius: var(--glass-radius-lg); padding: 9px 11px; margin: 0 0 8px; }
+#boardviewbody .kp span { display: block; color: var(--mut); font-size: var(--glass-text-sm); }
 #boardviewbody .kp b { font-size: 20px; font-weight: 600; }
-#boardviewbody .imp-item { background: var(--badbg); color: var(--bad); border-radius: 10px; padding: 9px 11px; margin: 0 0 6px; font-size: 12.5px; }
+#boardviewbody .imp-item { background: var(--badbg); color: var(--bad); border-radius: var(--glass-radius-lg); padding: 9px 11px; margin: 0 0 6px; font-size: var(--glass-text-md); }
 #boardviewbody .spr-obst, #boardviewbody .spr-chart-body { margin-top: 8px; }
 
 /* Grid */
 #boardviewbody .gridwrap { overflow-x: auto; }
 #boardviewbody table.g { width: 100%; border-collapse: collapse; font-size: 13px; }
-#boardviewbody table.g th { font-size: 11.5px; color: var(--mut); text-align: left; font-weight: 600; padding: 7px 8px; border-bottom: 1px solid var(--line2); cursor: pointer; white-space: nowrap; user-select: none; }
+#boardviewbody table.g th { font-size: var(--glass-text-sm); color: var(--mut); text-align: left; font-weight: 600; padding: 7px 8px; border-bottom: 1px solid var(--line2); cursor: pointer; white-space: nowrap; user-select: none; }
 #boardviewbody table.g td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 #boardviewbody table.g tr.row { cursor: pointer; }
 #boardviewbody table.g tr.row:hover td { background: var(--panel2); }
@@ -380,7 +409,7 @@ button { font: inherit; color: inherit; }
   #boardviewbody .lane { grid-template-columns: 110px repeat(5, minmax(110px, 1fr)); overflow-x: auto; }
 }
 /* the phone keeps the status columns side by side (two per row); a single column hid the board structure */
-@media (max-width: 520px) { #boardviewbody .kb { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } #boardviewbody .kcard { padding: 8px; } }
+@media (max-width: 520px) { #boardviewbody .kb { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } #boardviewbody .kcard { padding: 8px; } #boardviewbody .prb .kc { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; } }
 
 /* pages of the mission screen: tab bar, one block per page, pager (board_tabs.js) ------------- */
 #board.bd-mission { background: var(--bg); }
@@ -421,7 +450,7 @@ button { font: inherit; color: inherit; }
 
 /* the grid rows are table rows (.bv-card made them blocks: the columns did not line up with the header) */
 #boardviewbody tr.bv-card { display: table-row; width: auto; margin: 0; border: 0; background: transparent; }
-#boardviewbody .gridwrap { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+#boardviewbody .gridwrap { background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-lg); }
 #boardviewbody table.g td .mono { display: block; }
 
 /* Kanban card as in the mockup: name, project chip and id, progress bar, figure chips */
@@ -430,14 +459,44 @@ button { font: inherit; color: inherit; }
 #boardviewbody .kcard[data-group="completed"] .bar i { background: var(--ok); }
 #boardviewbody .kcard[data-group="not_completed"] .bar i { background: var(--bad); }
 #boardviewbody .kchips { display: flex; flex-wrap: wrap; gap: 3px; }
-#boardviewbody .ch { display: inline-block; font-size: 11px; color: var(--mut); background: var(--panel2); border-radius: 5px; padding: 0 6px; }
-#boardviewbody .kcard .mono { font-size: 11px; word-break: break-all; }
-#boardviewbody .kcard > button { float: right; font-size: 11px; padding: 0 7px; margin: 0 0 4px 3px; border-radius: 5px; }
+#boardviewbody .ch { display: inline-block; font-size: var(--glass-text-xs); color: var(--mut); background: var(--panel2); border-radius: var(--glass-radius-sm); padding: 0 6px; }
+#boardviewbody .kcard .mono { font-size: var(--glass-text-xs); word-break: break-all; }
+#boardviewbody .kcard > button { float: right; font-size: var(--glass-text-xs); padding: 0 7px; margin: 0 0 4px 3px; border-radius: var(--glass-radius-sm); }
 #boardviewbody .kcard b { margin: 0 0 4px; }
 
+/* Compact mission card (T006): the collapsed card keeps only .kcard-head — name and id
+   share one line (the name ellipsizes, the id column is capped at 45% of the head and
+   wraps through the break-all rule above, so a long name or code truncates instead of
+   overflowing at any width, 375px included), the progress bar and the count chip follow
+   full width. .card-details is hidden while collapsed and shown on .open, the class
+   idiom of the project body (.pr.open .prb above); the hidden attribute the view scripts
+   set keeps the two in step ([hidden] at the top of this file). Zero progress renders as
+   the empty 5px track, a missing project or figure chip simply leaves its slot empty.
+   Layout and existing tokens only: no colors, so dark and light render alike, and the
+   520px phone rule above still owns the card padding. */
+#boardviewbody .kcard-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 45%); gap: 0 8px; align-items: baseline; min-width: 0; }
+#boardviewbody .kcard-head b { grid-column: 1; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#boardviewbody .kcard-head > .mono { grid-column: 2; }
+#boardviewbody .kcard-head .bar, #boardviewbody .kcard-head .kchips { grid-column: 1 / -1; }
+#boardviewbody .card-details { display: none; }
+#boardviewbody .kcard.open .card-details, #boardviewbody .kc.open .card-details { display: block; }
+#boardviewbody .kcard .card-details { margin-top: var(--glass-gap-sm); }
+
+/* Projects row (.kc), the same compact idiom inside the row grid: the details block spans
+   the whole row instead of landing in the first grid cell, the progress bar gets the kanban
+   track (5px var(--line) channel, var(--run) fill; margin 0, the grid row centres it), and a
+   long id or count ellipsizes inside its column instead of overflowing. Zero progress renders
+   as the empty track, a missing figure leaves its slot empty. The 520px phone rule above (:412) wraps
+   the row to name+id over bar+count because the four fixed columns do not fit 375px. --line
+   and --run are theme tokens (light and dark both define them), so both themes render alike. */
+#boardviewbody .kc .card-details { grid-column: 1 / -1; }
+#boardviewbody .kc .bar { height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 0; }
+#boardviewbody .kc .bar i { display: block; height: 100%; background: var(--run); }
+#boardviewbody .kc > .mono { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
 /* Sprint notes: colour by column as in the mockup (waiting / in progress / done) */
-#boardviewbody .spr-task.n { border-radius: 5px; padding: 4px 7px; margin: 0 0 5px; font-size: 11.8px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid transparent; }
-#boardviewbody .spr-task.n.gr { background: var(--panel); color: var(--ink); border-color: var(--line); }
+#boardviewbody .spr-task.n { border-radius: var(--glass-radius-sm); padding: 4px 7px; margin: 0 0 5px; font-size: 11.8px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid transparent; }
+#boardviewbody .spr-task.n.gr { background: var(--glass-surface); color: var(--ink); border-color: var(--glass-border); }
 #boardviewbody .spr-task.n.y { background: var(--warnbg); color: var(--warn); }
 #boardviewbody .spr-task.n.g { background: var(--okbg); color: var(--ok); }
 #boardviewbody .spr > .col:first-child .bl { white-space: normal; }
@@ -575,28 +634,30 @@ button.ew-pri:hover:not(:disabled) { background: var(--acc); filter: brightness(
 .bvprov-head { display: flex; align-items: center; gap: 12px; }
 .bvprov-head h2 { margin: 12px 0 4px; font-size: 20px; font-weight: 600; }
 .bvprov-head button { margin-left: auto; }
-.bvprov > p { margin: 2px 0 12px; font-size: 12.5px; color: var(--muted); }
+.bvprov > p { margin: 2px 0 12px; font-size: var(--glass-text-md); color: var(--glass-muted); }
 .bvprov > p.bad { color: var(--bad); }
-.bvprov > p.bvprov-notice { padding: 8px 12px; border: 1px solid var(--line2); border-radius: 8px; background: var(--panel); font-size: 13px; color: var(--ink); }
+.bvprov > p.bvprov-notice { padding: 8px var(--glass-pad); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); background: var(--glass-surface); font-size: var(--glass-text-base); color: var(--glass-ink); }
 .bvprov > p.bad:empty, .bvprov > p.mono:empty { display: none; }
-.bvprov button { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel2); border: 1px solid var(--line2); border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+.bvprov button { font: inherit; font-size: var(--glass-text-md); color: var(--glass-ink); background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius); padding: var(--glass-pad-sm) var(--glass-pad); cursor: pointer; }
 .bvprov button:hover { border-color: var(--acc); }
 .bvprov button.pri { background: var(--acc); border-color: var(--acc); color: var(--bg); font-weight: 600; }
 .bvprov button.danger { color: var(--bad); border-color: var(--bad); background: transparent; }
-.bvprov input[type=text], .bvprov input[type=password], .bvprov select, .bvprov textarea { font: inherit; font-size: 13px; color: var(--ink); background: var(--bg); border: 1px solid var(--line2); border-radius: 8px; padding: 7px 10px; width: 100%; }
+.bvprov input[type=text], .bvprov input[type=password], .bvprov select, .bvprov textarea { font: inherit; font-size: var(--glass-text-md); color: var(--glass-ink); background: var(--glass-surface-strong); border: 1px solid var(--glass-border); border-radius: var(--glass-radius); padding: 7px var(--glass-pad); width: 100%; }
 .bvprov input:focus, .bvprov select:focus, .bvprov textarea:focus { outline: none; border-color: var(--acc); }
 .bvprov input[type=checkbox] { width: auto; accent-color: var(--acc); }
 .bvprov-grid { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; align-items: start; }
-.bvprov-list { border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: var(--panel); }
+.bvprov-list { border: 1px solid var(--glass-border); border-radius: var(--glass-radius-lg); padding: var(--glass-pad); background: var(--glass-surface); }
 .bvprov-detail { min-width: 0; }
-.bvprov-item { display: flex; flex-direction: column; align-items: flex-start; width: 100%; margin: 0 0 4px; padding: 8px 10px; text-align: left; background: none !important; border: 1px solid transparent !important; border-radius: 8px; }
-.bvprov-item small { color: var(--muted); font-size: 12px; }
-.bvprov-item.on { background: var(--accbg) !important; }
-.bvprov-item.on, .bvprov-item.on small { color: var(--acc); }
+/* the provider row is a .bvprov button: the two-class selector beats the one-class button base,
+   so the row keeps its glass surface without the old !important overrides */
+.bvprov .bvprov-item { display: flex; flex-direction: column; align-items: flex-start; width: 100%; margin: 0 0 4px; padding: 8px var(--glass-pad); text-align: left; background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius); }
+.bvprov .bvprov-item small { color: var(--glass-muted); font-size: 12px; }
+.bvprov .bvprov-item.on { background: var(--sel); border-color: var(--accent); }
+.bvprov .bvprov-item.on, .bvprov .bvprov-item.on small { color: var(--acc); }
 .bvprov-list > button:not(.bvprov-item) { margin-top: 8px; }
 .bvprov-import h3 { font-size: 12.5px; font-weight: 500; color: var(--muted); margin: 16px 0 4px; }
 .bvprov-import p { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
-.bvprov-prop { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.bvprov-prop { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px var(--glass-pad); border: 1px solid var(--glass-border); border-radius: var(--glass-radius); background: var(--glass-surface); }
 .bvprov-prop small { grid-column: 1; color: var(--muted); font-size: 11.5px; word-break: break-all; }
 .bvprov-prop button { grid-column: 2; grid-row: 1 / span 3; align-self: center; padding: 4px 10px; }
 .bvprov-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -605,12 +666,15 @@ button.ew-pri:hover:not(:disabled) { background: var(--acc); filter: brightness(
 .bvprov-top .bvprov-danger-slot { margin-left: auto; }
 .bvprov-pill { font-size: 12px; padding: 2px 9px; border-radius: 99px; background: var(--okbg); color: var(--ok); }
 .bvprov-pill.off { background: var(--badbg); color: var(--bad); }
-.bvprov-card { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.bvprov .bvprov-card { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--glass-border); border-radius: var(--glass-radius-lg); background: var(--glass-surface); }
 .bvprov-card h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
 .bvprov-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .bvprov-fields label, .bvprov-key label { display: block; font-size: 12.5px; color: var(--muted); }
 .bvprov-fields label span, .bvprov-key label span { display: block; margin-bottom: 4px; }
 .bvprov-fields .wide { grid-column: 1 / -1; }
+.bvprov-cli-spec { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--glass-border); }
+.bvprov-cli-spec[hidden] { display: none; }
+.bvprov-cli-note { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--muted); }
 .bvprov-fields .check { display: flex; align-items: center; gap: 8px; }
 .bvprov-fields .check span { margin: 0; }
 .bvprov-template-hint { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--muted); }
@@ -627,7 +691,7 @@ button.ew-pri:hover:not(:disabled) { background: var(--acc); filter: brightness(
 .bvprov-fetchbar input[type=text] { flex: 1 1 200px; width: auto; }
 .bvprov-fetchbar label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); }
 .bvprov-listing { max-height: 280px; overflow-y: auto; margin: 8px 0 12px; }
-.bvprov-listed { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.bvprov-listed { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid var(--glass-border); font-size: var(--glass-text-md); }
 .bvprov-listed small { color: var(--muted); font-size: 12px; }
 .bvprov-tablewrap { overflow-x: auto; margin-top: 8px; }
 .bvprov-tablewrap table.t { font-size: 12px; min-width: 760px; }
@@ -646,4 +710,237 @@ button.ew-pri:hover:not(:disabled) { background: var(--acc); filter: brightness(
 .qact-stop, .qact-reset_state, .qact-disable { color: var(--err); border-color: var(--err); }
 .qact-stop:hover, .qact-reset_state:hover, .qact-disable:hover { background: var(--err); color: #fff; }
 /* the action buttons of a kanban card are small, so a column of queued cards fits the screen and every card can be dragged onto */
-#boardviewbody .kcard .qact { font-size: 11px; padding: 1px 7px; margin: 0 3px 3px 0; border-radius: 5px; }
+#boardviewbody .kcard .qact { font-size: var(--glass-text-xs); padding: 1px 7px; margin: 0 3px 3px 0; border-radius: var(--glass-radius-sm); }
+
+/* the OpenCode ready icon in the srcstate strip: blue only with the flag marker attribute,
+   which sourceBadge emits on the ok opencode span only (dashboard.html:655) */
+.srcicon[data-src="opencode"].ok[data-blue-ok="1"] { color: var(--opencode-blue, #4A9EFF); }
+
+/* Run task list panel (flag run_task_list_panel, docs/task-list-panel.md): the Tasks popover of
+   a run. Surfaces, borders and radii come from the shared glass tokens (T036), the state tints
+   from the theme tokens they already used (--ok, --retry, --dis, --err, --hover, --accent), so
+   dark and light themes resolve from :root. Compact popover height with internal scroll for long
+   lists; no external libraries or fonts. Mirrors the inline panel style of dashboard.html, which
+   loads this file for the run view. */
+.run-task-list-panel { background: var(--glass-surface); color: var(--glass-ink); border: 1px solid var(--glass-border); border-radius: var(--glass-radius); box-shadow: 0 6px 16px var(--shadow); max-height: 240px; overflow-y: auto; }
+.run-task-list-panel ul { list-style: none; margin: 0; padding: 0; }
+.run-task-list-panel li { padding: 6px 10px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.run-task-list-panel li:last-child { border-bottom: 0; }
+.run-task-list-panel button { font: inherit; color: var(--glass-ink); background: var(--glass-surface-strong); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); padding: 3px 8px; cursor: pointer; }
+.run-task-list-panel button:hover { background: var(--sel); border-color: var(--accent); }
+/* keyboard focus inside the popover: the same accent outline as the kanban cards */
+.run-task-list-panel :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* the head line of the panel (mockup .task-head-row, T036): the title at the left, the sync word
+   and the fold and close controls at the right; surfaces from the glass tokens, the dot and the
+   sync word take the state tint the tl-state line already uses (--ok, --retry, --dis, --err) */
+.run-task-list-panel .tl-head { display: flex; align-items: center; justify-content: space-between; gap: var(--glass-gap); margin-bottom: var(--glass-gap-sm); }
+.run-task-list-panel .tl-panel-title { margin: 0; font-size: var(--glass-text-md); font-weight: 600; color: var(--glass-ink); }
+.run-task-list-panel .tl-tools { display: flex; align-items: center; gap: var(--glass-gap-sm); }
+.run-task-list-panel .tl-sync { display: inline-flex; align-items: center; gap: 6px; font-size: var(--glass-text-xs); font-weight: 600; color: var(--glass-muted); white-space: nowrap; }
+.run-task-list-panel .tl-sync-dot { width: 6px; height: 6px; border-radius: 99px; background: var(--muted); }
+.run-task-list-panel .tl-sync-ready .tl-sync-dot, .run-task-list-panel .tl-sync-empty .tl-sync-dot { background: var(--ok); }
+.run-task-list-panel .tl-sync-loading { color: var(--retry); }
+.run-task-list-panel .tl-sync-loading .tl-sync-dot { background: var(--retry); }
+.run-task-list-panel .tl-sync-unsupported { color: var(--dis); }
+.run-task-list-panel .tl-sync-unsupported .tl-sync-dot { background: var(--dis); }
+.run-task-list-panel .tl-sync-error { color: var(--err); }
+.run-task-list-panel .tl-sync-error .tl-sync-dot { background: var(--err); }
+/* status chips of the task rows: the canonical status as a chip, the provider's own word as
+   muted text beside it; the mirrors of these rules sit in dashboard.html (theme tokens only) */
+.run-task-list-panel .tl-status { display: inline-block; border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); padding: 1px 6px; background: var(--glass-surface-strong); color: var(--glass-ink); font-size: var(--glass-text-xs); }
+/* the chip classes are tl-status tl-<status>: rowHTML in board_task_list.js emits the tl-
+   prefix, so the rules must match the prefixed class or no status color applies */
+.run-task-list-panel .tl-status.tl-completed { background: var(--okbg); color: var(--ok); }
+.run-task-list-panel .tl-status.tl-in_progress { background: var(--accbg); color: var(--accent); }
+.run-task-list-panel .tl-status.tl-blocked { background: var(--disbg); color: var(--dis); }
+.run-task-list-panel .tl-status.tl-pending, .run-task-list-panel .tl-status.tl-unknown,
+.run-task-list-panel .tl-status.tl-cancelled, .run-task-list-panel .tl-status.tl-deleted { background: var(--hover); color: var(--muted); }
+.run-task-list-panel .tl-raw, .run-task-list-panel .tl-deps, .run-task-list-panel .tl-owner, .run-task-list-panel .tl-desc { color: var(--muted); font-size: 11px; }
+/* the ordinal and the provider task id of a row, and the check marker of a completed row: the
+   strike is scoped to the row's own data-status attribute (the .task-row[data-status="completed"]
+   pattern of the mockup) as well as the tl-completed class, both emitted only for status
+   "completed" by rowHTML in board_task_list.js, so a pending, in_progress, blocked, unknown,
+   cancelled or deleted row can never have its name struck through */
+.run-task-list-panel .tl-ordinal { font: 600 11px var(--mono); color: var(--muted); }
+.run-task-list-panel .tl-id { font: 11px var(--mono); color: var(--muted); }
+.run-task-list-panel .tl-mark { color: var(--ok); font-size: 12px; }
+.run-task-list-panel li.tl-completed[data-status="completed"] { color: var(--muted); }
+.run-task-list-panel li.tl-completed[data-status="completed"] .tl-title { text-decoration: line-through; text-decoration-color: var(--muted); }
+/* the header progress bar of the payload counters: a native <progress> whose value is the
+   completed count (T036), so the fill needs no inline width; appearance:none lets the track take
+   the token background and the browser paints the value in the accent colour */
+.run-task-list-panel .tl-progress { appearance: none; width: 100%; height: 5px; margin: 4px 0 6px; border: 0; border-radius: 99px; background: var(--hover); }
+.run-task-list-panel .tl-progress::-webkit-progress-bar { background: transparent; }
+.run-task-list-panel .tl-progress::-webkit-progress-value { background: var(--accent); border-radius: 99px; }
+.run-task-list-panel .tl-progress::-moz-progress-bar { background: var(--accent); border-radius: 99px; }
+/* the four unavailable states each paint their own line, never a shared placeholder (docs
+   section 5): loading waits, empty answered with zero rows, unsupported names the engine that
+   has no task source at all, error carries the read failure. panelHTML in board_task_list.js
+   emits one tl-state class plus a per-state class, so every state has its own rule here; the
+   colors are the existing theme tokens (--retry, --muted, --dis/--disbg, --err), no new colors */
+.run-task-list-panel .tl-state { margin: 0; padding: 8px 10px; font-size: 12px; }
+.run-task-list-panel .tl-loading { color: var(--retry); }
+.run-task-list-panel .tl-empty { color: var(--muted); }
+.run-task-list-panel .tl-unsupported { color: var(--dis); background: var(--disbg); }
+.run-task-list-panel .tl-error { color: var(--err); }
+/* the provenance line the empty and ready states carry names the source the rows came from;
+   the collapsed rule below hides it together with the rows */
+.run-task-list-panel .tl-provenance { margin: 0; font-size: 11px; color: var(--muted); }
+/* responsive placement of the floating panel (T037): on desktop the popover pins into the
+   ledger gutter below the toolbar band and the timeline band, left of the 440px inspector
+   column (dashboard.html:268), clear of the header meta row that carries #run-stop, so the
+   toolbar, timeline, inspector and Stop control stay visible; the viewport clamp keeps the
+   internal scroll of the base rule inside the screen at short viewports. Below 760px the
+   same panel becomes the bottom sheet pinned at the bottom edge, in the rule under this one.
+   The panel always ships its Close button, Escape and click-outside exits, so a floating
+   popover can be dismissed and never strands a Run action behind it with no close or move
+   affordance. shortcut: the inspector column is a fixed 440px in the inline run-view
+   geometry of dashboard.html; upgrade when that width becomes a shared token. */
+@media (min-width: 761px) {
+  .run-task-list-panel { position: fixed; top: 164px; right: calc(440px + 12px); z-index: 8; max-width: min(320px, calc(100vw - 464px)); max-height: clamp(120px, 240px, calc(100vh - 176px)); }
+}
+/* row hover mirrors the mockup .task-row:hover: the existing hover token, no new color */
+.run-task-list-panel li:hover { background: var(--hover); }
+/* collapsed popover (mockup .task-popover.collapsed): the totals line and the progress bar stay,
+   the row list and the provenance line fold away; the fold button in board_task_list.js sets
+   the class through setCollapsed, and paint reapplies it after every repaint. */
+.run-task-list-panel.collapsed { max-height: none; }
+.run-task-list-panel.collapsed ul, .run-task-list-panel.collapsed .tl-provenance { display: none; }
+/* dark-theme variant: only tokens swap (--line2 border, --faint struck text), mirroring the
+   mockup [data-theme="dark"] block, which overrides no geometry; the drop stays at the base
+   rule and the narrow sheet rule, both var(--shadow), so dark and light render identically */
+:root[data-theme="dark"] .run-task-list-panel { border-color: var(--line2); }
+:root[data-theme="dark"] .run-task-list-panel li.tl-completed[data-status="completed"] .tl-title { color: var(--faint); text-decoration-color: var(--muted); }
+@media (max-width: 760px) {
+  /* narrow-screen layer (max-width 760px, the same breakpoint as the dashboard shell): the
+     floating popover becomes a bottom sheet, a dialog pinned at the bottom edge, below the
+     header meta row that carries #run-stop; z-index 8 keeps it above the scrolling ledger the
+     way the desktop gutter rule keeps the popover above the page */
+  .run-task-list-panel { position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 8; max-height: 45vh; max-width: none; border-radius: 10px 10px 0 0; box-shadow: 0 -6px 16px var(--shadow); }
+}
+
+/* Run view glass (T010): dashboard.html links this file before </head>, so the Run page
+   containers carry .glass and the #run-* ids take the glass surfaces defined at the top.
+   Geometry (padding, widths, grid columns) stays in the inline run-view rules of
+   dashboard.html; only surfaces, borders and radii change here, and the inline rules lose
+   to these id rules by cascade order (the link comes after the inline <style>). */
+.glass { background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius); }
+.glass-strong { background: var(--glass-surface-strong); }
+
+#run-toolbar { background: var(--glass-surface-strong); border-bottom: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); }
+#run-timeline { background: var(--glass-surface); border-bottom: 1px solid var(--glass-border); }
+#run-ledger { background: var(--glass-surface); }
+#run-inspector { background: var(--glass-surface); border-left: 1px solid var(--glass-border); }
+#run-inspector .ih { background: var(--glass-surface-strong); border-bottom: 1px solid var(--glass-border); }
+/* the stop control keeps its error-tinted border, only the surface goes glass */
+#run-stop { background: var(--glass-surface); border: 1px solid color-mix(in srgb, var(--err) 45%, var(--glass-border)); border-radius: var(--glass-radius-sm); }
+#run-stop:hover { background: color-mix(in srgb, var(--err) 12%, var(--glass-surface)); }
+#run-stop:disabled { opacity: .55; }
+/* the export chips get the glass border and radius; the accent hover stays */
+#run-export { color: var(--glass-muted); }
+#run-export a { border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); background: var(--glass-surface); }
+#run-export a:hover { border-color: var(--accent); }
+/* metrics chips: the inline .stat.none pair keeps its retry exception (two classes beat
+   this single-class base), the glass border and radius come from the shared tokens */
+.stat { border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); background: var(--glass-surface); }
+
+/* Control view glass (T013): the Control tab (#controlpane, board_control.js) surfaces, buttons
+   and status pills take the shared glass tokens. The #controlpane prefix beats the plain .ct-*
+   rules in board_control.css (higher specificity, order-independent), so geometry and the state
+   colours stay there and only surfaces, borders, radii and pill backgrounds come from here. The
+   action selectors (data-action, data-confirm, data-cancel, data-refresh) are untouched. */
+#controlpane .ct-strip { background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius); }
+#controlpane .ct-st { border-radius: 999px; padding: 2px 9px; background: var(--glass-surface); }
+#controlpane .ct-st.ok, #controlpane .ct-st.done { background: var(--okbg); }
+#controlpane .ct-st.error, #controlpane .ct-st.failed, #controlpane .ct-st.rejected { background: var(--badbg); }
+#controlpane .ct-st.running { background: var(--warnbg); }
+#controlpane .ct-st.off { background: var(--glass-surface-strong); }
+#controlpane .ct-banner { background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); padding: var(--glass-pad-sm) var(--glass-pad); }
+#controlpane .ct-buttons button { font: inherit; font-size: var(--glass-text-md); color: var(--glass-ink); background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); padding: var(--glass-pad-sm) var(--glass-pad); }
+#controlpane .ct-buttons button:hover:not(:disabled) { border-color: var(--acc); }
+#controlpane .ct-confirm { background: var(--glass-surface); border: 1px solid color-mix(in srgb, var(--retry) 45%, var(--glass-border)); border-radius: var(--glass-radius); }
+#controlpane .ct-preview { background: var(--code); border-radius: var(--glass-radius-sm); }
+#controlpane button[data-refresh] { font: inherit; font-size: var(--glass-text-md); color: var(--glass-ink); background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); padding: var(--glass-pad-sm) var(--glass-pad); cursor: pointer; }
+
+/* Guards view glass (T014): the always-on status strip (#guardstrip, the dashboard shell) and the
+   Guards tab (#guardspane, built only when DASHBOARD_GUARDS_TAB is on by board_guards.js: Detail,
+   Cards, Flow, Timelines) take the shared glass tokens. The #guardspane / #guardstrip prefix beats
+   the plain .gt-* rules in board_guards.css by specificity (order-independent), and #guardstrip
+   beats the inline shell rule by cascade order (this link comes after the inline <style>):
+   geometry, paddings and grid columns stay there. The ok/warning/error tints are restated with the
+   same prefix so the glass base does not flatten them. No inline <style> or <script> is added for
+   the Guards markup: the strip tag carries class="glass-strong" and the pane class="glass". */
+#guardstrip { background: var(--glass-surface-strong); border-bottom: 1px solid var(--glass-border); }
+#guardstrip .gh { color: var(--glass-muted); }
+#guardstrip .g { background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); color: var(--glass-muted); }
+#guardstrip .g b { color: var(--glass-ink); }
+#guardstrip .g .gmark { color: var(--glass-muted); }
+/* the status words keep their own ok/warning/error colours from the shell rule above */
+#guardstrip button { color: var(--glass-ink); background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); }
+#guardstrip button:hover { background: color-mix(in srgb, var(--hover) 55%, var(--glass-surface)); }
+
+#guardspane { background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius); }
+/* the header line, the empty marker and the load-error line all render as .gt-head: the text keeps
+   ink contrast on the glass surface, with the wording from the board i18n (guards.none,
+   guards.tab.error) */
+#guardspane .gt-head { color: var(--glass-ink); font-size: var(--glass-text-md); }
+#guardspane .gt-head b { color: var(--glass-ink); }
+/* loading state: the pane holds this line until the first /api/guards answer arrives */
+#guardspane .gt-loading { color: var(--glass-muted); background: var(--glass-surface-strong); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); padding: var(--glass-pad-sm) var(--glass-pad); }
+#guardspane .gt-card { background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius); }
+#guardspane .gt-name { color: var(--glass-ink); }
+#guardspane .gt-sub, #guardspane .gt-mark, #guardspane .gt-sec { color: var(--glass-muted); }
+#guardspane .gt-views button, #guardspane .gt-windows button { color: var(--glass-muted); background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); }
+#guardspane .gt-views button.on, #guardspane .gt-windows button.on { color: var(--glass-ink); background: var(--glass-surface-strong); }
+#guardspane .gt-side { background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-lg); }
+#guardspane .gt-block { background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-lg); }
+#guardspane .gt-fields input, #guardspane .gt-fields select { color: var(--glass-ink); background: var(--glass-surface-strong); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); }
+/* the save button keeps the accent fill, only its frame follows the glass radius */
+#guardspane .gt-save { border-radius: var(--glass-radius-sm); }
+/* timelines: the lane rule and the track surface; the dots keep their state colours */
+#guardspane .gt-lane { border-top: 1px solid var(--glass-border); }
+#guardspane .gt-track { background: var(--glass-surface-strong); border-radius: var(--glass-radius-sm); }
+#guardspane .gt-strip i { background: var(--glass-border); }
+#guardspane .gt-strip i.ok { background: var(--ok); }
+#guardspane .gt-strip i.warning { background: var(--retry); }
+#guardspane .gt-strip i.error { background: var(--err); }
+/* flow: the node plate and the wire take the glass border, and the state strokes are restated so
+   the id prefix does not flatten the ok/warning/error outline */
+#guardspane .gt-node rect { fill: var(--glass-surface); stroke: var(--glass-border); }
+#guardspane .gt-node.ok rect { stroke: var(--ok); }
+#guardspane .gt-node.warning rect { stroke: var(--retry); }
+#guardspane .gt-node.error rect { stroke: var(--err); stroke-dasharray: 4 3; }
+#guardspane .gt-node text { fill: var(--glass-ink); }
+#guardspane .gt-colhead { fill: var(--glass-muted); }
+#guardspane .gt-wire { stroke: var(--glass-border); }
+
+/* Guards view containers (T043): the four view wrappers painted by board_guards.js — Detail
+   (.gt-split), Cards (.gt-grid), Flow (.gt-flow), Timelines (.gt-windows with the .gt-lane rows) —
+   take the shared gap and plate tokens. The tab row wraps rather than clipping: nothing here sets a
+   width or max-width on .gt-views / .gt-windows or their buttons, so the "detail", "Cards", "Flow"
+   and "Timelines" labels stay readable at 320-420px. The grid columns, the 230px detail rail and
+   the 190px lane label keep their geometry in board_guards.css. */
+#guardspane .gt-views, #guardspane .gt-windows { flex-wrap: wrap; }
+#guardspane .gt-split { gap: var(--glass-gap-lg); }
+#guardspane .gt-grid { gap: var(--glass-gap); }
+#guardspane .gt-flow { background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-lg); padding: var(--glass-pad-sm) var(--glass-pad); }
+#guardspane .gt-lname { color: var(--glass-ink); }
+
+/* Missions views glass (T041): the containers of the five board views (Projects .pr, Kanban .kb,
+   Lanes .lane, Sprint .spr, Grid .gridwrap) take the shared glass tokens for their frames, badge
+   borders, card lift and the empty/hint note plate. The --glass-* tokens are referenced, never
+   redefined: the palette stays in the token block at the top of this file and in glass.css. The
+   horizontal scroll of the grid (.gridwrap overflow-x above) and of the narrow-screen lanes is
+   untouched, and no button, arrow or drag control is hidden: the rules below only add surfaces,
+   borders, radii and shadows. The .kb gap keeps its 10px value, now carried by --glass-gap. */
+#boardviewbody .kb { gap: var(--glass-gap); }
+#boardviewbody .pr > .prh { background: var(--glass-surface-strong); border-bottom: 1px solid var(--glass-border); }
+#boardviewbody .pr .pill { border: 1px solid var(--glass-border); border-radius: var(--glass-radius-pill); }
+#boardviewbody .kb .kcol { border: 1px solid var(--glass-border); }
+#boardviewbody .kcard { box-shadow: var(--glass-shadow-sm); }
+#boardviewbody .lane:not(.hd) > div:not(.lh) { border: 1px solid var(--glass-border); }
+#boardviewbody .spr > .col { border: 1px solid var(--glass-border); }
+#boardviewbody .spr .kp { background: var(--glass-surface); border: 1px solid var(--glass-border); }
+#boardviewbody .gridwrap { box-shadow: var(--glass-shadow-sm); }
+#boardviewbody table.g th { border-bottom: 1px solid var(--glass-border); }
+#boardviewbody .bv-note { background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); padding: var(--glass-pad-sm) var(--glass-pad); }

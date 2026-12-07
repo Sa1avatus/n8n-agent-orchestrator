@@ -1,0 +1,7 @@
+# Flags of the pinned OpenCode CLI, copied from `opencode run --help` of opencode 1.19.6 on this
+# host (docs/opencode-engine.md, "Evidence still needed"): `--format` takes the choices "default"
+# and "json", so `--format json` is the mode whose event lines run_json.jsonl replays. The model
+# flag of the template row is `-m, --model`.
+# shortcut: staged from the installed CLI's help, not from the argv of a captured run; replace this
+# line with the argv of the recorded run when the operator captures one.
+opencode run --format json --model <provider/model> <prompt_file>

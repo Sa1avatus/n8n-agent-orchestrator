@@ -367,13 +367,15 @@ stat/hash loop (`indexer.py:591-634`). The slow step is therefore **`Indexer._wa
 
 ### What was timed (local only)
 
-Throwaway script `/tmp/t002_cause.py` (not in the repo), `retrieval-service/src`
+Throwaway script `/d/n8n/scratchpad/t002_cause.py` (git-ignored, not in the repo), `retrieval-service/src`
 on `sys.path`, run by `retrieval-service/.test-venv`. `time.perf_counter`, 3 runs,
 minimum shown. The live Postgres and the embedder were **not** touched: the manifest
 fetch (`store.files`, `indexer.py:577`), the manifest writes (`upsert_file`/`_apply_file`,
 `indexer.py:739`) and `_embed` (`indexer.py:968`) could **not** be isolated — they are
 DB/service calls, so only the local disk parts (walk, stat, hash, freshness check)
-were measured.
+were measured. A re-run of that script on `/d/n8n` gave `_walk` 1.793 s, `git_files`
+0.253 s and 839 files; the strata-eval figures below come from the earlier run (the re-run
+was stopped before reaching that folder).
 
 `_walk` (`indexer.py:493`) branches on `git_files(root)` (`indexer.py:170`):
 
@@ -459,8 +461,25 @@ on each such call instead of diffing, and its `os.walk` fallback issues one
 magnitude is amplified by disk latency (~3 ms per `lstat`/`stat` on this WSL2 →
 Windows `D:` mount), which is outside the code's control: `git_files`
 (`indexer.py:170`) avoids it by letting `git ls-files` honour `.gitignore`
-(1.53 s vs 15.2 s bare `os.walk`). The reported 7–10 s warm call is the `sync`
-walk (`indexer.py:493`) firing on a warm call that passed the 2 s window; the
-0.22 s / 0.46 s baseline warm calls are explained by that 2 s early-return
-(no walk). DB and embedder work in the sync path could not be isolated for this
-measurement.
+(1.53 s vs 15.2 s bare `os.walk`). The 7–10 s warm call is **not reproduced** by the live measurement below, so the walk is the
+only step the local numbers identify as expensive, not a confirmed cause of 7–10 s. The 0.22 s /
+0.46 s baseline warm calls are consistent with the 2 s early-return (no walk). DB and embedder work
+in the sync path could not be isolated for this measurement.
+
+#### Warm call older than 2 s (live)
+
+`ahawr-search python --k 1 --budget 100 --root <folder> --timeout 120` (`/opt/ahawr-runner/venv/bin/ahawr-search`),
+one warm-up call, 6 s wait (> the 2 s gate at `config.py:80`), then one timed call with the `date +%s.%N` wrapper:
+
+| Folder | Warm-up call | Timed call 6 s later | Expected local sync (`_walk` + stat loop) |
+|---|---|---|---|
+| `/d/n8n` | 0.311 s | 0.255 s | ~3.0 s (2.277 + 0.738) |
+| `/d/ClaudeProjects/strata-eval` | 0.334 s | 0.270 s | ~38.7 s (22.415 + 16.266) |
+
+The live times do **not** match the expected local cost of a warm sync: both calls ended in about 0.26 s, so
+no full walk ran inside them. I did not establish why. Possible reasons that were not checked: the service
+runs in a container with a different mount or page cache than the WSL host where the script ran; the
+background-sync branch (`service.py:312`, active when `RETRIEVAL_SYNC_WAIT_SECONDS` >= 0; default -1 at
+`config.py:83`, the live value was not read) answers from the current index instead of waiting; or the
+sync is cut short. Until a call that really waits 7–10 s is caught and timed per step (`timings["sync"]`,
+`service.py:343`), `_walk` is the suspected step, not a proven one.

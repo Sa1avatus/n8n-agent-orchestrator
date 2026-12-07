@@ -1,0 +1,87 @@
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 568960a..5c35848 100755
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -349,6 +349,74 @@ services:
+       timeout: 3s
+       retries: 10
+ 
++  # AHAWR queue service: the board agent and the queue controller in their own container
++  # (ahawr-runner/queue/Dockerfile.queue). It starts only with `docker compose --profile queue`, behind the
++  # queue_container flag (ahawr-runner/docs/queue-container.md); it publishes no port and gets no host
++  # access beyond the mounts below, so container restarts go through POST /v1/host-actions on the runner.
++  ahawr-queue:
++    build:
++      context: ./ahawr-runner
++      dockerfile: queue/Dockerfile.queue
++
++    container_name: ahawr-queue
++    # not started by a plain `up`: the queue moves into the container only when the operator enables the profile
++    profiles: ["queue"]
++    restart: unless-stopped
++    # the queue user (uid 1001) created in Dockerfile.queue: never root
++    user: "1001:1001"
++    read_only: true
++    tmpfs:
++      # the scratch copy of the patched workflow and the node --check files of queue_ctl live in /tmp
++      # (mode 1777 so the non-root queue user can write); the queue user's home is wiped with the container
++      - /tmp:exec,mode=1777
++      - /home/queue:mode=1777
++
++    # named caps of the queue loop and its queue_ctl child: a runaway child is killed inside this container
++    mem_limit: ${AHAWR_QUEUE_MEM_LIMIT:-1g}
++    cpus: ${AHAWR_QUEUE_CPUS:-1}
++    pids_limit: ${AHAWR_QUEUE_PIDS_LIMIT:-64}
++
++    # no privileges: the service only talks to n8n, postgres and the runner over the stack network
++    cap_drop:
++      - ALL
++    security_opt:
++      - no-new-privileges:true
++
++    # only the names of the settings travel into the container; the values stay in the host .env
++    environment:
++      - N8N_BASE_URL=${N8N_BASE_URL:-http://n8n-autonomous-agents:5678}
++      - N8N_API_KEY=${N8N_API_KEY:-}
++      # the queue_container flag for this service: ON under the queue profile; with it OFF the entrypoint logs one line and exits
++      - 'QUEUE_FEATURES_JSON={"queue_container": {"enabled": true}}'
++      - DASHBOARD_BOARD_PG_DSN=${DASHBOARD_BOARD_PG_DSN:-}
++      # dispatch webhook names of the queue trigger added by data-tables/ops/queue_webhook_trigger_patch.py:
++      # the token is the value of the n8n Header Auth credential QUEUE_N8N_WEBHOOK_TOKEN, the base is the
++      # stack-internal service name (the webhook is not published on the host), the path is the segment
++      # after /webhook/ and the timeout bounds the seconds of one dispatch POST.
++      - QUEUE_N8N_WEBHOOK_TOKEN=${QUEUE_N8N_WEBHOOK_TOKEN:-}
++      - QUEUE_N8N_WEBHOOK_BASE_URL=${QUEUE_N8N_WEBHOOK_BASE_URL:-http://n8n-autonomous-agents:5678}
++      - QUEUE_N8N_WEBHOOK_PATH=${QUEUE_N8N_WEBHOOK_PATH:-queue-dispatch}
++      - QUEUE_N8N_WEBHOOK_TIMEOUT_SECONDS=${QUEUE_N8N_WEBHOOK_TIMEOUT_SECONDS:-30}
++      # shortcut: queue_ctl/webhook_client.py reads the QUEUE_DISPATCH_* names, so the aliases below
++      # carry the same values without renaming the client's env boundary
++      - QUEUE_DISPATCH_WEBHOOK_TOKEN=${QUEUE_N8N_WEBHOOK_TOKEN:-}
++      - QUEUE_DISPATCH_WEBHOOK_PATH=${QUEUE_N8N_WEBHOOK_PATH:-queue-dispatch}
++
++    volumes:
++      # the repository checkout, read-only: the queue reads exports and ops patches from it, never writes
++      - .:/repo:ro
++      # the ops folder (queue patches, exports), read-only
++      - ./data-tables/ops:/ops:ro
++      # the heartbeat folder is the only writable mount: the queue writes its heartbeat file there,
++      # the dashboard reads the same folder read-only (DC:435-438)
++      - type: bind
++        source: ./data-tables/ops/heartbeat
++        target: /ops/heartbeat
++        bind:
++          create_host_path: true
++      # the queue log and the mission counters, written only by this service
++      - ahawr-queue-state:/state
++
+   # AHAWR dashboard: http://localhost:8701 (127.0.0.1 only, read-only). Every agent run with its
+   # thinking, tool calls and results, steps, timings and tokens: Claude Code runs from
+   # ahawr-runner and Hermes sessions from the Hermes API server (HERMES_API_URL/HERMES_API_KEY).
+@@ -519,6 +587,7 @@ volumes:
+   ahawr-guards-state:
+   ahawr-provider-secrets:
+   qa-runs:
++  ahawr-queue-state:
+   # the engine log volume of the running Strata container (created by the Strata compose project)
+   docker-live_strata-data:
+     external: true

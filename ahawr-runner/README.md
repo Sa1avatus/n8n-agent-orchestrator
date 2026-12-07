@@ -1,8 +1,8 @@
-# ahawr-runner — AHAWR on Claude Code
+# ahawr-runner: the run API of AHAWR (Claude Code, Codex, Hermes, OpenCode)
 
 **English** | [Русский](#русский)
 
-`ahawr-runner` lets AHAWR use **Claude Code instead of Hermes** as the execution engine for the Architect, Worker and Reviewer. Claude Code has no HTTP run API of its own. It is a CLI (and the Agent SDK wraps the same CLI). This service runs it headless (`claude -p --output-format stream-json`) behind the **same `/v1/runs` contract the Hermes gateway exposes**. As a result, the AHAWR orchestration (polling, retries, run/session persistence in Data Tables, recovery) keeps working unchanged.
+`ahawr-runner` is the one `/v1/runs` API that AHAWR (n8n) calls to run a model: Claude Code, Codex, Hermes and, experimentally, OpenCode (the generic `cli` engine) are executors behind it, chosen per provider with `ENGINE=` ([`docs/engine-contract.md`](../docs/engine-contract.md)). It also serves the dashboard and the mission board, the guards, the queue controller, host actions and the statistics. The first executor, and the one this document describes in most detail, is Claude Code, which has no HTTP run API of its own. It is a CLI (and the Agent SDK wraps the same CLI). The runner runs it headless (`claude -p --output-format stream-json`) behind the same run, poll and resume contract, so the orchestration, the Data Table state, the retries and the recovery of AHAWR stay the same.
 
 ```mermaid
 flowchart LR
@@ -17,9 +17,9 @@ flowchart LR
     CC -->|HTTPS| API["Claude API / Bedrock / Vertex / Foundry"]
 ```
 
-## Can n8n drive Claude Code the way it drives Hermes?
+## Why Claude Code runs as a headless CLI process
 
-Yes, with one difference: Hermes is a server, and Claude Code is a process. The options checked were:
+Hermes is a server, and Claude Code is a process, so the runner puts a run API in front of it. The options checked were:
 
 | Option | Verdict |
 |---|---|
@@ -51,7 +51,7 @@ run saved against a cloud model. The mode of a step is the last `thinking_state`
 Rates and the mapping come from `CLAUDE_RUNNER_LOCAL_PRICE_*` (see `.env.example`); `details.local_cost.by_profile` keeps the whole run at each rate table.
 With the two mode variables unset the flat Claude Code figure is kept.
 
-## API (Hermes-compatible)
+## API (the `/v1/runs` contract)
 
 | Endpoint | Behaviour |
 |---|---|

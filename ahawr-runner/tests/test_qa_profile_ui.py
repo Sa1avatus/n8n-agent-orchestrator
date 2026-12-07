@@ -132,6 +132,8 @@ def test_profile_without_ui_is_unchanged(tmp_path: Path) -> None:
 
 PROJECTS_FILE = Path(__file__).resolve().parents[1] / "qa" / "projects.yaml"
 MI_FIND_TRACKER = "mi-find-tracker"
+AUDIO_TRANSLATION = "audio-translation"
+RUNNER_API = "ahawr-runner-api"
 # Every page text the mi-find-tracker scenarios assert, quoted from the project source:
 # index.html:14 the h1, index.html:36 the "Точки" heading, index.html:39-41 the Google Maps link,
 # app.js:197 the empty-state status line written when the point list is empty. The Google note is
@@ -152,20 +154,21 @@ SECRET_ENV_NAMES = frozenset(
 )
 
 
-def _mi_find_tracker_profile() -> Profile:
+def _profile(name: str) -> Profile:
+    """One profile of the shipped qa/projects.yaml, by name."""
     for profile in load_profiles(PROJECTS_FILE):
-        if profile.name == MI_FIND_TRACKER:
+        if profile.name == name:
             return profile
-    raise AssertionError(f"{MI_FIND_TRACKER} is not in {PROJECTS_FILE}")
+    raise AssertionError(f"{name} is not in {PROJECTS_FILE}")
 
 
 def test_mi_find_tracker_profile_is_parsed_next_to_the_runner_profile() -> None:
     names = [profile.name for profile in load_profiles(PROJECTS_FILE)]
-    assert names == ["ahawr-runner", MI_FIND_TRACKER]
+    assert names == ["ahawr-runner", MI_FIND_TRACKER, AUDIO_TRANSLATION, RUNNER_API]
 
 
 def test_mi_find_tracker_ui_block_validates_against_the_documented_start() -> None:
-    ui = _mi_find_tracker_profile().ui
+    ui = _profile(MI_FIND_TRACKER).ui
     assert ui is not None
     # README.md:28 "Without Docker (development): ... PYTHONPATH=src python -m mifind"
     assert ui.start_command == ("python", "-m", "mifind")
@@ -176,7 +179,7 @@ def test_mi_find_tracker_ui_block_validates_against_the_documented_start() -> No
 
 
 def test_mi_find_tracker_ui_env_is_offline_and_free_of_secrets() -> None:
-    ui = _mi_find_tracker_profile().ui
+    ui = _profile(MI_FIND_TRACKER).ui
     assert ui is not None
     assert not SECRET_ENV_NAMES & set(ui.env)
     assert "GOOGLE_MAPS_API_KEY" not in PROJECTS_FILE.read_text(encoding="utf-8")
@@ -216,3 +219,79 @@ def test_mi_find_tracker_scenarios_cover_health_status_and_the_narrow_dark_page(
         if "375" in path.name:
             assert "viewport" in actions, path.name
             assert "color_scheme" in actions, path.name
+
+
+def test_audio_translation_profile_is_parsed_with_the_demo_dashboard_start() -> None:
+    ui = _profile(AUDIO_TRANSLATION).ui
+    assert ui is not None
+    # audio-translation/qa/profile.yaml: scripts/run_dashboard_demo.py starts the demo
+    # dashboard on 127.0.0.1 and answers /healthz.
+    assert ui.start_command == ("python", "scripts/run_dashboard_demo.py")
+    assert ui.port_env == "DUB_DASHBOARD_PORT"
+    assert ui.health_path == "/healthz"
+    assert 1 <= ui.ready_timeout_seconds <= 300
+    assert ui.scenarios_dir == AUDIO_TRANSLATION
+
+
+def test_audio_translation_ui_env_runs_the_demo_and_carries_no_secret() -> None:
+    ui = _profile(AUDIO_TRANSLATION).ui
+    assert ui is not None
+    assert not SECRET_ENV_NAMES & set(ui.env)
+    assert ui.env["DASHBOARD_DEMO"] == "1"
+    # the demo SQLite file lives in the runner's throwaway data dir, not in the project registry
+    assert ui.env["DASHBOARD_DEMO_DB_PATH"].startswith("{data_dir}")
+    assert ui.env["DUB_DASHBOARD_PORT"] == "{port}"
+
+
+def test_runner_api_ui_block_matches_the_runner_process_and_its_health_route() -> None:
+    ui = _profile(RUNNER_API).ui
+    assert ui is not None
+    # __main__.py:18 "uvicorn.run(create_app(), host=args.host, port=args.port, log_level="info")",
+    # the only start of the runner API; {port} is substituted by qa_app.py:73.
+    assert ui.start_command == (
+        "python",
+        "-m",
+        "ahawr_runner",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "{port}",
+    )
+    assert ui.port_env == "RUNNER_PORT"
+    # api.py:610 "@app.get("/health")" answers {"status": "ok", ...} with no auth dependency.
+    assert ui.health_path == "/health"
+    assert 1 <= ui.ready_timeout_seconds <= 300
+    # qa_runner.py:89 SCENARIO_DIR is the base of a relative scenarios_dir, so "." names the
+    # shared qa/scenarios folder the runner scenarios already live in.
+    assert (qa_runner.SCENARIO_DIR / ui.scenarios_dir) == qa_runner.SCENARIO_DIR
+
+
+def test_runner_api_ui_env_needs_no_secret_and_no_external_service() -> None:
+    ui = _profile(RUNNER_API).ui
+    assert ui is not None
+    assert not SECRET_ENV_NAMES & set(ui.env)
+    assert "CLAUDE_RUNNER_BOARD_DSN" not in PROJECTS_FILE.read_text(encoding="utf-8")
+    # the run stores of api.py:522-526 land in the throwaway dir qa_app.py:71-72 makes, not in
+    # the live container's /data (config.py:966 default of CLAUDE_RUNNER_DATA_DIR).
+    assert ui.env["CLAUDE_RUNNER_DATA_DIR"].startswith("{data_dir}")
+    assert ui.env["PYTHONPATH"] == "src"
+    for value in ui.env.values():
+        assert not any(word in value.lower() for word in ("docker", "gpu", "http://", "https://"))
+
+
+def test_runner_api_regression_commands_are_the_claude_md_check_commands() -> None:
+    commands = {command.name: command.command for command in _profile(RUNNER_API).regression}
+    assert commands == {
+        "pytest": "python -m pytest -q --no-cov",
+        "node": "node --test tests/*.test.js",
+        "ruff": "python -m ruff check src tests",
+        "mypy": "python -m mypy src",
+    }
+
+
+def test_audio_translation_regression_commands_are_the_project_offline_checks() -> None:
+    commands = {command.name: command.command for command in _profile(AUDIO_TRANSLATION).regression}
+    assert sorted(commands) == ["dashboard-tests", "lint", "type-check", "ui-tests"]
+    assert commands["dashboard-tests"].startswith("python -m pytest tests/test_dashboard")
+    assert commands["ui-tests"] == "node --test tests/ui/*.test.js"
+    assert commands["type-check"] == "mypy --strict services/dub-dashboard/app"

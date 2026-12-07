@@ -12,7 +12,7 @@ AHAWR runs long coding missions on local and cloud models: an Architect plans, a
 
 **1.0.0 · November 5, 2026** — Three executors behind one runner API: Claude Code, Codex and Hermes; the runner is ahawr-runner
 
-Current version: **1.4.600** · Missions completed: **31** · Missions in the queue: **3** · Next milestone: **After 1.0: any client in any role**
+Current version: **1.5.000** · Missions completed: **31** · Missions in the queue: **3** · Next milestone: **After 1.0: any client in any role**
 
 The board shows every mission with its tasks, attempts, time, tokens and cost in five views (Projects, Kanban, Lanes, Sprint, Grid), a Guards tab with the guards of the dashboard, orders tasks by their dependencies, edits the plan and the project rules, and speaks English and Russian. QA runs on the host through a request queue; the mission queue moves to the board next.
 
@@ -196,6 +196,22 @@ after 0.12.0 · Reviewer calibration, retrieval quality and the dashboard on the
 - [x] 1.4.500: bug fixes: the kanban card buttons made queued cards too tall to drag onto (3 QA scenarios failed and sent a passed task back); a QA return is labelled as such in the notice
 - [x] 1.4.600: bug fix: the Run next / Run now answer was invisible in the Kanban view (hidden line), which made QA return the task five times and loop the queue
 
+### 1.5.000: engine contract, OpenCode, queue container, unified dashboard — Done (November – December 2026)
+
+1.5.000 · Every client behind one engine interface, OpenCode as a fourth client, the queue as a container, one dashboard with filters, task list and export · 10/11 milestones, 91%
+
+- [x] Engine contract (1.5.000): the `Engine` protocol and the registry (`engine_contract.py`), adapters for claude, codex and hermes, the generic `cli` engine (flag `cli_engine_enabled`); the runner owns the engine list and the provider form reads it from the runner
+- [x] OpenCode through the generic cli engine (flag `opencode_engine`): the event mapper `opencode_events.py`, the per-run `opencode.json`, the `opencodestrata` and `opencode` provider templates, the worktree rule, the status icon and the blue icon of the srcstate strip; decode speed counts from the first token
+- [x] OpenCode live token stream (flag `opencode_live_stream`): `opencode_live.py` follows the event stream of a server of its own and feeds thinking and text token by token; the last events the attached client drops are repaired from the stream; first run on a real Worker pending
+- [x] Queue container `ahawr-queue` (flag `queue_container`): the queue controller `queue_ctl`, the webhook trigger patch, the board queue status; cutover waits for the Strata rebuild; a spent retry flag (`queue_board.py spend-retry`) ends the 5-minute relaunch loop of a failed mission
+- [x] QA agent: the model of its role is resolved from the role config and the provider is named in the run (flag `qa_agent_model_resolution`); the contract `Project:` header picks the app to check (`qa/projects.yaml`)
+- [x] Run task-list panel (flag `run_task_list_panel`): rows of Claude, Codex, Hermes and OpenCode runs, states, a floating shell that is dragged, focused, kept in view and scrolled without jumps; the session export of the task list
+- [x] Mission export with lineage (flag `mission_export`): JSON and Markdown, the parent run and Architect chain joined on ids, paged events, redaction
+- [x] Unified dashboard: one shell with five tabs, the filter panel with the URL hash, mission grouping of runs, a project filter; Glass Modern theme behind `glass_modern`; the statistics request flow reads one snapshot and answers from caches
+- [x] Defaults: 17 flags are on in `features_defaults.json` on this installation (`glass_modern`, `ops_tools` and `runner_engines` stay off); the pinned tests and fixtures follow
+- [x] Release folder: containers import from `ahawr-runner/release`; `python -m ahawr_runner.release` promotes a tree, no image build
+- [~] usage-stats-cube (1.6.0): a separate reports database with its own tables, a Power-BI-like cube of engines, models and costs, saved views, XLSX export, a Reports tab; the mission is last in the queue
+
 ### After 1.0.0: Parallel missions and Hermes parity — Later (2027)
 
 after 1.0.0 · Several missions at once and Hermes parity · 0/4 milestones, 0%
@@ -204,8 +220,6 @@ after 1.0.0 · Several missions at once and Hermes parity · 0/4 milestones, 0%
 - [ ] Hermes runs on par with Claude Code on the dashboard
 - [ ] Mission templates and A/B of executors
 - [ ] DeepSeek Harness evaluated as an executor
-- [ ] ahawr-engine-contract: one engine interface and a registry, a generic CLI engine (queued 2026-11-14)
-- [ ] ahawr-engine-opencode: OpenCode as a fourth engine behind a flag, after the contract and recorded fixtures
 
 ## Open decisions
 
@@ -224,6 +238,8 @@ after 1.0.0 · Several missions at once and Hermes parity · 0/4 milestones, 0%
 - Problem: Reviewers sometimes accept a task that was not run, or reject for a missing file the agent shell cannot create: calibration is in ahawr-improvements.
 - Problem: QA is executed by a host process with the operator's rights, and the Windows host fails about 100 tests for POSIX reasons (the regression baseline would be dirty): ahawr-qa-container moves QA into a Linux container without the Docker socket.
 - Lessons library: built and released in 0.11.200 but OFF (`lessons_enabled`), and `lessons_scope.sql` (scope, promote) is not applied; decide when to switch it on. The rules of `ahawr-think-profiles` were copied from its mission by mistake.
+- Problem: a failed mission with `retry_failed` was relaunched every 5 minutes and re-reviewed the same stored Worker report (8 Reviewer runs on 2026-12-06); the retry flag is now spent after one retry, but a relaunch of a failed task still starts at the Reviewer of the stored report instead of a new Worker attempt: a patch of the live workflow is open.
+- Decision: the operator turned 17 feature flags on in `features_defaults.json`; 1.5.000 ships them on and the pinned tests follow. A fresh installation can switch each one off in `features_json`.
 
 ---
 Generated by `scripts/make_roadmap.py` from `docs/roadmap.json` · AHAWR

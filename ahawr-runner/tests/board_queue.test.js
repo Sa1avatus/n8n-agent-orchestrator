@@ -128,6 +128,39 @@ check("empty groups kept",
   empty.indexOf("Running now") !== -1 && empty.indexOf("Disabled") !== -1);
 check("empty cards", empty.split("qempty").length === 7); // one per group
 
+// --- the filter/grouping hash the runs shell writes into the board frame ---
+check("the documented hash reads back as the mission filter only",
+  JSON.stringify(BQ.parseQueueHash("#mission=m1&role=worker&group=mission#run=R1")) ===
+  '{"mission":["m1"]}');
+check("repeated mission values are kept in order",
+  JSON.stringify(BQ.parseQueueHash("#mission=m1&mission=m2")) === '{"mission":["m1","m2"]}');
+check("a board path carries no filter",
+  ["", "#board", "#board/m1", "#board/m1/T003", "board/view/kan?project=x", "#garbage", null, undefined]
+    .every((h) => Object.keys(BQ.parseQueueHash(h)).length === 0));
+check("run fields and the grouping mode stay out of the queue filter",
+  Object.keys(BQ.parseQueueHash("#status=completed&group=mission&from=board%2Fm1&role=worker")).length === 0);
+check("percent escapes survive the parse",
+  JSON.stringify(BQ.parseQueueHash("#mission=" + encodeURIComponent("a b/c&d"))) === '{"mission":["a b/c&d"]}');
+check("a broken percent escape names no value, the rest still parses",
+  JSON.stringify(BQ.parseQueueHash("#mission=a%&mission=m2")) === '{"mission":["m2"]}');
+
+// no filter: the markup is byte-for-byte the old one
+check("no filter paints the old markup", BQ.renderQueue(data, null) === html);
+
+// a mission filter draws only the named missions, the six group headers stay
+const filtered = BQ.renderQueue(data, BQ.parseQueueHash("#mission=m1&mission=m4&group=mission"));
+check("filtered cards", has(filtered, 'data-mission-id="m1"') && has(filtered, 'data-mission-id="m4"'));
+check("filtered out cards", !has(filtered, 'data-mission-id="m2"') &&
+  !has(filtered, 'data-mission-id="m3"') && !has(filtered, 'data-mission-id="m6"'));
+check("filtered groups kept", (filtered.match(/class="qgroup"/g) || []).length === 6);
+check("empty groups print the dash", filtered.split("qempty").length === 5);   // queued, not_completed, stopped, disabled
+
+// the loop guard of the queue redraw: a named constant, bounded per identical hash
+check("the queue redraw guard is a named constant", BQ.QUEUE_REDRAW_GUARD_LIMIT === 3);
+check("one identical hash redraws at most QUEUE_REDRAW_GUARD_LIMIT times",
+  [1, 2, 3, 4, 5].map((n) => BQ.queueRedrawAllowed("#mission=m1")).join(",") === "true,true,true,false,false");
+check("a different hash restarts the guard", BQ.queueRedrawAllowed("#mission=m2") === true);
+
 // --- render() on a minimal fake document ---
 // 'boardqueue' is missing at first: render must create it and append it to
 // #board, then clear #boardstate.

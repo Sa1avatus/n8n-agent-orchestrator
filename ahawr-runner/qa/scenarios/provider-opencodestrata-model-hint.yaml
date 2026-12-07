@@ -1,0 +1,51 @@
+# Browser criterion C4 of qa/contracts/ahawr-engine-opencode-live/contract.md: the hint of the
+# opencodestrata chip states where the model comes from and keeps the unverified mark.
+# The paragraph is the hint of the template row, not a page string:
+# provider_templates.json:93 ("hint": "the same OpenCode CLI spec as the opencode row above, aimed at
+# the local Strata gateway the HERMESSTRATA provider reaches: the base URL, the model and the key
+# reference are read from the provider profile of the run, never from this row; the operator mirrors
+# the row into the providers table and the fixture gap of the opencode row (run_cancelled.txt)
+# applies here too") and provider_templates.json:94 ("verified": false), so
+# templateHintText (board_providers_form.js:536-548) builds this paragraph for the strata row from
+# ui.L("prov.opencode.model_format", ...) + "; " + ui.L("prov.opencode.strata.hint", ...) and
+# :576-580 appends " " + ui.L("prov.form.template_unverified", "unverified") (board_i18n_en.json:56
+# and :57, mirrored in board_i18n_ru.json:57 and BUNDLED_EN board_i18n.js:687-691).
+# The CLI the hint describes is provider_templates.json:83
+# ("argv": ["opencode", "run", "--model", "{model}", "{prompt_file}"]); the model format it points
+# at is quoted from the binary in docs/qa-agent's engine notes, docs/opencode-engine.md:92
+# ("-m, --model  model to use in the format of provider/model"), and the flag that gates the row is
+# the same one provider_registry.py:94-102 checks.
+# shortcut: the argv value and the model field are the values of inputs, not text nodes, so
+# EXPECTATIONS (qa_runner.py:43-53, text_visible/placeholder_visible only) can pin the hint
+# paragraph only; upgrade when qa_runner reads input values.
+# NOT RUN: no app is launched by the Worker; the stack command and the /healthz path are quoted in
+# provider-opencodestrata-visible.yaml:20-24 and in the contract.
+name: the opencodestrata hint names the model of the provider profile and reads unverified
+tags: [ui, settings]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"opencode_engine": {"enabled": true}}'
+  - open: /static/board.html#board/providers
+    expect:
+      text_visible: ["From a template", "Blank provider", "opencodestrata"]
+      request_2xx: [/api/board/providers/templates]
+      no_console_error: true
+  # the chip click (board_providers_view.js:239) sets ui.template, so applyTemplate runs on open
+  # (board_providers_form.js:569-571) and writes the hint paragraph before any screenshot.
+  - click: "opencodestrata"
+    expect:
+      text_visible:
+        - "Add from template"
+        - "Engine"
+        - "the same OpenCode CLI spec as the opencode row above, aimed at the local Strata gateway \
+           the HERMESSTRATA provider reaches: the base URL, the model and the key reference are read \
+           from the provider profile of the run, never from this row"
+        - "the fixture gap of the opencode row (run_cancelled.txt) applies here too unverified"
+        - "The cli engine runs the command of the engine itself, built from the argv template here."
+        - "argv template"
+      no_console_error: true

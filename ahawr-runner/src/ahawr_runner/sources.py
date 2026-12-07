@@ -19,10 +19,24 @@ from typing import Any
 import httpx
 
 from .events import MAX_TEXT, _clip, _content_text, _tool_input
+from .export import rag_blocks
 from .titles import role_of, title_of
 
 HERMES_PREFIX = "hermes:"
 ACTIVE_SECONDS = 90  # a Hermes session touched this recently counts as running
+#: names Hermes records an ahawr-retrieval search under: the MCP tool, and the CLI its
+#: terminal toolset runs
+SEARCH_TOOL_NAMES = frozenset({"ahawr_search", "ahawr-search"})
+#: first word of a terminal command that means the run searched the retrieval service
+SEARCH_COMMAND_WORD = "ahawr-search"
+#: seconds one GET /v1/providers request waits before it is a timeout
+PROVIDERS_REQUEST_TIMEOUT_SECONDS = 10.0
+#: tries for a transient providers failure; the loop cannot run past this bound
+PROVIDERS_MAX_ATTEMPTS = 3
+#: seconds between tries, multiplied by the attempt number (1 s, 2 s), never past the bound
+PROVIDERS_RETRY_DELAY_SECONDS = 1.0
+#: seconds POST /v1/runs/{run_id}/stop waits for the gateway to answer the stop
+HERMES_STOP_TIMEOUT_SECONDS = 30.0
 
 
 def _iso(value: Any) -> str | None:
@@ -42,8 +56,57 @@ def _epoch(value: Any) -> float:
         return 0.0
 
 
+def _duration_ms(session: dict[str, Any]) -> int | None:
+    """Wall time of a Hermes session: start to end, or start to the last activity while open."""
+    start = session.get("started_at")
+    end = session.get("ended_at") or session.get("last_active")
+    if start is None or end is None:
+        return None
+    return max(0, round((_epoch(end) - _epoch(start)) * 1000))
+
+
+def _context_tokens(session: dict[str, Any]) -> int | None:
+    """Tokens of the last model request, from the usage counters the session carries.
+
+    shortcut: Hermes reports only session-wide totals, never the usage of one request, so the
+    prompt side of those totals split over the API calls stands in for the last request, the
+    way claude_cli.final_context_tokens does for a gateway without per-request usage; upgrade
+    when the gateway reports per-request usage."""
+    prompt = sum(
+        int(session.get(key) or 0)
+        for key in ("input_tokens", "cache_read_tokens", "cache_write_tokens")
+    )
+    if not prompt:
+        return None
+    return prompt // max(int(session.get("api_call_count") or 1), 1)
+
+
 class SourceError(Exception):
     pass
+
+
+class RunnerAuthError(SourceError):
+    """401 or 403 from the runner: the API key is missing or rejected."""
+
+
+class RunnerNotFoundError(SourceError):
+    """404 from the runner: the endpoint is not there (an older runner build)."""
+
+
+class RunnerServerError(SourceError):
+    """4xx/5xx from the runner: it answered with an error page."""
+
+
+class RunnerTimeoutError(SourceError):
+    """the request outlived PROVIDERS_REQUEST_TIMEOUT_SECONDS."""
+
+
+class RunnerNetworkError(SourceError):
+    """the request never reached the runner (connection or transport failure)."""
+
+
+class RunnerResponseError(SourceError):
+    """the runner answered, but the body was not JSON or carried no providers list."""
 
 
 def _check(response: httpx.Response, what: str) -> Any:
@@ -91,6 +154,64 @@ class RunnerSource:
             run["source"] = run.get("source") or "claude-code"
             run["updated_at"] = run.get("started_at") or run.get("created_at")
         return runs
+
+    async def list_providers(self) -> list[dict[str, Any]]:
+        """Provider rows of the runner's ``GET /v1/providers``, typed errors, bounded retries.
+
+        The API key rides only in this backend request's header. A failure never comes back
+        as an empty list: 401/403, 404, an other 4xx/5xx, a timeout, a network failure and a
+        body that is not a providers list each raise their own SourceError subclass. Only a
+        transient failure (timeout, network, 5xx) is retried, at most PROVIDERS_MAX_ATTEMPTS
+        times, with PROVIDERS_RETRY_DELAY_SECONDS * attempt between tries."""
+        error: SourceError | None = None
+        for attempt in range(1, PROVIDERS_MAX_ATTEMPTS + 1):
+            try:
+                response = await self.client.get(
+                    f"{self.url}/v1/providers",
+                    headers=self.headers,
+                    timeout=PROVIDERS_REQUEST_TIMEOUT_SECONDS,
+                )
+            except httpx.TimeoutException as exc:
+                error = RunnerTimeoutError(
+                    f"ahawr-runner: /v1 providers timed out after "
+                    f"{PROVIDERS_REQUEST_TIMEOUT_SECONDS} s (attempt {attempt}): {exc}"
+                )
+            except httpx.HTTPError as exc:
+                error = RunnerNetworkError(f"ahawr-runner: /v1 providers request failed: {exc}")
+            else:
+                if response.status_code in (401, 403):
+                    raise RunnerAuthError(
+                        f"ahawr-runner: /v1 providers: {response.status_code} (check the API key)"
+                    )
+                if response.status_code == 404:
+                    raise RunnerNotFoundError("ahawr-runner: /v1 providers is not there (404)")
+                elif response.status_code >= 500:
+                    error = RunnerServerError(
+                        f"ahawr-runner: /v1 providers: HTTP {response.status_code} "
+                        f"{response.text[:200]}"
+                    )
+                elif response.status_code >= 400:
+                    raise RunnerServerError(
+                        f"ahawr-runner: /v1 providers: HTTP {response.status_code} "
+                        f"{response.text[:200]}"
+                    )
+                else:
+                    try:
+                        body = response.json()
+                    except ValueError as exc:
+                        raise RunnerResponseError(
+                            f"ahawr-runner: /v1 providers answered invalid JSON: {exc}"
+                        ) from exc
+                    providers = body.get("providers") if isinstance(body, dict) else None
+                    if not isinstance(providers, list):
+                        raise RunnerResponseError(
+                            "ahawr-runner: /v1 providers answered no providers list"
+                        )
+                    return [row for row in providers if isinstance(row, dict)]
+            if attempt < PROVIDERS_MAX_ATTEMPTS:
+                await asyncio.sleep(PROVIDERS_RETRY_DELAY_SECONDS * attempt)
+        # the bounded loop ran at least once, so error is set; the `or` keeps the type exact
+        raise error or SourceError("ahawr-runner: /v1 providers: no attempt ran")
 
     async def events(self, run_id: str, after: int) -> dict[str, Any] | None:
         response = await self.client.get(
@@ -172,6 +293,18 @@ def _tool_outcome(text: str) -> dict[str, Any]:
     return {"is_error": failed}
 
 
+def _usage_counts(message: dict[str, Any]) -> dict[str, int]:
+    """Per-request token counts of one assistant message: its usage block when the gateway kept
+    one (OpenAI names ``prompt_tokens``/``completion_tokens``, the gateway's own
+    ``input_tokens``/``output_tokens``), otherwise the ``token_count`` Hermes stores."""
+    usage = message.get("usage")
+    if not isinstance(usage, dict):
+        usage = {}
+    input_tokens = int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
+    output_tokens = int(usage.get("output_tokens") or usage.get("completion_tokens") or 0)
+    return {"input_tokens": input_tokens, "output_tokens": output_tokens}
+
+
 def hermes_entries(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Hermes session messages (OpenAI chat format) → dashboard activity entries.
 
@@ -214,10 +347,14 @@ def hermes_entries(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
                         **at,
                     }
                 )
+            usage = _usage_counts(message)
+            output_tokens = usage["output_tokens"] or int(message.get("token_count") or 0)
+            # approximate: the span comes from write timestamps, not from request timing
             entry: dict[str, Any] = {
                 "kind": "step",
                 "step": step,
-                "output_tokens": int(message.get("token_count") or 0),
+                "input_tokens": usage["input_tokens"],
+                "output_tokens": output_tokens,
                 "finish_reason": message.get("finish_reason") or "",
                 "approximate": True,
             }
@@ -225,8 +362,8 @@ def hermes_entries(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 entry["started"] = previous
                 entry["duration_ms"] = max(0, round((stamp - previous) * 1000))
                 seconds = stamp - previous
-                if seconds > 0 and entry["output_tokens"]:
-                    entry["tokens_per_s"] = round(entry["output_tokens"] / seconds, 1)
+                if seconds > 0 and output_tokens:
+                    entry["tokens_per_s"] = round(output_tokens / seconds, 1)
             elif stamp is not None:
                 entry["started"] = stamp
             out.append(entry)
@@ -243,6 +380,44 @@ def hermes_entries(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
             )
         previous = stamp or previous
     return out
+
+
+def _rag_counts(messages: list[dict[str, Any]]) -> tuple[int, int]:
+    """Retrieved-context blocks and their chunks in a session's user messages.
+
+    Counted on the stored text rather than on the activity entry: a prompt entry is clipped at
+    MAX_TEXT, so a block past that point stays invisible to the page."""
+    blocks = 0
+    chunks = 0
+    for message in messages:
+        if message.get("role") != "user" or message.get("display_kind") == "hidden":
+            continue
+        for block in rag_blocks(_content_text(message.get("content"))):
+            blocks += 1
+            chunks += len(block["chunks"])
+    return blocks, chunks
+
+
+def _search_calls(entries: list[dict[str, Any]]) -> int:
+    """Retrieval searches a Hermes session made through tools: the MCP tool ``ahawr_search`` or a
+    terminal command starting with the ``ahawr-search`` CLI. shortcut: the command is read from
+    whichever string argument the call carries; upgrade when the gateway fixes the argument name."""
+    calls = 0
+    for entry in entries:
+        if entry.get("kind") != "tool_use":
+            continue
+        if entry.get("name") in SEARCH_TOOL_NAMES:
+            calls += 1
+            continue
+        arguments = entry.get("input")
+        values = list(arguments.values()) if isinstance(arguments, dict) else [arguments]
+        for value in values:
+            if not isinstance(value, str):
+                continue
+            if value.strip().split(maxsplit=1)[:1] == [SEARCH_COMMAND_WORD]:
+                calls += 1
+                break
+    return calls
 
 
 class HermesSource:
@@ -282,7 +457,16 @@ class HermesSource:
         role, title = self._described.get(sid, (role_of(session.get("preview") or ""), ""))
         last = session.get("last_active") or session.get("started_at")
         active = not session.get("ended_at") and time.time() - _epoch(last) < ACTIVE_SECONDS
-        cost = session.get("actual_cost_usd") or session.get("estimated_cost_usd")
+        actual_cost = session.get("actual_cost_usd")
+        cost = actual_cost or session.get("estimated_cost_usd")
+        context = _context_tokens(session)
+        # context and an estimated cost are derived from the counters, not reported directly:
+        # name them so the page can show "≈" like hermes_entries does for step timing
+        approximate: list[str] = []
+        if context is not None:
+            approximate.append("context_tokens")
+        if cost is not None and actual_cost is None:
+            approximate.append("cost_usd")
         return {
             "run_id": HERMES_PREFIX + sid,
             "kind": "hermes",
@@ -301,8 +485,10 @@ class HermesSource:
             "finished_at": _iso(session.get("ended_at")),
             "updated_at": _iso(last),
             "num_turns": session.get("api_call_count"),
+            "duration_ms": _duration_ms(session),
             "cost_usd": cost,
-            "context_tokens": None,
+            "context_tokens": context,
+            "approximate_fields": approximate,
             "tokens": {
                 "input": session.get("input_tokens"),
                 "output": session.get("output_tokens"),
@@ -362,17 +548,43 @@ class HermesSource:
         if not session or not session.get("id"):
             return None
         # Steps are numbered over the whole session, so every poll maps all messages.
-        entries = hermes_entries(await self._messages(sid))
+        messages = await self._messages(sid)
+        entries = hermes_entries(messages)
         for index, entry in enumerate(entries):
             entry["seq"] = index + 1
         if sid not in self._described:
             await self._describe(sid)
+        summary = self._summary(session)
+        blocks, chunks = _rag_counts(messages)
+        summary["rag_blocks"] = blocks
+        summary["rag_chunks"] = chunks
+        summary["search_calls"] = _search_calls(entries)
+        # the message list is read only up to MAX_MESSAGES, so past that bound a zero count says
+        # "not seen in what the dashboard read", not "no retrieval was attached"
+        summary["messages_truncated"] = len(messages) >= self.MAX_MESSAGES
         return {
-            "run": self._summary(session),
+            "run": summary,
             "events": entries[after:],
             "next": len(entries),
             "live": None,
         }
+
+    async def cancel(self, run_id: str) -> dict[str, Any] | None:
+        """POST /v1/runs/{run_id}/stop on the Hermes gateway: {"run_id", "status": "stopping"}.
+
+        shortcut: the dashboard 'hermes:' id carries the session id, the gateway stops only
+        run ids it tracks, so a session id goes through _check and lands on 404; upgrade when
+        the gateway gains a session stop route.
+        """
+        response = await self.client.post(
+            f"{self.url}/v1/runs/{run_id.removeprefix(HERMES_PREFIX)}/stop",
+            headers=self.headers,
+            timeout=HERMES_STOP_TIMEOUT_SECONDS,
+        )
+        body = _check(response, "Hermes")
+        if body:
+            body["source"] = "hermes"
+        return body  # type: ignore[no-any-return]
 
     async def search(
         self,

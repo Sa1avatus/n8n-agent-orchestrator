@@ -1,0 +1,6 @@
+fake opencode: hello opencode
+
+The queue order lives in board.queue, so the Kanban cards read it from there.
+A queued card can be dragged again because its buttons are small.
+
+The answer of the text-mode run ends here.

@@ -138,10 +138,49 @@ function cardHtml(mission, position, groupKey, card) {
   );
 }
 
+// === the queue side of the runs filter hash ===
+// The runs shell writes its filter and grouping mode into the board frame's hash
+// (dashboard.html writeUrl and the forward handler): "#mission=m1&role=worker&group=mission".
+// A hash that is not a board path has no rule in board.js's route(), so the queue reads
+// it here: only "mission" names missions, the run fields (status, role, provider, model,
+// cwd) and the runs grouping mode have no queue counterpart and are ignored.
+// shortcut: this parse mirrors dashboard.html's parseFilter; upgrade when a shared parser
+// module (board_logic.js) exists, so the two copies cannot drift.
+const QUEUE_FILTER_FIELDS = ["mission"];   // the filter fields the queue can answer on
+
+// loop guard of the queue redraw: the handler reads the hash and never writes it, so a
+// redraw can come only from a real hash change; one identical hash redraws the queue at
+// most QUEUE_REDRAW_GUARD_LIMIT times before the handler stops.
+const QUEUE_REDRAW_GUARD_LIMIT = 3;
+
+// Parse "#field=value&..." into { field: [values, ...] }, keeping only the fields the
+// queue can answer on.  "#board", "#board/<id>" and garbage carry no filter.
+function parseQueueHash(hash) {
+  const raw = String(hash ?? "").trim().replace(/^#/, "");
+  const filter = {};
+  if (!raw || raw.split("/")[0] === "board") return filter;
+  for (const part of raw.split("&")) {
+    const eq = part.indexOf("=");
+    if (eq <= 0) continue;
+    let field, value;
+    try {
+      field = decodeURIComponent(part.slice(0, eq));
+      value = decodeURIComponent(part.slice(eq + 1));
+    } catch (e) {
+      continue;  // shortcut: a broken percent escape names no value, the rest still parses
+    }
+    if (!QUEUE_FILTER_FIELDS.includes(field) || !value) continue;
+    (filter[field] ||= []).push(value);
+  }
+  return filter;
+}
+
 // Pure render: the five groups with their mission cards, in the store's
 // group order, missions inside a group in queue position.  Returns the
-// escaped HTML string of the whole #boardqueue content.
-function renderQueue(data) {
+// escaped HTML string of the whole #boardqueue content.  filter (from
+// parseQueueHash, or null) draws only the missions its "mission" values name;
+// with no filter the markup is unchanged.
+function renderQueue(data, filter = null) {
   const groups = data.groups || {};
   const missions = data.missions || [];
   const queue = data.queue || [];
@@ -150,13 +189,16 @@ function renderQueue(data) {
   for (const m of missions) byId[m.mission_id] = m;
   const positionOf = {};
   for (const e of queue) positionOf[e.mission_id] = Number(e.position) || 0;
+  const wanted = filter && Array.isArray(filter.mission) && filter.mission.length
+    ? new Set(filter.mission)
+    : null;
 
   const html = [];
   for (const g of GROUPS) {
     const ids = Array.isArray(groups[g.key]) ? groups[g.key] : [];
     ids.sort((a, b) => (positionOf[a] || 0) - (positionOf[b] || 0));
     const items = ids
-      .filter((id) => byId[id])
+      .filter((id) => byId[id] && (!wanted || wanted.has(id)))
       .map((id) => cardHtml(byId[id], positionOf[id] || 0, g.key, cards[id]))
       .join("");
     html.push(
@@ -171,7 +213,7 @@ function renderQueue(data) {
 // Render into #boardqueue, creating the container inside #board when the
 // page has no #boardqueue yet; a successful render clears the shell's
 // #boardstate line (the shell sets it back on later errors).
-function render(data) {
+function render(data, filter = null) {
   let el = document.getElementById("boardqueue");
   if (!el) {
     el = document.createElement("div");
@@ -179,7 +221,7 @@ function render(data) {
     const root = document.getElementById("board");
     if (root) root.appendChild(el);
   }
-  el.innerHTML = renderQueue(data);
+  el.innerHTML = renderQueue(data, filter);
   const state = document.getElementById("boardstate");
   if (state) {
     state.textContent = "";
@@ -194,6 +236,10 @@ function render(data) {
 // asked for), and the board is redrawn as they arrive. A card whose figures fail to load keeps its dashes.
 const CARD_ORDER = ["running", "queued", "not_completed", "stopped", "completed"];
 const CARD_PARALLEL = 3;
+const QUEUE_REFRESH_MS = 3000;
+let queueRefreshTimer = null;
+let queueRefreshBusy = false;
+let queueLoadGeneration = 0;
 
 async function loadCard(data, id) {
   const path = "/api/board/missions/" + encodeURIComponent(id);
@@ -207,13 +253,101 @@ async function loadCard(data, id) {
   }
 }
 
+// Refresh only the live fields of an already-known running card. Statistics are
+// deliberately retained: they are comparatively expensive and do not need to be
+// reloaded every time the current task number changes.
+async function refreshLiveCard(data, id) {
+  const path = "/api/board/missions/" + encodeURIComponent(id);
+  try {
+    const detail = await getJSON(path);
+    const previous = data.cards[id] || {};
+    data.cards[id] = {
+      live_state: detail.live_state,
+      task_views: detail.task_views,
+      stats: previous.stats || null,
+    };
+  } catch (e) {
+    // Keep the last known card if one transient request fails.
+  }
+}
+
+function queueIsVisible() {
+  const el = document.getElementById("boardqueue");
+  const hash = location.hash || "#board";
+  return Boolean(el && !el.hidden && !document.hidden && !/^#board\//.test(hash));
+}
+
+function scheduleQueueRefresh() {
+  clearTimeout(queueRefreshTimer);
+  queueRefreshTimer = null;
+  if (!queueIsVisible()) return;
+  queueRefreshTimer = setTimeout(refreshQueue, QUEUE_REFRESH_MS);
+}
+
+async function refreshQueue() {
+  queueRefreshTimer = null;
+  if (queueRefreshBusy || !queueIsVisible()) return;
+  queueRefreshBusy = true;
+  const generation = queueLoadGeneration;
+  try {
+    const [missions, queue] = await Promise.all([
+      getJSON("/api/board/missions?brief=1"),
+      getJSON("/api/board/queue"),
+    ]);
+    if (generation !== queueLoadGeneration || !queueIsVisible()) return;
+
+    const previous = lastQueueData || { cards: {} };
+    const data = { ...missions, ...queue, cards: { ...(previous.cards || {}) } };
+    const groups = data.groups || {};
+    const ids = [];
+    for (const key of CARD_ORDER) {
+      for (const id of Array.isArray(groups[key]) ? groups[key] : []) {
+        if (!ids.includes(id)) ids.push(id);
+      }
+    }
+
+    // New cards need their initial detail and statistics. Existing running cards
+    // only need live_state/task_views; all other cached cards remain untouched.
+    const running = new Set(Array.isArray(groups.running) ? groups.running : []);
+    const previouslyRunning = new Set(
+      Array.isArray(previous.groups && previous.groups.running) ? previous.groups.running : [],
+    );
+    const work = ids.filter((id) => !data.cards[id] || running.has(id) || previouslyRunning.has(id));
+    let next = 0;
+    async function worker() {
+      while (next < work.length) {
+        const id = work[next++];
+        if (!data.cards[id]) await loadCard(data, id);
+        else if (running.has(id) || previouslyRunning.has(id)) await refreshLiveCard(data, id);
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(CARD_PARALLEL, work.length) }, worker));
+    if (generation !== queueLoadGeneration || !queueIsVisible()) return;
+
+    lastQueueData = data;
+    render(data, parseQueueHash(location.hash));
+  } catch (e) {
+    // A transient refresh failure must not blank the board or stop future refreshes.
+    console.warn("AHAWR board queue refresh failed:", e);
+  } finally {
+    queueRefreshBusy = false;
+    scheduleQueueRefresh();
+  }
+}
+
 async function BoardQueue() {
+  clearTimeout(queueRefreshTimer);
+  queueRefreshTimer = null;
+  const generation = ++queueLoadGeneration;
   const data = {
-    ...(await getJSON("/api/board/missions")),
+    ...(await getJSON("/api/board/missions?brief=1")),
     ...(await getJSON("/api/board/queue")),
   };
+  if (generation !== queueLoadGeneration) return;
   data.cards = {};
-  render(data);
+  lastQueueData = data;
+  const filter = parseQueueHash(location.hash);
+  render(data, filter);
   const groups = data.groups || {};
   const ids = [];
   for (const key of CARD_ORDER) for (const id of Array.isArray(groups[key]) ? groups[key] : []) ids.push(id);
@@ -223,17 +357,72 @@ async function BoardQueue() {
     while (next < ids.length) {
       const id = ids[next++];
       await loadCard(data, id);
+      if (generation !== queueLoadGeneration) return;
       sinceRender += 1;
-      if (sinceRender >= 3 || next >= ids.length) { sinceRender = 0; render(data); }
+      if (sinceRender >= 3 || next >= ids.length) { sinceRender = 0; render(data, filter); }
     }
   }
   await Promise.all(Array.from({ length: Math.min(CARD_PARALLEL, ids.length) }, worker));
-  render(data);
+  if (generation === queueLoadGeneration) {
+    lastQueueData = data;
+    render(data, filter);
+    scheduleQueueRefresh();
+  }
+}
+
+// The shell forwards its filter hash into this frame; board.js's route() has no rule for
+// that shape ("unrecognized hash"), so the queue redraws from the forwarded filter here and
+// stops the event before route() reports a bad link.  "#board..." hashes stay with route()
+// (the mission and task screens draw those).  The handler only reads the hash, so a redraw
+// cannot raise another hashchange; QUEUE_REDRAW_GUARD_LIMIT bounds redraws of one identical
+// hash in case a forward ever repeats it.
+let lastQueueData = null;
+let redrawGuardHash = "";
+let redrawDraws = 0;
+
+function onQueueHashChange(ev) {
+  const hash = location.hash || "";
+  const filter = parseQueueHash(hash);
+  if (!filter.mission || !lastQueueData) return;   // a board path: route() draws it
+  if (!queueRedrawAllowed(hash)) return;           // guard: the chain is cut, not looped
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  render(lastQueueData, filter);
+}
+
+// the guard's counter: one identical hash redraws at most QUEUE_REDRAW_GUARD_LIMIT times,
+// a different hash restarts the count
+function queueRedrawAllowed(hash) {
+  const h = String(hash ?? "");
+  if (h !== redrawGuardHash) {
+    redrawGuardHash = h;
+    redrawDraws = 1;
+    return true;
+  }
+  redrawDraws += 1;
+  return redrawDraws <= QUEUE_REDRAW_GUARD_LIMIT;
+}
+
+// registered before board.js loads (board.html loads board_queue.js first), so this handler
+// runs before route() and can stop the event for a filter hash
+if (typeof window !== "undefined") {
+  window.addEventListener("hashchange", onQueueHashChange);
+  // A refresh paused while the browser tab was hidden resumes when it becomes visible.
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        clearTimeout(queueRefreshTimer);
+        queueRefreshTimer = null;
+      } else {
+        scheduleQueueRefresh();
+      }
+    });
+  }
 }
 
 // === export (browser global + CommonJS module.exports) ===
 const BoardQueueView = { renderQueue, cardHtml, BoardQueue, render,
-  GROUPS, esc, fmtTokens, fmtTime, fmtPercent };
+  GROUPS, esc, fmtTokens, fmtTime, fmtPercent, parseQueueHash, queueRedrawAllowed,
+  onQueueHashChange, QUEUE_REDRAW_GUARD_LIMIT };
 if (typeof module !== "undefined" && module.exports) {
   module.exports = BoardQueueView;
 } else {

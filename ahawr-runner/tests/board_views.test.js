@@ -164,3 +164,59 @@ test("the view form is intercepted before board.js routes it", () => {
   assert.ok(/window\.addEventListener\("hashchange", onRoute\)/.test(SOURCE));
   assert.ok(/stopImmediatePropagation/.test(SOURCE));
 });
+
+test("the last chosen view and project are kept and read back", () => {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+  };
+  try {
+    const V = freshModule();
+    assert.equal(V.loadViewPref(), null);
+    V.saveViewPref("kan", "n8n");
+    assert.deepEqual(V.loadViewPref(), { view: "kan", project: "n8n" });
+    V.saveViewPref("grid", null);
+    assert.deepEqual(V.loadViewPref(), { view: "grid", project: null });
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test("an unknown or unreadable saved view falls back to no preference", () => {
+  const store = new Map([["ahawr-board-view", '{"view":"nope","project":"x"}']]);
+  globalThis.localStorage = { getItem: (key) => store.get(key) ?? null, setItem: () => {} };
+  try {
+    const V = freshModule();
+    assert.equal(V.loadViewPref(), null);
+    store.set("ahawr-board-view", "{not json");
+    assert.equal(V.loadViewPref(), null);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
+test("a bare #board opens on the saved view, not on the default", () => {
+  assert.match(SOURCE, /loadViewPref\(\) \|\| \{ view: DEFAULT_VIEW, project: null \}/);
+  assert.match(SOURCE, /saveViewPref\(parsed\.view, parsed\.project\)/);
+});
+
+test("an empty board reads loading until a summary request has failed", () => {
+  assert.match(SOURCE, /offlineKey: state\.failed \? "board\.offline" : "board\.loading"/);
+  assert.match(SOURCE, /state\.failed = true;/);
+  assert.match(SOURCE, /\.then\(\(\) => \{ state\.failed = false; \}\)/);
+});
+
+test("the no-folder project filters the missions with an empty project key, not all of them", () => {
+  const BoardViews = require(path.join(SRC, "board_views.js"));
+  const card = (project) => ({ hidden: false, dataset: { project, search: "m" } });
+  const cards = [card(""), card("n8n"), card("")];
+  const body = { querySelectorAll: () => cards };
+  BoardViews.state.project = BoardViews.NO_PROJECT_KEY;
+  BoardViews.state.query = "";
+  BoardViews.applyFilter(body);
+  assert.deepEqual(cards.map((c) => c.hidden), [false, true, false]);
+  BoardViews.state.project = "n8n";
+  BoardViews.applyFilter(body);
+  assert.deepEqual(cards.map((c) => c.hidden), [true, false, true]);
+});

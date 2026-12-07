@@ -1,0 +1,63 @@
+# Contract qa/contracts/ahawr-dashboard-opencode-blue-icon/contract.md (items C1, C2, C5, C6):
+# with the opencode_engine flag on, the probe answers "ok" in that check order (dashboard.py:733-755
+# checks the flag at :741, the binary at :743, the template at :744-755), GET api/runs carries the
+# opencode key of sources whatever the answer is (dashboard.py:526-528), and loadRuns paints
+# #srcstate from it (dashboard.html:669) through sourceBadge (:646-656): the span carries
+# data-src="opencode" (the SOURCE_CLIENTS row at :615) and the ok opencode span alone carries
+# the marker data-blue-ok='1' (:655), which is the hook of the blue rule
+# .srcicon[data-src="opencode"].ok[data-blue-ok="1"] { color: var(--opencode-blue, #4A9EFF); }
+# (board.css:657, the colour at board.css:9). The label of the ok mark is the i18n value
+# "OpenCode: ok" (board_i18n_en.json:58) and the fallback of sourceBadge writes the same text
+# (dashboard.html:650), and no reason suffix is appended for an ok state (:653).
+# operator prerequisite (CLAUDE.md: inputs that live in a container are not readable by a Worker):
+# "ok" needs an executable literally named opencode on PATH (shutil.which, dashboard.py:743) and
+# the complete bundled template; stage the repository shim first: cp
+# tests/fixtures/opencode/fake_opencode.py /d/n8n/qa-staged/opencode, chmod +x it, then put that
+# folder on PATH (operator copy at /d/n8n/qa-staged). Without the shim the probe answers
+# not_installed and the blue side of item C2 is not proven.
+# shortcut: EXPECTATIONS (qa_runner.py:43-53) has no attribute or class check, so this scenario
+# cannot assert data-src="opencode", aria-label="OpenCode: ok" or data-blue-ok='1': the
+# byte-for-byte span with the marker is pinned by tests/board_srcstate_opencode.test.js:88 and
+# the marker count by :95-105, and the step screenshot is kept by _keep_screenshot
+# (qa_runner.py:875-880). upgrade when qa_runner reads an attribute, the same limit as
+# board_srcstate_opencode_flag_on.yaml:18-23.
+name: the dashboard srcstate strip carries the OpenCode mark blue-flagged when the probe answers ok
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"opencode_engine": {"enabled": true}}'
+  - open: /
+    expect:
+      text_visible: ["AHAWR", "Select a run.", "No runs yet."]
+      request_2xx: [/api/runs]
+      no_horizontal_scroll: true
+      no_console_error: true
+  # the extract raises when a path segment is missing (qa_runner.py:762-764): api/runs always
+  # carries the opencode key (dashboard.py:527), so the strip has its span for OpenCode; the DSL
+  # does not compare the value, so "ok" itself rests on the screenshot and the node test.
+  - api_get:
+      path: /api/runs
+      extract: sources.opencode
+    expect:
+      no_console_error: true
+  # the theme button beside the strip cycles auto to light on one click (dashboard.html:407-412):
+  # repainting the strip with another theme changes no markup, so the five marks stay there.
+  - click: "Theme: Auto"
+    expect:
+      text_visible: ["Theme: Light", "AHAWR"]
+      no_console_error: true
+  # the header search (aria-label "Search run events", dashboard.html:359) asks api/search
+  # (dashboard.html:703, dashboard.py:547), which answers from the same sources the strip is
+  # built from (dashboard.py:588): with the empty fixture no run matches and no error is logged.
+  - type:
+      into: "Search run events"
+      text: opencode
+    expect:
+      text_visible: ["AHAWR", "Select a run."]
+      request_2xx: [/api/search]
+      no_console_error: true

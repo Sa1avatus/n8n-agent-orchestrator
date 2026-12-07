@@ -39,7 +39,7 @@ from .board import (
     Mission,
 )
 from .context_probe import ctx_from_models
-from .roles_config import QA_MODES, flatten, merge, resolve
+from .roles_config import QA_MODES, effective_roles, flatten, parse_roles, resolve
 from .sources import RunnerSource, SourceError, _check
 
 logger = logging.getLogger(__name__)
@@ -342,23 +342,6 @@ def check_qa_ready(
     return _item(QA_CHECK, status, reason, mode=mode, model=model)
 
 
-def _parse_roles(text: Any) -> dict[str, Any]:
-    """A roles_json text as a dict; an absent or empty text is no roles."""
-    if not text:
-        return {}
-    parsed = json.loads(text)
-    if not isinstance(parsed, dict):
-        raise ValueError("roles_json must be a JSON object")
-    return parsed
-
-
-def effective_roles(board: BoardStore, mission_id: str) -> dict[str, Any]:
-    """Global roles_json overridden per role by the mission's roles_json."""
-    global_roles = _parse_roles(board.hermes_config().get("roles_json"))
-    mission_roles = _parse_roles((board.mission_config(mission_id) or {}).get("roles_json"))
-    return merge(global_roles, mission_roles)
-
-
 async def _qa_item(board: BoardStore, mission_id: str) -> dict[str, Any]:
     try:
         roles = effective_roles(board, mission_id)
@@ -405,7 +388,7 @@ def _service_urls(settings: Any) -> tuple[str, str, str, str, str]:
         logger.warning("hermes config unreadable: %s", exc)
         config = {}
     try:
-        roles = _parse_roles(config.get("roles_json"))
+        roles = parse_roles(config.get("roles_json"))
     except ValueError:
         roles = {}
     worker_model = str(flatten(roles, config)["worker_model"] or "")

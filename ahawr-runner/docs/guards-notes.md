@@ -263,7 +263,7 @@ A status strip in `dashboard.html` fits the run head area: `renderHead`
 (dashboard.html:784) and the `.stats` line (dashboard.html:791-803); a
 status strip could be added between them (the `.stats` block ends at
 dashboard.html:803, the error line `#errline`/`.errline` at dashboard.html:804),
-or as a separate strip between `#head` and `#overview` in the `#runview`
+or as a separate strip between `#head` and `#run-timeline` in the `#runview`
 template (dashboard.html:628-633, CSS `.stats` at dashboard.html:118-120).
 
 ### How the board reads mission/live-state data

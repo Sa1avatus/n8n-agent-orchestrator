@@ -1,0 +1,54 @@
+# The note that says the runner did not answer: the providers view sets enginesError only from a
+# 503 of GET /api/board/providers (board_providers_view.js:80), the form draws it only when the
+# engine list is empty AND enginesError is set (enginesNotLoaded, board_providers_form.js:631-639),
+# with the text of prov.engine.load_error (board_i18n_en.json:56, mirrored in board_i18n_ru.json:56
+# and BUNDLED_EN of board_i18n.js). The 503 itself carries the stable field engine_registry_error
+# and code engine_registry_unavailable (board_providers_api.py:82-84, handler :577-593).
+# blocker: the QA stack cannot produce that 503: runner_engines is absent from
+# features_defaults.json so _engines_flag_on keeps the undeclared flag off (board_providers_api.py:487-494),
+# features_config.py:112 rejects an unknown feature in features_json, and qa_stack.py starts only
+# the dashboard (_spawn_dashboard, qa_stack.py:334-357) with no runner service; an api step cannot
+# read the 503 either because _api_request raises StepFailed on a non-ok answer (qa_runner.py:724-738).
+# shortcut: the envelope of the 503 is pinned by tests/test_board_providers_api.py:306-326
+# ("a runner that fails answers 503 and never an empty engine list") and the note text by
+# tests/board_providers_form.test.js:541-556; upgrade when qa_stack.py starts a runner stub.
+# This file differs from qa/scenarios/provider-runner-unavailable.yaml: that one opens the blank
+# form of an empty fixture; this one opens the fixture provider row, where the empty select and the
+# silent note are read back after a reload.
+name: with no runner engine list the opened provider row shows no load note and no engine options
+tags: [ui, settings]
+target: dashboard
+preconditions:
+  fixture: default
+steps:
+  - open: /static/board.html#board/providers
+    expect:
+      text_visible: ["Providers", "Back to missions", "qa-cloud"]
+      request_2xx: [/api/board/providers, /api/board/providers/templates]
+      no_console_error: true
+  # open() auto-opens the first provider (board_providers_view.js:308): the row of the fixture
+  # qa-cloud carries no engine, so the cli spec div is hidden (hidden: engine !==
+  # BoardProviders.CLI_ENGINE, board_providers_form.js:207; the container is listed in the parts of
+  # the card at :693) and the note element next to the select stays empty (engineNote at :632, filled
+  # only when enginesNotLoaded is true at :631).
+  # shortcut: text_absent compares the whole element text (get_by_text(..., exact=True),
+  # qa_runner.py:797-799), so the load note is pinned with the full sentence the form renders,
+  # reason included; upgrade when qa_runner can assert a substring absence.
+  - click: "qa-cloud"
+    expect:
+      text_visible: ["Provider qa-cloud", "Engine", "Base URL", "Save", "Close"]
+      text_absent:
+        - "The engine list did not load: runner engines: the runner URL is not set. The engine of the row stays; the save is refused until the runner answers."
+        - "The cli engine runs the command of the engine itself, built from the argv template here."
+      no_console_error: true
+  - click: "Close"
+    expect:
+      text_visible: ["qa-cloud", "Blank provider", "From a template"]
+      no_console_error: true
+  # An empty select must not read as "no engines exist" (board_providers_form.js:13-15): the four
+  # built-in names of engine_builtins.py:22-26 are not offered by the board.
+  - click: "Blank provider"
+    expect:
+      text_visible: ["Engine", "Add from template"]
+      text_absent: [claude, hermes, codex, cli]
+      no_console_error: true

@@ -18,7 +18,8 @@
  */
 "use strict";
 
-const state = { providers: [], proposals: [], templates: [], notice: "", error: "", root: null, form: null, noticeLine: null };
+const state = { providers: [], proposals: [], templates: [], engines: [], enginesError: "",
+  notice: "", error: "", root: null, form: null, noticeLine: null };
 
 function L(key, en, params) {
   const text = t(key, params);
@@ -59,14 +60,25 @@ async function readProviders() {
     fetch("/api/board/providers/templates", { cache: "no-store" }).then(unwrap),
   ]);
   state.providers = list.providers;
+  // the engine list of the provider answer drives the engine select of the form
+  state.engines = list.engines || [];
   state.proposals = proposals.proposals;
   state.templates = templates.templates;
 }
 
 function reload() {
   return readProviders().then(
-    () => { state.error = ""; },
-    (err) => { state.error = err.message; },
+    () => {
+      state.error = "";
+      // the answer carries the engine list: a loaded list needs no note in the form
+      state.enginesError = "";
+    },
+    (err) => {
+      state.error = err.message;
+      // the engine list rides on the providers answer: a 503 is the board's envelope for
+      // "the runner did not answer", which the form shows next to the Engine select
+      state.enginesError = err.status === 503 ? err.message : "";
+    },
   ).then(render);
 }
 
@@ -125,7 +137,7 @@ function createFromProposal(proposal) {
 function providerItem(provider) {
   const on = state.form && state.form.name === provider.name;
   const key = provider.key_state.has_key ? L("prov.key_short", "key set") : L("prov.key_no", "no key");
-  const item = el("button", { type: "button", className: "bvprov-item" + (on ? " on" : "") }, [
+  const item = el("button", { type: "button", className: "bvprov-item glass" + (on ? " on" : "") }, [
     el("span", { className: "mono", textContent: provider.name }, []),
     el("small", { textContent: key + (provider.enabled ? "" : " · " + L("prov.off", "off")) }, []),
   ]);
@@ -137,7 +149,7 @@ function checksNode(provider) {
   const models = provider.models || [];
   const title = el("h4", { textContent: L("prov.col.check", "Check") }, []);
   if (!models.length) {
-    return el("section", { className: "bvprov-checks bvprov-card" }, [title,
+    return el("section", { className: "bvprov-checks bvprov-card glass" }, [title,
       el("p", { textContent: L("prov.no_models", "no models") }, [])]);
   }
   const select = el("select", {}, models.map((m) =>
@@ -146,7 +158,7 @@ function checksNode(provider) {
   const probe = el("button", { type: "button", textContent: L("prov.probe", "Probe") }, []);
   test.addEventListener("click", () => runCheck(provider.name, select.value, "test"));
   probe.addEventListener("click", () => runCheck(provider.name, select.value, "probe"));
-  return el("section", { className: "bvprov-checks bvprov-card" }, [title, select, test, probe]);
+  return el("section", { className: "bvprov-checks bvprov-card glass" }, [title, select, test, probe]);
 }
 
 function openForm(name, template) {
@@ -163,6 +175,8 @@ function formDeps() {
     write: providerWrite,
     read: (url) => fetch(url, { cache: "no-store" }).then(unwrap),
     templates: state.templates,
+    engines: state.engines,
+    enginesError: state.enginesError,
     template: state.form ? state.form.template : undefined,
     notify: (text) => {
       state.notice = text;
@@ -202,7 +216,7 @@ function proposalRow(proposal) {
   create.addEventListener("click", () => createFromProposal(proposal));
   const key = proposal.has_key ? L("prov.key_env", "key in the environment") : L("prov.key_no", "no key");
   const note = proposal.error || (proposal.exists ? L("prov.exists", "already in the database") : key);
-  return el("div", { className: "bvprov-prop" }, [
+  return el("div", { className: "bvprov-prop glass" }, [
     el("span", { className: "mono", textContent: proposal.name }, []),
     el("small", { textContent: proposal.fields ? proposal.fields.base_url : "" }, []),
     el("small", { textContent: note }, []),

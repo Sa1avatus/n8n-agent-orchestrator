@@ -419,7 +419,7 @@ Runner entry kinds and fields are the ones in "Event kinds and the fields the da
 | `context_compaction` item | `compact` | `trigger` = `auto`; `pre_tokens`, `post_tokens` null | HYPOTHESIS that exec emits it |
 | `turn.failed` | failure path (section 3) | `error.message`, codexErrorInfo if present | CONFIRMED (R) |
 | `item.updated` | live view only, not stored | - | pattern as `LiveBlock` (events.py:163), CONFIRMED in T004 |
-| `todo_list` and other item types | no entry | - | HYPOTHESIS which are emitted |
+| `todo_list` and other item types | no entry | - | HYPOTHESIS which are emitted; `codex_events.py:PLAN_ITEM_TYPES` names the plan types and skips them, and no fixture confirms their entry fields, so the panel answers unsupported (docs/task-list-panel.md section 4) |
 
 Rules: an unknown event or item type is skipped and never raises; the parser keeps the line count of skipped types in the
 run details.

@@ -1,0 +1,61 @@
+# Contract qa/contracts/ahawr-unified-dashboard-tasklist-export-implementation-v1/contract.md
+# section "Tabs navigation" (C1-C3). Reference image: NOT RUN — no png captured; the capture
+# must save tabs-navigation-reference.png.
+# C1: the tab bar holds three buttons Runs/Missions/Providers (dashboard.html:459) and the
+# active one carries class "on" (dashboard.html:274, setTab/syncTab).
+# C2: #guardstrip (dashboard.html:458) sits above the tab bar and stays painted in both tabs;
+# with the guard supervisor off (GuardSettings.master default False, guards.py:129; the QA
+# stack sets no guard env) renderGuardStrip paints "Guards" + "guards disabled"
+# (dashboard.html:1760-1771).
+# C3: clicking Missions opens #boardpane with the iframe #boardframe (dashboard.html:460-462)
+# while the tab bar stays on the page, so the three tab texts are re-asserted after each click.
+# shortcut: the runner has no class or attribute expectation (qa_runner.py:43-52), so "only the
+# active button carries class on" and C4 ("#tabprov absent when the page is read-only",
+# dashboard.html:200, flag from dashboard_auth_config.py:48) cannot be pinned from a scenario;
+# upgrade when the runner gains an attribute check or a read-only fixture.
+name: tabs stay on the page at every viewport and Missions and Providers swap the pane
+tags: [ui]
+preconditions:
+  fixture: default
+target: dashboard
+steps:
+  - viewport:
+      width: 1280
+      height: 800
+  - open: "/"
+    expect:
+      text_visible:
+        - "Guards"
+        - "guards disabled"
+        - "Runs"
+        - "Missions"
+        - "Providers"
+      # C2: the guard strip renders above the tab bar, so its title sits higher than the
+      # first tab button on the page.
+      order: ["Guards", "Runs"]
+      request_2xx: ["/api/guards", "/api/runs"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  - click: "Missions"
+    expect:
+      # the iframe loads board.html, whose scripts fetch the board store (paths
+      # "/api/board/missions?brief=1" and "/api/board/queue", board_actions.js:93-94)
+      request_2xx: ["/api/board"]
+      # C2 in the Missions tab: the guard strip above the tab bar is still painted
+      text_visible: ["Guards", "Runs", "Missions", "Providers"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  - click: "Providers"
+    expect:
+      # the Providers tab shows the board frame's Providers page (dashboard.html:1894-1901),
+      # which fetches its own routes (board_providers_view.js paths /api/board/providers*).
+      request_2xx: ["/api/board/providers", "/api/board/providers/templates"]
+      text_visible: ["Runs", "Missions", "Providers"]
+      no_console_error: true
+  - viewport:
+      width: 430
+      height: 900
+    expect:
+      # the tab bar wraps in the mobile view but keeps all three buttons readable
+      text_visible: ["Runs", "Missions", "Providers"]
+      no_horizontal_scroll: true

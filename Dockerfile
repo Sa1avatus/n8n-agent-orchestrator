@@ -17,6 +17,8 @@ RUN RUNTIME_ALPINE_VERSION=$(. /etc/os-release && printf '%s' "$VERSION_ID" | cu
     && cp -n /tmp/apk-keys/* /etc/apk/keys/ || true \
     && printf 'https://dl-cdn.alpinelinux.org/alpine/v%s/main\nhttps://dl-cdn.alpinelinux.org/alpine/v%s/community\n' \
        "$RUNTIME_ALPINE_VERSION" "$RUNTIME_ALPINE_VERSION" > /etc/apk/repositories \
+	&& sed -i '/^libexpat/d' /etc/apk/world \
+	&& /sbin/apk.static upgrade --no-cache \
     && /sbin/apk.static add --no-cache python3 py3-pip \
     && mv /sbin/apk.static /sbin/apk \
     && rm -rf /tmp/apk-keys /var/cache/apk/*

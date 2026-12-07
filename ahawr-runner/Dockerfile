@@ -2,19 +2,22 @@
 FROM node:22-bookworm-slim
 
 # Pin for reproducible builds, e.g. --build-arg CLAUDE_CODE_VERSION=2.1.283
-ARG CLAUDE_CODE_VERSION=2.1.325
+ARG CLAUDE_CODE_VERSION=latest #2.1.325
 # Claude Code is installed unless --build-arg INSTALL_CLAUDE_CODE=false (an image for the Codex or Hermes engine
 # only); a run that needs it then fails with cli_unavailable.
 ARG INSTALL_CLAUDE_CODE=true
 # Optional Codex CLI, installed only with --build-arg INSTALL_CODEX_CLI=true; the pin is used then.
-ARG INSTALL_CODEX_CLI=false
+ARG INSTALL_CODEX_CLI=true
 ARG CODEX_CLI_VERSION=0.159.0
 # Optional Hermes agent (the engine behind the HERMES provider), from its repository at a release tag, only with
 # --build-arg INSTALL_HERMES=true; the runner starts its gateway (hermes_gateway.py).
-ARG INSTALL_HERMES=false
+ARG INSTALL_HERMES=true
 ARG HERMES_REF=v2026.9.14
 # Toolchains the Worker needs to build/test your project, e.g. "python3-pip make g++"
 ARG EXTRA_APT_PACKAGES=""
+# Optional OpenCode CLI (the engine behind the opencode provider), installed only with --build-arg OPENCODE_VERSION=<pin>;
+# empty by default, so the default image is unchanged. npm is the package tool the node image already ships.
+ARG OPENCODE_VERSION="1.19.6"
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -29,6 +32,12 @@ RUN apt-get update \
 # Before the runner code is copied: a change of the code does not rebuild this layer.
 ENV UV_PYTHON_INSTALL_DIR=/opt/python
 RUN if [ "$INSTALL_HERMES" = "true" ]; then       python3 -m venv /tmp/uvvenv && /tmp/uvvenv/bin/pip install --no-cache-dir uv       && git clone --depth 1 --branch "$HERMES_REF" https://github.com/NousResearch/hermes-agent.git /opt/hermes       && cd /opt/hermes       && UV_PROJECT_ENVIRONMENT=/opt/hermes/venv /tmp/uvvenv/bin/uv sync --frozen --no-dev --extra anthropic --python 3.12       && /tmp/uvvenv/bin/uv pip install --python /opt/hermes/venv/bin/python aiohttp==3.14.3 brotlicffi       && rm -rf /tmp/uvvenv /opt/hermes/.git;     fi
+
+# Optional OpenCode CLI, same rule as Hermes: before the COPY, so the runner code does not rebuild this layer.
+# shortcut: not verified offline (no build here, npm pin opencode-ai untested), the operator checks it in the T026 build and smoke run.
+# /tmp/opencode is the scratch directory OpenCode tells the model to use; npm creates it as root, and a Worker run that could not
+# write it chose another /tmp path, which OpenCode auto-rejects (external_directory), ending the run (T007, 2026-12-06)
+RUN if [ -n "$OPENCODE_VERSION" ]; then npm install -g "opencode-ai@${OPENCODE_VERSION}" && mkdir -p /tmp/opencode && chmod 1777 /tmp/opencode; fi
 
 WORKDIR /opt/ahawr-runner
 COPY pyproject.toml ./

@@ -1,0 +1,168 @@
+# Contract qa/contracts/ahawr-glass-modern-unified-v1/contract.md (items C8, C10, C3): the chip
+# row, the count badge, the search box and the Clear all button of the filter panel. Every
+# selector and text named below is quoted from the code that paints it:
+#   board_filters.js:245   const row = el("div", { className: "filter-chips" }, []);
+#   board_filters.js:248     const chip = el("span", { className: "filter-chip" }, [
+#   board_filters.js:249       el("span", { className: "filter-chip-label",
+#                               textContent: fieldLabel(field) + ": " + value }, []),
+#   board_filters.js:251         className: "filter-chip-remove",
+#   board_filters.js:271   className: "filter-option" + (selected ? " sel" : ""),
+#   board_filters.js:303   el("span", { className: "filter-title", textContent: L("filter.title", "Filters") }, []),
+#   board_filters.js:307   header.appendChild(el("span", { className: "filter-count",
+#                          textContent: L("filter.selected", "{n} selected", { n: count }) }, []));
+#   board_filters.js:312   textContent: L("filter.hint", "Values in one field match with OR, different fields with AND."),
+#   board_filters.js:337-339  className: "filter-clear", type: "button", / textContent: L("filter.clear", "Clear all"),
+#   board_filters.js:360-361   className: "filter-search", type: "search",
+#                              placeholder: L("filter.search", "Search options"), value: "",
+#   board_filters.js:23    const OPTIONS_URL = "/api/board/filter-options";
+#   board_api.py:1875     @router.get("/filter-options")
+# Blocker 1, nothing mounts the plate: `grep -rn board_filters src/ahawr_runner` hits only the
+# comment at dashboard.html:457 and the export at board_filters.js:380-384, so no page loads the
+# script and the skeleton stays empty (dashboard.html:461-467 `#filterpanel.filter-panel hidden`,
+# `#filtercount`, `#filtersearch`, `#filterchips`, `#filterclear`). shortcut: the steps assert the
+# texts the shell paints itself and pin the plate texts as absent; upgrade to text_visible when
+# T022 adds <script src="/static/board_filters.js"> to dashboard.html.
+# Blocker 2, the endpoint answers 500 on the dashboard: the route builds its lists with
+# `runs = manager.store.list_runs(RUNS_LIST_MAX_ROWS, "", "", "")` (board_api.py:1848) while the
+# dashboard manager is the HTTP one (`app.state.manager = RemoteRunManager(settings.runner_url, settings.runner_api_key)`,
+# dashboard.py:315) whose store takes two arguments (`def list_runs(self, limit: int, session_id: str | None = None)`,
+# remote_manager.py:199).
+# The assertion target is the filter row the shell does paint (renderTags, dashboard.html:1053-1080):
+#   dashboard.html:1062  chips.push(`<span class="tag selcount" ...>
+#                        ${esc(String(selected))} ${esc(L("dashboard.filter.selected","selected"))}</span>`);
+#   dashboard.html:1056  const fieldLabel = (field) => L("dashboard.filter." + field, field);
+#   dashboard.html:1071  chips.push(`<span class="tag"<...><b>${esc(label)}</b>: ${esc(shown)}<button class="x" ...>✕</button></span>`);
+#   dashboard.html:1074  if (chips.length) chips.push(`<button class="tag all" title="Clear all filters">clear all</button>`);
+#   dashboard.html:449   <div id="taghint" class="taghint" hidden>Fields are combined with AND;
+#                      values of one field are combined with OR.</div>
+#   dashboard.html:452   <input type="search" id="fq" placeholder="Search events (2+ chars)" aria-label="Search run events" ...>
+#   dashboard.html:1042  $("#fq").addEventListener("keydown", (e) => { if (e.key === "Escape") clearSearch(); });
+# Runner matching (qa_runner.py): text_visible is a substring of visible text (:804-806),
+# text_absent and click are exact (:808-811, :786-790), a type step targets the input by its
+# accessible name (:676-680), and request_2xx matches a recorded page response by substring
+# (:859-873). The hash filter reaches the list through filterToQuery/loadRuns
+# (dashboard.html:626-632, 867-870) and the search through searchUrl (:965-970).
+name: the deep-linked filter hash paints chips, the count badge and the search without a console error
+tags: [ui, nightly]
+preconditions:
+  fixture: empty
+target: dashboard
+reload_persistence: true
+steps:
+  - viewport:
+      width: 1280
+      height: 800
+  # Baseline with no filter: the empty-state texts are on the page, and the plate texts are pinned
+  # as absent while the plate is unmounted: the skeleton carries no title, no count and no search
+  # input, and `#filtersearch` has only data-i18n-placeholder, no placeholder attribute
+  # (dashboard.html:461-463).
+  - open: /
+    expect:
+      text_visible: ["Select a run.", "No runs yet."]
+      text_absent:
+        - "Filters"
+        - "Search options"
+        - "Values in one field match with OR, different fields with AND."
+        - "clear all"
+      placeholder_visible: ["Search events (2+ chars)"]
+      request_2xx: ["/api/runs?limit=150"]
+      no_console_error: true
+  # The two values travel only in the hash (parseRunsHash, dashboard.html:696-715); the chip row
+  # is painted from them before any run is on the page, and the badge counts the selected
+  # (field, value) pairs (selectedCount, dashboard.html:669-672).
+  - open: "/#/source=claude-code&role=worker"
+    expect:
+      text_visible:
+        - "2 selected"
+        - "source: claude-code✕"
+        - "role: worker✕"
+        - "clear all"
+        - "Fields are combined with AND; values of one field are combined with OR."
+        - "Select a run."
+        - "No runs yet."
+      placeholder_visible: ["Search events (2+ chars)"]
+      request_2xx: ["/api/runs?limit=150&source=claude-code&role=worker"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # The "✕" of the first chip is the remove button (dashboard.html:1071); it is the first
+  # visible ✕ in the document because the chip row `#tags` (dashboard.html:448) precedes the
+  # search-clear button `#fqx` (dashboard.html:453). The click handler
+  # removes only that field and repaints (#tags listener, dashboard.html:1081-1089), so the badge
+  # drops to one selected value and the list reloads with the narrowed query.
+  - click: "✕"
+    expect:
+      text_visible: ["1 selected", "role: worker✕", "clear all"]
+      text_absent: ["2 selected", "source: claude-code✕"]
+      request_2xx: ["/api/runs?limit=150&role=worker"]
+      no_console_error: true
+  # The header search of the same filter row (aria-label "Search run events", dashboard.html:452)
+  # is debounced to /api/search with the filter appended (scheduleSearch, dashboard.html:991;
+  # searchUrl, :965-970); the empty fixture has no run, so the result line is the no-match text
+  # (dashboard.html:1011).
+  - type:
+      into: "Search run events"
+      text: worker
+      replace: true
+    expect:
+      text_visible: ["1 selected", "role: worker✕"]
+      request_2xx: ["/api/search?q=worker&role=worker"]
+      no_console_error: true
+  # Escape clears the search and redraws the list (clearSearch, dashboard.html:995-999): the chips
+  # and the badge stay, only the query is gone.
+  - press: Escape
+    expect:
+      text_visible: ["1 selected", "role: worker✕", "No runs yet."]
+      placeholder_visible: ["Search events (2+ chars)"]
+      no_console_error: true
+  # C10: Clear all empties every field, so on the repaint the chips, the badge, the hint and the
+  # button are all gone (clearFilter + renderTags, dashboard.html:1074-1079; the plate rule is
+  # board_filters.js:335-346).
+  # shortcut: request_2xx matches a recorded url by substring (`path in url`, qa_runner.py:871),
+  # so the bare "/api/runs?limit=150" proves only that a list request answered, not that it
+  # carried no filter; upgrade when the recorder compares the exact query string.
+  - click: "clear all"
+    expect:
+      text_visible: ["Select a run.", "No runs yet."]
+      text_absent:
+        - "1 selected"
+        - "role: worker✕"
+        - "clear all"
+        - "Fields are combined with AND; values of one field are combined with OR."
+      request_2xx: ["/api/runs?limit=150"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # The plate texts are served by the i18n route in both languages even before the plate is
+  # mounted: the keys sit in board_i18n_en.json:2 and board_i18n_ru.json:2 (filter.title,
+  # filter.search, filter.selected, filter.clear, filter.hint), and the parity of the two
+  # dictionaries is checked by tests/test_board_i18n.py.
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.en.filter.selected
+    expect:
+      no_console_error: true
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.ru.filter.selected
+    expect:
+      no_console_error: true
+  # The deep-link scenario proper: reopening the hash restores the chips and the badge from the
+  # filter state alone (writeUrl keeps the hash, dashboard.html:1087), and this is the step the
+  # reload recheck replays (reload_persistence, qa_runner.py:577-585).
+  # The filter-options request is expected to FAIL today, for the two blockers in the header: the
+  # page never issues the call (no script tag loads board_filters.js, so OPTIONS_URL at
+  # board_filters.js:23 is never requested), and the route itself answers 500 (board_api.py:1848
+  # against remote_manager.py:199). Upgrade the line when T022 mounts the plate and the run
+  # manager behind /api/board/filter-options accepts the four-argument list_runs call.
+  - open: "/#/source=claude-code&role=worker"
+    expect:
+      text_visible:
+        - "2 selected"
+        - "source: claude-code✕"
+        - "role: worker✕"
+        - "clear all"
+        - "Fields are combined with AND; values of one field are combined with OR."
+      request_2xx:
+        - "/api/runs?limit=150&source=claude-code&role=worker"
+        - "/api/board/filter-options"
+      no_console_error: true
+      no_horizontal_scroll: true

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from ahawr_runner import config
-from ahawr_runner.config import ROLES, ProviderProfile, Settings, _providers
+from ahawr_runner.config import ROLES, ProviderProfile, RoleProfile, Settings, _providers
 
 PROVIDER = "CLAUDE_RUNNER_PROVIDER_CODEXLOCAL__"
 
@@ -120,9 +120,95 @@ def test_hermes_engine_rejected_with_flag_off() -> None:
         _providers({f"{PROVIDER}ENGINE": "gpt"})
 
 
+def test_cli_engine_accepted_only_with_the_cli_gate_on() -> None:
+    """`cli_engine_enabled` gates the cli engine: off refuses the engine by the flag name."""
+    env = {f"{PROVIDER}ENGINE": "cli"}
+    with pytest.raises(ValueError, match="cli engine is disabled while cli_engine_enabled is off"):
+        _providers(env)
+    assert _providers(env, cli_engine_enabled=True)["CODEXLOCAL"].engine == "cli"
+    assert Settings.from_env({}).cli_engine_enabled is False
+    assert Settings.from_env({"CLAUDE_RUNNER_CLI_ENGINE_ENABLED": "1"}).cli_engine_enabled is True
+
+
+def test_opencode_engine_maps_to_cli_only_when_both_gates_are_on() -> None:
+    """The OpenCode templates run through the cli engine, so one closed gate refuses them."""
+    env = {f"{PROVIDER}ENGINE": "opencode"}
+    with pytest.raises(
+        ValueError, match="opencode engine is disabled while opencode_engine is off"
+    ):
+        _providers(env)
+    with pytest.raises(
+        ValueError, match="opencode engine is disabled while cli_engine_enabled is off"
+    ):
+        _providers(env, opencode_engine=True)
+    gated = _providers(env, cli_engine_enabled=True, opencode_engine=True)
+    assert gated["CODEXLOCAL"].engine == "cli"
+    both = Settings.from_env(
+        {"CLAUDE_RUNNER_CLI_ENGINE_ENABLED": "1", "CLAUDE_RUNNER_OPENCODE_ENGINE": "1"}
+    )
+    assert (both.cli_engine_enabled, both.opencode_engine) == (True, True)
+
+
+def test_reading_the_cli_gates_leaves_the_other_engines_as_they_were() -> None:
+    """claude, codex and hermes parse the same with the two cli flags on or off."""
+    gates_on = Settings.from_env({"CLAUDE_RUNNER_OPENCODE_ENGINE": "1"})
+    assert gates_on.cli_engine_enabled is False
+    assert gates_on.opencode_engine is True
+    plain = _providers({f"{PROVIDER}ENGINE": "claude"})
+    with_gates = _providers(
+        {f"{PROVIDER}ENGINE": "claude"}, cli_engine_enabled=True, opencode_engine=True
+    )
+    assert plain == with_gates
+    assert (
+        _providers({f"{PROVIDER}ENGINE": "codex"}, cli_engine_enabled=True)["CODEXLOCAL"].engine
+        == "codex"
+    )
+    assert (
+        _providers(
+            {f"{PROVIDER}ENGINE": "hermes"},
+            hermes_engine_enabled=True,
+            opencode_engine=True,
+        )["CODEXLOCAL"].engine
+        == "hermes"
+    )
+
+
 def test_unknown_engine_rejected_even_with_hermes_flag_on() -> None:
-    with pytest.raises(ValueError, match="ENGINE must be one of claude, codex, hermes"):
+    # config._engine (src/ahawr_runner/config.py:406-431) builds the accepted list from ENGINES
+    # and the engines of the open gates, so the refusal names what the gate actually accepts.
+    accepted = ", ".join(config.ENGINES) + ", hermes"
+    with pytest.raises(ValueError, match=f"ENGINE must be one of {accepted}, got 'gpt'"):
         _providers({f"{PROVIDER}ENGINE": "gpt"}, hermes_engine_enabled=True)
+
+
+def test_engine_outside_ENGINES_and_the_gates_is_refused_by_name() -> None:
+    """config.ENGINES (src/ahawr_runner/config.py:211) plus the gate engines are the only accepted
+    ENGINE values. The test used to assert that "dsh" parsed as an engine: grep of
+    src/ahawr_runner finds no dsh engine, bin or provider key, so the expectation is repaired to
+    the refusal the source performs, keeping the empty-falls-back-to-default check."""
+    assert _providers({f"{PROVIDER}ENGINE": ""})["CODEXLOCAL"].engine == "claude"
+    with pytest.raises(ValueError, match="ENGINE must be one of claude, codex, got 'dsh'"):
+        _providers({f"{PROVIDER}ENGINE": "dsh"})
+    with pytest.raises(ValueError, match="ENGINE must be one of claude, codex, got 'dshx'"):
+        _providers({f"{PROVIDER}ENGINE": "dshx"})
+    with pytest.raises(ValueError, match="cli engine is disabled while cli_engine_enabled is off"):
+        _providers({f"{PROVIDER}ENGINE": "cli"})
+    with pytest.raises(
+        ValueError, match="opencode engine is disabled while opencode_engine is off"
+    ):
+        _providers({f"{PROVIDER}ENGINE": "opencode"})
+
+
+def test_hermes_gateway_bin_env_variable_defaults_to_the_installed_command() -> None:
+    # config.Settings (src/ahawr_runner/config.py:877, 1036): the only engine bin the settings
+    # carry besides claude_bin. The dsh bin asserted here never existed in the source.
+    default = Settings.from_env({}).hermes_gateway_bin
+    assert default == "/opt/hermes/venv/bin/hermes"
+    override = Settings.from_env({"CLAUDE_RUNNER_HERMES_GATEWAY_BIN": "/opt/bin/hermes"})
+    assert override.hermes_gateway_bin == "/opt/bin/hermes"
+    # an empty or blank value falls back to the default, like CLAUDE_RUNNER_CLAUDE_BIN
+    blank = Settings.from_env({"CLAUDE_RUNNER_HERMES_GATEWAY_BIN": "  "})
+    assert blank.hermes_gateway_bin == default
 
 
 @pytest.mark.parametrize(
@@ -156,6 +242,32 @@ def test_hermes_engine_flag_defaults_off_and_leaves_the_config_unchanged() -> No
     # The accepted ENGINE values and the error message stay as today while the flag is off.
     with pytest.raises(ValueError, match="ENGINE must be one of claude, codex"):
         Settings.from_env({f"{PROVIDER}ENGINE": "hermes"})
+
+
+def test_run_task_list_panel_flag_defaults_off_and_keeps_the_tool_list_as_today() -> None:
+    # Off by default (docs/task-list-panel.md, section 6). The task tools reach the run only
+    # through the panel flag, so with it off the tool list is exactly the configured one.
+    off = Settings.from_env({})
+    assert off.run_task_list_panel is False
+    profile = RoleProfile(permission_mode="default", tools="Bash,Read")
+    assert off.tools_for(profile, None) == "Bash,Read"
+
+    on = Settings.from_env({"CLAUDE_RUNNER_RUN_TASK_LIST_PANEL": "1"})
+    assert on.run_task_list_panel is True
+    assert on.tools_for(profile, None) == "Bash,Read,TaskCreate,TaskGet,TaskList,TaskUpdate"
+    # A tool the operator already listed is not added twice when the flag turns on.
+    listed = RoleProfile(permission_mode="default", tools="Bash,TaskList")
+    assert on.tools_for(listed, None) == "Bash,TaskList,TaskCreate,TaskGet,TaskUpdate"
+    # No configured tools means no tool list at all, flag on or off.
+    assert on.tools_for(RoleProfile(permission_mode="default"), None) == ""
+
+
+def test_run_stats_batch_flag_defaults_off_and_the_env_turns_it_on() -> None:
+    # Off by default (reports/ahawr-runner-stats-optimization-p2-baseline/batch-design.md): with
+    # the flag off the runner has no POST /v1/runs/batch, so every run route answers as before.
+    assert Settings.from_env({}).run_stats_batch is False
+    on = Settings.from_env({"CLAUDE_RUNNER_RUN_STATS_BATCH": "1"})
+    assert on.run_stats_batch is True
 
 
 def test_qa_complexity_keys_default_off_with_named_thresholds() -> None:
@@ -270,6 +382,45 @@ def test_generic_profile_is_the_fallback_for_unknown_roles() -> None:
     assert "generic" in ROLES
     s = Settings.from_env({})
     assert s.profile("no-such-role") == s.profiles["generic"]
+
+
+def test_neutral_profile_maps_worker_and_read_only_reviewer() -> None:
+    # docs/executor-role-profile.md: one dict shape for every executor. The Worker keeps its
+    # git/secret deny rules, has no allow-list and no toolset, and stays writable because it
+    # does not deny Edit/Write/NotebookEdit.
+    settings = Settings.from_env({})
+    worker = settings.profile("worker")
+    neutral = config.neutral_profile("worker", worker)
+    assert neutral["role"] == "worker"
+    assert neutral["allowed_tools"] == []
+    assert neutral["disallowed_tools"] == worker.disallowed_tools
+    assert neutral["toolset"] == ""
+    assert neutral["extra_instructions"] == ""
+    assert neutral["max_turns"] == 0
+    assert neutral["budget"] == 0.0
+    assert neutral["workdir"] == ""
+    assert neutral["extra_dirs"] == []
+    assert neutral["read_only"] is False
+    # The `Read(<path>)` deny rules become the plain file patterns; the git and Bash rules stay
+    # in disallowed_tools.
+    assert "./.env" in neutral["secret_denylist"]
+    assert "**/.env.production" in neutral["secret_denylist"]
+    assert not any(rule.startswith(("Bash", "Read(")) for rule in neutral["secret_denylist"])
+    assert "Bash(git commit *)" in neutral["disallowed_tools"]
+
+    reviewer = settings.profile("reviewer")
+    neutral_reviewer = config.neutral_profile("reviewer", reviewer)
+    assert neutral_reviewer["role"] == "reviewer"
+    assert neutral_reviewer["allowed_tools"] == reviewer.allowed_tools
+    assert neutral_reviewer["disallowed_tools"] == reviewer.disallowed_tools
+    assert neutral_reviewer["toolset"] == ""
+    assert neutral_reviewer["extra_dirs"] == []
+    assert neutral_reviewer["read_only"] is True
+    # The qa_agent toolset and its capture folder come through as a list and a path.
+    neutral_qa_agent = config.neutral_profile("qa_agent", settings.profile("qa_agent"))
+    assert neutral_qa_agent["toolset"] == ["Read", "Glob", "Grep"]
+    assert neutral_qa_agent["extra_dirs"] == ["/qa-runs"]
+    assert neutral_qa_agent["read_only"] is True
 
 
 def test_ops_store_row_caps_default_to_the_rows_they_used_to_be() -> None:

@@ -1,0 +1,35 @@
+# The provider screen of the runner-owned engine registry: the route the dashboard opens runs
+# BoardProvidersView.open() (board_providers_view.js:300-308), which draws the heading
+# "Providers" and "Back to missions" (board_providers_view.js:289-292), the empty line
+# "No providers yet." (board_providers_view.js:243), "From a template" with one chip per
+# templates row (board_providers_view.js:247-257) and "Blank provider"
+# (board_providers_view.js:253). The blank form is board_providers_form.js build(null, ui): its
+# labels are prov.form.name / prov.form.api / prov.engine / prov.form.url / prov.form.enabled /
+# prov.form.notes (board_i18n_en.json:56) and its buttons are "Save" and "Close"
+# (board_providers_form.js:682, 684).
+# target: dashboard, not app: qa_runner.py:482-484 blocks a scenario with target app when no app
+# handle is given, and qa.py:407-413 runs the shared qa/scenarios files with none
+# (qa/projects.yaml:14-19 keeps ahawr-runner without a ui block on purpose).
+name: the providers screen opens with the Engine select and the template chips
+tags: [ui, settings]
+target: dashboard
+preconditions:
+  fixture: empty
+steps:
+  - open: /static/board.html#board/providers
+    expect:
+      text_visible: ["Providers", "Back to missions", "No providers yet.", "Blank provider", "From a template"]
+      request_2xx: [/api/board/providers, /api/board/providers/import-from-env, /api/board/providers/templates]
+      no_console_error: true
+  # open() auto-opens the first provider of the fixture (board_providers_view.js:308); the empty
+  # fixture has none, so the detail stays emptyDetail and the chips are on screen.
+  - click: "Blank provider"
+    expect:
+      text_visible: ["Name", "Label", "API type", "Engine", "Base URL", "Enabled", "Notes", "Save", "Close"]
+      # engineSelect (board_providers_form.js:131-139) builds no options for an engine-less new
+      # form, so the cli spec block starts hidden (hidden: engine !== BoardProviders.CLI_ENGINE,
+      # board_providers_form.js:207).
+      text_absent:
+        - "The cli engine runs the command of the engine itself, built from the argv template here."
+        - "argv template"
+      no_console_error: true

@@ -1,0 +1,48 @@
+# The opencode row of the providers page comes only from the templates endpoint:
+# board_providers_view.js:57-60 fetches GET /api/board/providers/templates and
+# board_providers_api.py:678-681 answers it with available_templates, which drop the opencode
+# rows while the opencode_engine flag is off (provider_registry.py:62-68, the flag name
+# OPENCODE_ENGINE_FLAG at provider_registry.py:29).
+# The shipped default is OFF: features_defaults.json:41-43 ("opencode_engine":
+# {"enabled": false}), the QA fixture stores no features_json (GET /api/board/features answers
+# features_json "", board_api.py:2565) and features_config.py:120-131 fills every feature from
+# FEATURE_DEFAULTS when the stored text is empty, so the QA stack sees the flag off and the
+# templates endpoint (board_providers_api.py:678-681) drops the OpenCode rows. The flag-off
+# branch is pinned by tests/test_provider_registry.py:289-291
+# (available_templates(opencode_engine_enabled=False) drops the gated rows); this scenario needs
+# no api_put step to reach it, unlike provider-opencodestrata-flag-off.yaml:35-38, and pins the
+# default-off state exactly as shipped.
+# fixture: empty, because the template block (From a template, the chips, Blank provider) is
+# rendered only while no form is open (board_providers_view.js:248-257), and open() auto-opens
+# the first provider (board_providers_view.js:308) while the default fixture has providers
+# (qa/fixtures/default.json), so the empty fixture is the one where the block is visible.
+# shortcut: qa_runner locates click text with get_by_text(text, exact=True) (qa_runner.py:788)
+# and text_absent counts an exact match (:797-799); EXPECTATIONS (qa_runner.py:43-52) has no
+# attribute check, so [data-template="opencode"] (board_providers_form.js:589) is pinned by the
+# chip and its hint, never by the attribute; upgrade when qa_runner reads an attribute.
+# No contract file: the flag changes one option of the existing provider form, no page, popup or
+# reference image is added, and docs/qa-agent.md:18-25 asks a contract only for a picked design.
+name: the providers page offers no opencode template while the opencode_engine default is off
+tags: [ui, settings]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - open: /static/board.html#board/providers
+    expect:
+      text_visible: ["Providers", "No providers yet.", "From a template", "Blank provider"]
+      text_absent: ["opencode"]
+      request_2xx: [/api/board/providers, /api/board/providers/templates]
+      no_console_error: true
+  # Blank provider opens the new form (openForm(""), board_providers_view.js:254), the only form
+  # that carries the template row (board_providers_form.js:699); its engine is empty, so the cli
+  # spec panel is not drawn (hidden: engine !== BoardProviders.CLI_ENGINE,
+  # board_providers_form.js:207).
+  - click: "Blank provider"
+    expect:
+      text_visible: ["Add from template", "Engine"]
+      text_absent: ["The cli engine runs the command of the engine itself, built from the argv template here."]
+      no_console_error: true
+# NOT RUN: qa/projects.yaml has no ui block for ahawr-runner, so the Worker starts no UI app
+# handle for these scenarios (qa_app.py:67 raises "has no ui block to start an app"); the run of
+# this scenario is an operator step that starts the QA stack dashboard.

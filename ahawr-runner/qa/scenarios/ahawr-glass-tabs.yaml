@@ -1,0 +1,249 @@
+# Contract qa/contracts/ahawr-glass-modern-unified-v1/contract.md section "Tab coverage of the
+# glass panes" (C19, C20): route "/", each tab in turn, viewport 1280x800. Reference image:
+# NOT RUN — no png captured; the capture must save tab-coverage-reference.png.
+# Coverage map for every entry of reports/tab-registry.md. The tab bar now sits at
+# dashboard.html:473 (#viewtabs, the registry line 459 has drifted); the sub-view switcher is
+# VIEW_TABS at board_views.js:16-22, clicks routed by navigate() (board_views.js:296-298).
+# Covered by this scenario: the Runs, Missions and Providers top tabs and all five Missions
+# sub-views Projects/Kanban/Lanes/Sprint/Grid.
+# Covered by existing scenarios: the Providers screens and forms (tabs_navigation.yaml,
+# providers_*.yaml, provider-*.yaml); the guard strip #guardstrip (tabs_navigation.yaml C2);
+# the Tasks button and the run task list (run_task_list_*.yaml); the Full Mission Export
+# button (mission-export-*.yaml, export_button.yaml); the legacy queue screen on a bare hash
+# (mission_dependencies_queue_waiting.yaml opens /static/board.html#board); the BoardTabs pages
+# of the open mission: only the launch page is pinned, by save_validation_error_then_persist.yaml
+# and settings_launch_window.yaml (both open /static/board.html#board/m01, text "Edit launch
+# settings"); the feature gates run_mission_from_card and mission_dependencies
+# (board-run-mission.yaml and its siblings board-run-mission-click/-completed/-disabled,
+# mission_dependencies_*.yaml); the responsive rules of the tab bar (responsive_breakpoints.yaml);
+# the settings edit window (settings_launch_window.yaml, board_features_panel.yaml).
+# Part 2 feature-flag and timer bullets (registry lines 87-101): run_mission_from_card and
+# mission_dependencies are pinned by the scenarios above; the refresh timers (board_actions.js:640
+# startAutoRefresh, 10 s at :642; board_views.js:12 REFRESH_MS = 5000, tick started at :393) are
+# what makes the /api/board answers land inside the step window of the sub-view steps below; the
+# "no width-gated views" finding is pinned by responsive_breakpoints.yaml.
+# SKIP queue screen internals (registry lines 73-78: GROUPS, CARD_ORDER, the card href
+# #board/<mission_id>, QUEUE_FILTER_FIELDS, queueIsVisible, the hashchange listener): no clickable
+# element of their own, and the runner vocabulary has no attribute or href expectation
+# (qa_runner.py:43-52) to pin them; the screen itself is driven by the queue scenario above.
+# SKIP the other five BoardTabs pages tasks/think/ready/hist/claude (registry lines 186-191): no
+# scenario clicks them, only the launch page is pinned as above. The routes the board UI never
+# calls (registry lines 206-211: /status, /live-states, /qa/screenshots, /thinking/layout,
+# /queue/reorder, DELETE /queue/{mission_id}, /missions/{id}/export) have no caller, so no step
+# here can drive them.
+# Every row of parts 3 and 4 (registry lines 139-191, 253-356) is the endpoint or template
+# inventory of an entry mapped above: the Providers screens ride on the SKIP of the master-detail
+# page, the Control screens on the SKIP of the Control tab, the Guards screens on the SKIP of the
+# Guards tab, and the inspector endpoint row on the SKIP of the nested tabs.
+# SKIP Guards tab (#tabguards, #guardspane): the button and pane are built only when
+# /api/guards answers the tab flag on (enableGuardsTab dashboard.html:1886-1905, gate comment
+# dashboard.html:1859-1861, flag DASHBOARD_GUARDS_TAB guards.py:180 default False); the QA stack
+# sets no guard env, so the step that would pin it -- click "Guards", text_visible ["Guards"],
+# request_2xx ["/api/guards"], no_console_error -- cannot run: the button never exists and the
+# /api/guards, /api/guards/history and /api/host-actions callers have no UI to drive.
+# SKIP Guards nested views Detail, Cards, Flow, Timelines (view buttons board_guards.js:190,
+# dispatch board_guards.js:168-171), pinned one by one, all behind the same flag gate:
+# SKIP Guards view Detail (detailView board_guards.js:152): the tab is never mounted.
+# SKIP Guards view Cards (cardsView board_guards.js:69, the default view board_guards.js:171):
+# the tab is never mounted.
+# SKIP Guards view Flow (flowView board_guards.js:86, model flowModel board_guards_view.js:115):
+# the tab is never mounted; it renders from the already fetched /api/guards payload, no own API.
+# SKIP Guards view Timelines (the `lanes` view: lanesView board_guards.js:116, model lanes()
+# board_guards_view.js:87): the tab is never mounted.
+# SKIP Control tab (#tabcontrol, #controlpane): a click "Control" step would expect
+# text_visible ["Control"], request_2xx ["/api/board/ops/status"] (board_control.js:13),
+# no_console_error; the <!--ops-tab--> block (dashboard.html:1989-2048, button at 2012) is
+# stripped from the served page unless DASHBOARD_OPS_TAB is on (dashboard.py:264, default False),
+# so neither the button nor the /api/board/ops screens mount in the QA stack.
+# SKIP Providers master-detail screens (open board_providers_view.js:300, form
+# board_providers_view.js:164): they paint inside #boardframe and the runner reads only the main
+# frame (_locate, qa_runner.py:788); only the tab click above is pinned, the extra reads
+# (/api/board/providers/import-from-env, /templates) ride on that click's response set.
+# SKIP run-inspector nested tabs summary/context, summary/content/raw, summary/payload/result/raw
+# and summary/raw (renderInspector, registry lines dashboard.html:1542-1624): the inspector paints
+# its [data-tab] buttons only after a run event is picked (S.pick), the default fixture seeds no
+# runs ("No runs yet."), and the runner has no attribute expectation to pin the button set
+# (qa_runner.py:43-52).
+# SKIP view switch #viewbtn ("View: Auto"): it only toggles the html view-mobile/view-desktop
+# class, which the runner cannot assert; the viewport rules are pinned by
+# responsive_breakpoints.yaml.
+# SKIP timeline panel open/back in the mobile view (button.ov-open / button.ov-back,
+# dashboard.html:1119-1121, 1129-1130): the panel only shows with .mpanel-open on a selected run,
+# the default fixture seeds no runs, and the runner vocabulary has no class expectation
+# (qa_runner.py:43-52).
+# SKIP Providers hidden in read-only mode (dashboard.html:200): no fixture serves the page with
+# html[data-readonly="1"] and the runner vocabulary has no attribute check.
+# shortcut: the runner reads only the main frame (_locate, qa_runner.py:788), so the sub-view
+# headings painted inside #boardframe are invisible from "/"; the five sub-view steps open the
+# board page directly (the views_open_* pattern) and click the .bv-tab buttons in that page's
+# own frame; upgrade when the runner gains a frame-aware locator.
+# Theme switch (T051C): the shell button #theme/themebtn (dashboard.html:447) cycles
+# Auto -> Light -> Dark -> Auto. The keys and the cycle are quoted from the code:
+#   dashboard.html:486   const KEY = "ahawr-dashboard-theme";
+#   dashboard.html:487   const names = ["auto", "light", "dark"];
+#   dashboard.html:513-514  b.onclick = () => { cur = names[(names.indexOf(cur) + 1) % 3];
+#   dashboard.html:499    if (v === "auto") el.removeAttribute("data-theme");
+#                         else el.setAttribute("data-theme", v);
+#   dashboard.html:12-15  the inline read of the same key that seeds html[data-theme] on load.
+# A theme click only rewrites html[data-theme] and the CSS palettes (dashboard.html:62-88); it
+# touches neither #tags nor the run list, so every step below re-asserts the chips and the run
+# pane as still present. No step asserts that the filter or the selection resets.
+# NOT RUN dashboard launch: the exact command attempted was
+# `python -m ahawr_runner.dashboard --host 127.0.0.1 --port 8701` -- NOT RUN, the worker has no
+# container to start and no live stack here. The entry point is established in the repo
+# (pyproject.toml:25 ahawr-dashboard = "ahawr_runner.dashboard:main", docker-compose.yml:428
+# command ["ahawr-dashboard", "--host", "0.0.0.0", "--port", "8701"]), and the QA scenarios
+# spawn the shell themselves (qa_stack.py:336 _spawn_dashboard, called at qa_stack.py:268), so
+# the launch line is not an unknown command: only the manual run of it was not attempted here.
+# NOT RUN health path: GET /health is api.py:610 on the runner app and the runner image probes
+# it (Dockerfile:69). The exact command attempted was
+# `curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8700/health` -- NOT RUN: the
+# runner is not reachable from this worker. It is also not applicable as a request_2xx step in
+# this scenario, which targets the dashboard: that app serves /healthz (dashboard.py:358, the
+# QA stack probes it at qa_stack.py:551) and the page never requests /health, while the
+# recorder matches only requests the page itself makes (qa_runner.py:859-873).
+# NOT RUN the selected run row: no fixture seeds a run (qa/fixtures/default.json carries no
+# runs), so the pane keeps the empty prompts "Select a run." (dashboard.html:479) and
+# "No runs yet." (dashboard.html:886); the step that would pin a real selection,
+# open "/#/source=claude-code&role=worker#run=<id>" (parseRunsHash, dashboard.html:696-715),
+# stays NOT RUN until a fixture seeds a run.
+name: the Runs, Missions and Providers tabs and every Missions sub-view answer their API with no console error
+tags: [ui]
+preconditions:
+  fixture: default
+target: dashboard
+steps:
+  - viewport:
+      width: 1280
+      height: 800
+  - open: "/"
+    expect:
+      # the shell opens on the Runs tab: GET /api/runs seeds the empty list and the tab bar
+      # holds Runs and Missions (dashboard.html:473).
+      text_visible:
+        - "Runs"
+        - "Missions"
+      request_2xx: ["/api/runs"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  - click: "Runs"
+    expect:
+      # the Runs pane is active on load and the shell refetches the list every 3 s
+      # (setInterval(loadRuns, 3000), dashboard.html:1986), so the /api/runs answer lands
+      # inside the step window (qa_runner.py:860-868).
+      text_visible: ["Runs"]
+      request_2xx: ["/api/runs"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  - click: "Missions"
+    expect:
+      # clicking #tabboard loads /static/board.html into #boardframe, whose shared refresh
+      # answers GET /api/board/missions?brief=1 and /queue (board_actions.js:93-94).
+      request_2xx: ["/api/board"]
+      text_visible: ["Runs", "Missions"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  - click: "Providers"
+    expect:
+      # clicking #tabprov loads the Providers page into #boardframe (dashboard.html:1925-1931);
+      # its GETs land in the step's response set (qa_runner.py:860-868 records every frame's
+      # responses), and the heading itself sits in that frame, invisible to the main-frame
+      # locator (qa_runner.py:788), so only the tab label and the API answer are pinned here.
+      text_visible: ["Providers"]
+      request_2xx: ["/api/board/providers"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  - open: /static/board.html#board/view/proj
+    expect:
+      # Projects is the default view (DEFAULT_VIEW, board_views.js:13); a bare #board is
+      # rewritten to it (board_views.js:352).
+      text_visible: ["Projects"]
+      request_2xx: ["/api/board"]
+      no_console_error: true
+  - click: "Kanban"
+    expect:
+      # navigate() redraws from the cached board data; the 5 s tick (REFRESH_MS,
+      # board_views.js:12) refetches /api/board inside the step window.
+      text_visible: ["Kanban"]
+      request_2xx: ["/api/board"]
+      no_console_error: true
+  - click: "Lanes"
+    expect:
+      text_visible: ["Lanes"]
+      request_2xx: ["/api/board"]
+      no_console_error: true
+  - click: "Sprint"
+    expect:
+      text_visible: ["Sprint"]
+      request_2xx: ["/api/board"]
+      no_console_error: true
+  - click: "Grid"
+    expect:
+      text_visible: ["Grid"]
+      request_2xx: ["/api/board"]
+      no_console_error: true
+  # --- the theme switch on the shell: Auto, Light, Dark, then back to Auto ---
+  # Back on the dashboard main frame: #theme/themebtn lives in the shell, not in #boardframe
+  # (dashboard.html:447), and the runner reads only the main frame (qa_runner.py:788). The hash
+  # filter paints the chip row before any run exists (renderTags, dashboard.html:1053-1079), so
+  # the chips are the state that must survive every theme click.
+  - open: "/#/source=claude-code&role=worker"
+    expect:
+      # baseline: the chips, the hint and the run pane, with the label still "Theme: Auto"
+      # (the fresh browser context has no ahawr-dashboard-theme key, so cur starts at auto,
+      # dashboard.html:497).
+      text_visible:
+        - "Theme: Auto"
+        - "2 selected"
+        - "source: claude-code✕"
+        - "role: worker✕"
+        - "clear all"
+        - "Select a run."
+        - "No runs yet."
+      request_2xx: ["/api/runs?limit=150&source=claude-code&role=worker"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # Auto -> Light: the first click cycles names[0] -> names[1] (dashboard.html:513-514) and
+  # writes the key to localStorage (persist, dashboard.html:494-495). The chips and the run pane are
+  # re-asserted as visible, not absent: the theme does not clear the filter or the pane.
+  - click: "Theme: Auto"
+    expect:
+      text_visible:
+        - "Theme: Light"
+        - "2 selected"
+        - "source: claude-code✕"
+        - "role: worker✕"
+        - "clear all"
+        - "Select a run."
+        - "No runs yet."
+      no_console_error: true
+      no_horizontal_scroll: true
+  # Light -> Dark.
+  - click: "Theme: Light"
+    expect:
+      text_visible:
+        - "Theme: Dark"
+        - "2 selected"
+        - "source: claude-code✕"
+        - "role: worker✕"
+        - "clear all"
+        - "Select a run."
+        - "No runs yet."
+      no_console_error: true
+      no_horizontal_scroll: true
+  # Dark -> Auto: the label returns to Auto and the html attribute is dropped (apply,
+  # dashboard.html:499). shortcut: the runner vocabulary has no attribute expectation
+  # (qa_runner.py:43-52), so the presence of html[data-theme="light"] / ["dark"] and its
+  # removal on Auto cannot be pinned here; upgrade when the runner gains an attribute check.
+  - click: "Theme: Dark"
+    expect:
+      text_visible:
+        - "Theme: Auto"
+        - "2 selected"
+        - "source: claude-code✕"
+        - "role: worker✕"
+        - "clear all"
+        - "Select a run."
+        - "No runs yet."
+      no_console_error: true
+      no_horizontal_scroll: true

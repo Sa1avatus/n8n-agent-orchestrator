@@ -1,0 +1,278 @@
+/* Glass Modern look: the approved prototype qa/references/ahawr-glass-modern-filters-missions.html.
+ *
+ * Every rule sits under :root[data-glass="modern"], which glass_flag.js sets from the board flag
+ * glass_modern; with the flag off nothing here matches. The file loads after board.css and
+ * glass.css, so it re-points their tokens (palette, radii, blur) and adds the few structural
+ * rules the tokens cannot carry (page gradient, rounded frame, pill tabs, blurred plates).
+ * Density is kept: paddings and font sizes of the working screens are not changed.
+ */
+
+/* 1. Palette: Light (and Auto on a light system) ------------------------------------- */
+:root[data-glass="modern"]:not([data-theme="dark"]) {
+  --bg: #edf2fb; --bg-2: #e3eaf8; --panel: #ffffff; --hover: #f1f4fb; --sel: #e8e3fb;
+  --line: #dfe4ef; --ink: #1b2740; --muted: #5e6d89; --faint: #667593; --code: #f1f4fa;
+  --accent: #6a4fd6; --accent-2: #247fcb; --accbg: rgba(106, 79, 214, .11);
+  --ok: #168d63; --err: #c84458; --retry: #ad7418; --shadow: rgba(40, 57, 91, .16);
+  --glass-surface: rgba(255, 255, 255, .72);
+  --glass-surface-strong: rgba(255, 255, 255, .9);
+  --glass-surface-subtle: rgba(255, 255, 255, .55);
+  --glass-surface-raised: rgba(255, 255, 255, .8);
+  --glass-surface-overlay: rgba(255, 255, 255, .94);
+  --glass-border: rgba(54, 75, 119, .14);
+  --glass-border-soft: rgba(54, 75, 119, .13);
+  --glass-border-strong: rgba(54, 75, 119, .24);
+  --glass-border-accent: rgba(106, 79, 214, .35);
+  --glass-accent: #6a4fd6; --glass-accent-hover: #5a41c0; --glass-accent-soft: rgba(106, 79, 214, .11);
+  --gm-glow-a: rgba(106, 79, 214, .13); --gm-glow-b: rgba(36, 127, 203, .1);
+  --gm-frame-shadow: 0 22px 60px rgba(40, 57, 91, .16);
+}
+
+/* 2. Palette: Dark (explicit, and Auto on a dark system) ------------------------------ */
+@media (prefers-color-scheme: dark) {
+  :root[data-glass="modern"]:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #090e19; --bg-2: #10182a; --panel: #131c2f; --hover: #1a2640; --sel: #251f4d;
+    --line: rgba(162, 181, 226, .16); --ink: #edf2ff; --muted: #9aa9c4; --faint: #8794ae; --code: #0d1424;
+    --accent: #9a82ff; --accent-2: #65b9ff; --accbg: rgba(154, 130, 255, .16);
+    --ok: #54d6a0; --err: #ff7d89; --retry: #f2bd6a; --shadow: rgba(0, 0, 0, .42);
+    --glass-surface: rgba(19, 28, 47, .78);
+    --glass-surface-strong: rgba(22, 33, 55, .92);
+    --glass-surface-subtle: rgba(26, 38, 62, .58);
+    --glass-surface-raised: rgba(24, 36, 60, .82);
+    --glass-surface-overlay: rgba(22, 33, 55, .96);
+    --glass-border: rgba(162, 181, 226, .16);
+    --glass-border-soft: rgba(162, 181, 226, .15);
+    --glass-border-strong: rgba(177, 196, 240, .26);
+    --glass-border-accent: rgba(154, 130, 255, .4);
+    --glass-accent: #9a82ff; --glass-accent-hover: #b09dff; --glass-accent-soft: rgba(154, 130, 255, .16);
+    --gm-glow-a: rgba(104, 80, 206, .22); --gm-glow-b: rgba(37, 153, 195, .12);
+    --gm-frame-shadow: 0 24px 70px rgba(0, 0, 0, .42);
+  }
+}
+:root[data-glass="modern"][data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #090e19; --bg-2: #10182a; --panel: #131c2f; --hover: #1a2640; --sel: #251f4d;
+  --line: rgba(162, 181, 226, .16); --ink: #edf2ff; --muted: #9aa9c4; --faint: #8794ae; --code: #0d1424;
+  --accent: #9a82ff; --accent-2: #65b9ff; --accbg: rgba(154, 130, 255, .16);
+  --ok: #54d6a0; --err: #ff7d89; --retry: #f2bd6a; --shadow: rgba(0, 0, 0, .42);
+  --glass-surface: rgba(19, 28, 47, .78);
+  --glass-surface-strong: rgba(22, 33, 55, .92);
+  --glass-surface-subtle: rgba(26, 38, 62, .58);
+  --glass-surface-raised: rgba(24, 36, 60, .82);
+  --glass-surface-overlay: rgba(22, 33, 55, .96);
+  --glass-border: rgba(162, 181, 226, .16);
+  --glass-border-soft: rgba(162, 181, 226, .15);
+  --glass-border-strong: rgba(177, 196, 240, .26);
+  --glass-border-accent: rgba(154, 130, 255, .4);
+  --glass-accent: #9a82ff; --glass-accent-hover: #b09dff; --glass-accent-soft: rgba(154, 130, 255, .16);
+  --gm-glow-a: rgba(104, 80, 206, .22); --gm-glow-b: rgba(37, 153, 195, .12);
+  --gm-frame-shadow: 0 24px 70px rgba(0, 0, 0, .42);
+}
+
+/* 3. Scale: rounder corners and real blur -------------------------------------------- */
+:root[data-glass="modern"] {
+  --glass-radius-sm: 10px;
+  --glass-radius: 12px;
+  --glass-radius-lg: 16px;
+  --glass-radius-xl: 20px;
+  --glass-blur-sm: blur(14px);
+  --glass-blur-md: blur(22px);
+  --glass-blur-lg: blur(28px) saturate(145%);
+  --gm-blur: blur(22px);
+  --gm-radius-frame: 20px;
+}
+
+/* 4. Page: gradient glows behind translucent plates ----------------------------------- */
+:root[data-glass="modern"] body {
+  background:
+    radial-gradient(ellipse at 74% 4%, var(--gm-glow-a), transparent 32%),
+    radial-gradient(ellipse at 43% 85%, var(--gm-glow-b), transparent 36%),
+    linear-gradient(135deg, var(--bg), var(--bg-2));
+  background-attachment: fixed;
+}
+/* the board frame shows the page gradient through its own transparent page */
+:root[data-glass="modern"] #boardframe { background: transparent; }
+:root[data-glass="modern"] #boardpane { background: transparent; }
+
+/* 5. Dashboard shell: inset frame, glass sidebar, glass main --------------------------- */
+:root[data-glass="modern"] body { padding: 10px; gap: 0; }
+:root[data-glass="modern"] #side {
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-border);
+  border-right: 0;
+  border-radius: var(--gm-radius-frame) 0 0 var(--gm-radius-frame);
+  backdrop-filter: var(--gm-blur);
+  -webkit-backdrop-filter: var(--gm-blur);
+  box-shadow: var(--gm-frame-shadow);
+  overflow: hidden;
+}
+:root[data-glass="modern"] #main {
+  background: color-mix(in srgb, var(--bg) 34%, transparent);
+  border: 1px solid var(--glass-border);
+  border-radius: 0 var(--gm-radius-frame) var(--gm-radius-frame) 0;
+  box-shadow: var(--gm-frame-shadow);
+  overflow: hidden;
+}
+:root[data-glass="modern"] #side header { border-bottom: 1px solid var(--glass-border); }
+:root[data-glass="modern"] #side h1 { font-weight: 760; letter-spacing: -.02em; }
+:root[data-glass="modern"] #list { border-top: 0; padding: 6px 8px 10px; }
+:root[data-glass="modern"] .item {
+  border: 1px solid transparent;
+  border-radius: 12px;
+  margin: 0 0 4px;
+}
+:root[data-glass="modern"] .item:hover { background: var(--glass-surface-subtle); border-color: var(--glass-border); }
+:root[data-glass="modern"] .item.sel {
+  background: linear-gradient(110deg, var(--accbg), color-mix(in srgb, var(--accent-2) 8%, transparent));
+  border-color: var(--glass-border-accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+:root[data-glass="modern"] .mgroup { border-bottom: 0; }
+
+/* top tab strip of the shell: pill tabs with an accent underline on the active one */
+:root[data-glass="modern"] #viewtabs {
+  background: var(--glass-surface);
+  border-bottom: 1px solid var(--glass-border);
+  backdrop-filter: var(--gm-blur);
+  -webkit-backdrop-filter: var(--gm-blur);
+  padding: 8px 14px;
+  gap: 5px;
+}
+:root[data-glass="modern"] #viewtabs button {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  padding: 7px 13px;
+  transition: background .18s ease, border-color .18s ease, color .18s ease;
+}
+:root[data-glass="modern"] #viewtabs button:hover { background: var(--glass-accent-soft); color: var(--ink); }
+:root[data-glass="modern"] #viewtabs button.on {
+  color: var(--ink);
+  background: var(--accbg);
+  border-color: var(--glass-border-accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* run header, stat chips, exports */
+:root[data-glass="modern"] #head {
+  background: var(--glass-surface);
+  border-bottom: 1px solid var(--glass-border);
+  backdrop-filter: var(--gm-blur);
+  -webkit-backdrop-filter: var(--gm-blur);
+}
+:root[data-glass="modern"] #head h2 { letter-spacing: -.03em; font-weight: 740; }
+:root[data-glass="modern"] .stat {
+  background: var(--glass-surface-raised);
+  border-color: var(--glass-border);
+  border-radius: 12px;
+}
+:root[data-glass="modern"] .exports a,
+:root[data-glass="modern"] .exports button { border-radius: 10px; background: var(--glass-surface-subtle); }
+:root[data-glass="modern"] .exports a:hover,
+:root[data-glass="modern"] .exports button:hover { background: var(--glass-accent-soft); border-color: var(--glass-border-accent); }
+
+/* buttons, inputs, chips: rounded, translucent, accent on hover */
+:root[data-glass="modern"] #theme button,
+:root[data-glass="modern"] .grouprow .gbtn,
+:root[data-glass="modern"] .filtertoggle {
+  border-radius: 10px;
+  background: var(--glass-surface-subtle);
+  border-color: var(--glass-border);
+  transition: background .18s ease, border-color .18s ease, color .18s ease;
+}
+:root[data-glass="modern"] #theme button:hover,
+:root[data-glass="modern"] .grouprow .gbtn:hover,
+:root[data-glass="modern"] .filtertoggle:hover { background: var(--glass-accent-soft); border-color: var(--glass-border-strong); color: var(--ink); }
+:root[data-glass="modern"] .grouprow .gbtn.on,
+:root[data-glass="modern"] .filtertoggle.on { background: var(--accbg); border-color: var(--glass-border-accent); color: var(--ink); }
+:root[data-glass="modern"] .filtertoggle {
+  margin-top: 6px; padding: 4px 10px; font-size: 12px; color: var(--muted); cursor: pointer;
+  border: 1px solid var(--glass-border);
+}
+:root[data-glass="modern"] select,
+:root[data-glass="modern"] input[type=search],
+:root[data-glass="modern"] input[type=text],
+:root[data-glass="modern"] textarea {
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 45%, transparent);
+  border-color: var(--glass-border);
+}
+:root[data-glass="modern"] .tag { border-radius: 999px; background: var(--glass-surface-subtle); border-color: var(--glass-border); padding: 2px 8px; }
+:root[data-glass="modern"] :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+:root[data-glass="modern"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+:root[data-glass="modern"] ::-webkit-scrollbar-thumb { background: var(--glass-border-strong); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
+:root[data-glass="modern"] ::-webkit-scrollbar-track { background: transparent; }
+
+/* panels that float over the run: the task list and the filter plate */
+:root[data-glass="modern"] .run-task-list-panel,
+:root[data-glass="modern"] .filter-panel {
+  background: var(--glass-surface-overlay);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  box-shadow: var(--gm-frame-shadow);
+  backdrop-filter: var(--gm-blur);
+  -webkit-backdrop-filter: var(--gm-blur);
+}
+:root[data-glass="modern"] .filter-panel { margin: 6px 8px 0; box-shadow: none; }
+
+/* 6. Board pages (board.html, shown in the shell frame): transparent page, glass bars and cards */
+:root[data-glass="modern"] #board,
+:root[data-glass="modern"] #boardviews { background: transparent; }
+:root[data-glass="modern"] #boardbar,
+:root[data-glass="modern"] #boardviews {
+  background: var(--glass-surface);
+  border-bottom: 1px solid var(--glass-border);
+  backdrop-filter: var(--gm-blur);
+  -webkit-backdrop-filter: var(--gm-blur);
+}
+:root[data-glass="modern"] #boardviews button,
+:root[data-glass="modern"] #boardviews select,
+:root[data-glass="modern"] #boardviews input {
+  border-radius: 10px;
+  background: var(--glass-surface-subtle);
+  border-color: var(--glass-border);
+}
+:root[data-glass="modern"] #boardviews button:hover { background: var(--glass-accent-soft); }
+:root[data-glass="modern"] #boardviews .bv-tab.on,
+:root[data-glass="modern"] #boardviews .bv-chip.on {
+  background: var(--accbg);
+  border-color: var(--glass-border-accent);
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+:root[data-glass="modern"] .kcol {
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  backdrop-filter: var(--gm-blur);
+  -webkit-backdrop-filter: var(--gm-blur);
+}
+:root[data-glass="modern"] .bv-card {
+  background: var(--glass-surface-raised);
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: border-color .18s ease, background .18s ease, transform .18s ease;
+}
+:root[data-glass="modern"] .bv-card:hover { border-color: var(--glass-border-strong); }
+:root[data-glass="modern"] .bv-card.sel {
+  background: linear-gradient(110deg, var(--accbg), color-mix(in srgb, var(--accent-2) 8%, transparent));
+  border-color: var(--glass-border-accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+:root[data-glass="modern"] .qact,
+:root[data-glass="modern"] .qmove button,
+:root[data-glass="modern"] .qnew { border-radius: 9px; }
+
+/* 7. Accessibility: no blur for people who asked for less effects --------------------- */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-glass="modern"] * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-glass="modern"] * { transition: none !important; }
+}
+@media (forced-colors: active) {
+  :root[data-glass="modern"] * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+}

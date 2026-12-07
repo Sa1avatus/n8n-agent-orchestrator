@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="AHAWR Trajectory — Glass Modern UI concept preview with complete source and role filters">
+<title>AHAWR Trajectory — Glass Modern Preview</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #090e19;
+  --bg-2: #10182a;
+  --panel: rgba(19, 28, 47, .78);
+  --panel-strong: rgba(22, 33, 55, .92);
+  --panel-soft: rgba(26, 38, 62, .58);
+  --line: rgba(162, 181, 226, .15);
+  --line-strong: rgba(177, 196, 240, .24);
+  --ink: #edf2ff;
+  --muted: #9aa9c4;
+  --faint: #71809d;
+  --accent: #9a82ff;
+  --accent-2: #65b9ff;
+  --accent-soft: rgba(154, 130, 255, .15);
+  --ok: #54d6a0;
+  --ok-soft: rgba(84, 214, 160, .14);
+  --warn: #f2bd6a;
+  --err: #ff7d89;
+  --shadow: 0 24px 70px rgba(0, 0, 0, .42);
+  --radius: 16px;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #edf2fb;
+  --bg-2: #e6edfa;
+  --panel: rgba(255, 255, 255, .78);
+  --panel-strong: rgba(255, 255, 255, .94);
+  --panel-soft: rgba(255, 255, 255, .6);
+  --line: rgba(54, 75, 119, .13);
+  --line-strong: rgba(54, 75, 119, .22);
+  --ink: #1b2740;
+  --muted: #5e6d89;
+  --faint: #8290a8;
+  --accent: #7057dc;
+  --accent-2: #247fcb;
+  --accent-soft: rgba(112, 87, 220, .11);
+  --ok: #168d63;
+  --ok-soft: rgba(22, 141, 99, .1);
+  --warn: #ad7418;
+  --err: #c84458;
+  --shadow: 0 22px 60px rgba(40, 57, 91, .16);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  min-height: 100vh; overflow: hidden; color: var(--ink);
+  background:
+    radial-gradient(ellipse at 74% 4%, rgba(104, 80, 206, .22), transparent 32%),
+    radial-gradient(ellipse at 43% 85%, rgba(37, 153, 195, .12), transparent 36%),
+    linear-gradient(135deg, var(--bg), var(--bg-2));
+  font: 13px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.app { height: 100vh; min-height: 620px; display: grid; grid-template-columns: 286px minmax(0, 1fr); gap: 0; padding: 12px; }
+.sidebar {
+  min-width: 0; display: flex; flex-direction: column; gap: 13px; padding: 15px 12px;
+  background: var(--panel); border: 1px solid var(--line); border-right: 0;
+  border-radius: 20px 0 0 20px; backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+  box-shadow: var(--shadow); overflow: hidden;
+}
+.brand-row { display: flex; align-items: center; gap: 10px; padding: 1px 6px 11px; border-bottom: 1px solid var(--line); }
+.brand-mark { width: 34px; height: 34px; display:grid; place-items:center; border-radius: 11px; color:white; font-weight:850; font-size:18px; background: linear-gradient(140deg,#a78bfa,#5d78e8 58%,#4ebdd0); box-shadow: 0 8px 24px rgba(121,102,230,.3); }
+.brand-name { font-weight: 760; letter-spacing: -.35px; font-size: 16px; }
+.brand-name small { display:block; font-size:10px; font-weight:500; color:var(--muted); letter-spacing:.06em; margin-top:-1px; }
+.side-tools { display:flex; gap:7px; }
+.pill-button, .icon-button, .nav-link, .tab, .filter-toggle, .task-trigger {
+  border: 1px solid var(--line); background: var(--panel-soft); color:var(--muted); border-radius:10px;
+  transition: background .18s ease, border-color .18s ease, color .18s ease, transform .18s ease;
+}
+.pill-button { padding:6px 9px; font-size:11px; flex:1; }
+.pill-button:hover, .icon-button:hover, .nav-link:hover, .tab:hover, .filter-toggle:hover { background:var(--accent-soft); border-color:var(--line-strong); color:var(--ink); }
+.provider-strip { display:flex; align-items:center; gap:11px; padding:0 7px; height:28px; color:var(--muted); }
+.provider-dot { width:19px; height:19px; border-radius:6px; display:grid; place-items:center; font-size:12px; font-weight:800; background:var(--panel-soft); border:1px solid var(--line); }
+.provider-dot.claude { color:#ef9b74; } .provider-dot.hermes { color:#e9c36b; } .provider-dot.codex { color:#57d6a7; } .provider-dot.deepseek { color:#8ca7ff; }
+.search-wrap { display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:11px; border:1px solid var(--line); background:rgba(4,10,22,.14); color:var(--muted); }
+.search-wrap input { width:100%; min-width:0; border:0; outline:0; background:transparent; color:var(--ink); font-size:12px; }
+.search-wrap input::placeholder { color:var(--faint); }
+.side-section-label { padding:2px 7px 0; display:flex; align-items:center; justify-content:space-between; color:var(--faint); text-transform:uppercase; font-size:9px; letter-spacing:.12em; font-weight:750; }
+.side-section-label span:last-child { font:10px var(--mono); letter-spacing:0; }
+.run-list { min-height:0; overflow:auto; margin:0 -4px; padding:0 4px 8px; scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent; }
+.run-item { width:100%; display:block; text-align:left; padding:10px 10px 9px; margin:0 0 5px; border:1px solid transparent; border-radius:12px; background:transparent; color:var(--ink); }
+.run-item:hover { background:var(--panel-soft); border-color:var(--line); }
+.run-item.selected { background:linear-gradient(110deg,rgba(139,113,245,.22),rgba(74,146,210,.09)); border-color:rgba(151,133,255,.32); box-shadow:inset 3px 0 0 var(--accent); }
+.run-title { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px; font-weight:640; }
+.run-meta { display:flex; align-items:center; gap:7px; margin-top:6px; color:var(--muted); font-size:10px; }
+.run-meta .elapsed { margin-left:auto; font-family:var(--mono); color:var(--faint); }
+.state-dot { width:7px; height:7px; border-radius:50%; background:var(--ok); box-shadow:0 0 0 3px var(--ok-soft); }
+.state-dot.running { background:var(--accent-2); box-shadow:0 0 0 3px rgba(101,185,255,.14); }
+.state-dot.review { background:var(--warn); box-shadow:0 0 0 3px rgba(242,189,106,.12); }
+.main-shell { display:flex; min-width:0; flex-direction:column; overflow:hidden; border:1px solid var(--line); border-radius:0 20px 20px 0; background:rgba(10,16,30,.28); box-shadow:var(--shadow); }
+.topbar { height:58px; flex:none; display:flex; align-items:center; justify-content:space-between; gap:14px; padding:0 20px; background:var(--panel); border-bottom:1px solid var(--line); backdrop-filter:blur(22px); }
+.nav { display:flex; align-items:center; gap:5px; min-width:0; }
+.nav-link { padding:8px 13px; font-size:12px; border-color:transparent; background:transparent; }
+.nav-link.active { color:var(--ink); background:var(--accent-soft); border-color:rgba(154,130,255,.2); box-shadow:inset 0 -2px 0 var(--accent); }
+.top-actions { display:flex; align-items:center; gap:8px; }
+.top-status { display:flex; align-items:center; gap:7px; color:var(--muted); font-size:11px; padding:6px 10px; border:1px solid var(--line); border-radius:999px; background:var(--panel-soft); }
+.top-status .state-dot { width:6px; height:6px; }
+.icon-button { width:33px; height:33px; display:grid; place-items:center; font-size:15px; }
+.workspace { min-height:0; overflow:auto; padding:20px 400px 34px 22px; scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent; }
+.run-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; margin-bottom:14px; }
+.breadcrumb { color:var(--faint); font-size:10px; margin-bottom:7px; }
+h1 { margin:0; max-width:900px; font-size:clamp(18px,1.55vw,23px); line-height:1.26; letter-spacing:-.045em; font-weight:740; }
+.run-subtitle { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin-top:9px; color:var(--muted); font-size:11px; }
+.run-subtitle .live { color:var(--ok); font-weight:650; display:flex; align-items:center; gap:7px; }
+.code { color:var(--accent-2); font-family:var(--mono); }
+.task-trigger { flex:none; padding:8px 11px; color:var(--ink); font-size:11px; background:linear-gradient(120deg,rgba(154,130,255,.2),rgba(101,185,255,.13)); border-color:rgba(154,130,255,.3); }
+.task-trigger strong { color:var(--accent-2); margin-left:4px; }
+.metric-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; margin:16px 0 14px; }
+.metric { min-width:0; padding:10px 11px; border:1px solid var(--line); border-radius:13px; background:var(--panel); backdrop-filter:blur(14px); }
+.metric .label { color:var(--faint); font-size:9px; text-transform:uppercase; letter-spacing:.1em; font-weight:750; }
+.metric .value { margin-top:4px; font-size:14px; font-weight:720; letter-spacing:-.025em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.metric .hint { color:var(--muted); font-size:9px; margin-top:1px; }
+.filters { display:flex; align-items:center; gap:7px; border-bottom:1px solid var(--line); padding:3px 0 12px; margin-bottom:13px; }
+.filter-toggle { display:flex; align-items:center; gap:6px; padding:5px 9px; font-size:10px; }
+.filter-toggle.on { color:var(--ink); background:var(--accent-soft); border-color:rgba(154,130,255,.24); }
+.check { width:12px; height:12px; border-radius:3px; border:1px solid var(--muted); display:grid; place-items:center; font-size:9px; }
+.filter-toggle.on .check { color:white; background:var(--accent); border-color:var(--accent); }
+.section-title { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:17px 0 9px; }
+.section-title h2 { margin:0; font-size:12px; font-weight:700; letter-spacing:-.01em; }
+.section-title span { color:var(--faint); font-size:10px; }
+.timeline-card { padding:13px 15px 10px; border:1px solid var(--line); border-radius:15px; background:var(--panel); backdrop-filter:blur(16px); }
+.timeline-head { display:flex; justify-content:space-between; align-items:center; color:var(--muted); font-size:10px; margin-bottom:12px; }
+.lanes { display:grid; grid-template-columns:50px minmax(0,1fr); gap:7px 12px; align-items:center; }
+.lane-label { color:var(--muted); font-size:10px; }
+.lane { height:11px; display:flex; gap:3px; align-items:stretch; min-width:0; }
+.segment { border-radius:4px; min-width:3px; background:linear-gradient(90deg,#7b61d6,#b18aff); box-shadow:0 0 13px rgba(154,130,255,.17); }
+.segment.orange { background:linear-gradient(90deg,#c87b3b,#f2b05f); box-shadow:0 0 11px rgba(242,176,95,.12); }
+.segment.cyan { background:linear-gradient(90deg,#327ca7,#63c8e4); }
+.timeline-foot { display:flex; justify-content:space-between; margin:10px 0 0 62px; color:var(--faint); font:10px var(--mono); }
+.event-list { border:1px solid var(--line); border-radius:15px; overflow:hidden; background:rgba(12,19,34,.38); }
+.event-row { display:grid; grid-template-columns:65px 60px minmax(0,1fr); align-items:center; gap:9px; min-height:43px; padding:7px 12px; border-bottom:1px solid var(--line); }
+.event-row:last-child { border-bottom:0; }
+.event-time { color:var(--faint); font:10px var(--mono); white-space:nowrap; }
+.event-kind { justify-self:start; min-width:53px; text-align:center; border-radius:6px; padding:3px 6px; font-size:9px; font-weight:780; letter-spacing:.06em; }
+.event-kind.think { color:#c4a6ff; background:rgba(137,92,214,.2); }
+.event-kind.tool { color:#f4bd72; background:rgba(206,127,42,.18); }
+.event-kind.assistant { color:#82caff; background:rgba(70,145,207,.18); }
+.event-copy { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:var(--ink); font-size:11px; }
+.event-copy em { color:var(--muted); font-style:italic; }
+.report-card { margin-top:13px; border:1px solid rgba(103,177,238,.32); border-radius:15px; background:linear-gradient(135deg,rgba(40,88,132,.14),var(--panel)); overflow:hidden; }
+.report-head { display:flex; align-items:center; gap:8px; padding:8px 13px; border-bottom:1px solid var(--line); color:var(--accent-2); font:10px var(--mono); }
+.report-body { padding:12px 14px 14px; font-size:11px; line-height:1.7; color:var(--muted); }
+.report-body strong { color:var(--ink); font-size:11px; }
+.report-body code { color:var(--accent-2); font:10px var(--mono); }
+.task-panel {
+  position:fixed; z-index:20; top:84px; right:27px; width:360px; max-width:calc(100vw - 32px); max-height:calc(100vh - 105px);
+  display:flex; flex-direction:column; overflow:hidden; border:1px solid rgba(180,172,255,.27); border-radius:19px;
+  background:linear-gradient(145deg,rgba(34,45,79,.92),rgba(10,23,43,.91));
+  box-shadow:0 24px 72px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.1), 0 0 35px rgba(119,100,217,.11);
+  backdrop-filter:blur(28px) saturate(145%); -webkit-backdrop-filter:blur(28px) saturate(145%);
+  animation:panel-in .28s ease-out both;
+}
+:root[data-theme="light"] .task-panel { background:linear-gradient(145deg,rgba(255,255,255,.95),rgba(235,242,255,.92)); border-color:rgba(112,87,220,.22); }
+@keyframes panel-in { from { opacity:0; transform:translateY(-8px) scale(.985); } to { opacity:1; transform:translateY(0) scale(1); } }
+.task-panel.collapsed { max-height:none; }
+.task-header { padding:14px 15px 12px; border-bottom:1px solid var(--line); }
+.task-title-row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.task-title-wrap { display:flex; align-items:center; gap:9px; min-width:0; }
+.task-icon { width:29px; height:29px; display:grid; place-items:center; flex:none; border:1px solid rgba(154,130,255,.25); border-radius:10px; background:var(--accent-soft); color:var(--accent); font-size:14px; }
+.task-title { font-weight:730; font-size:13px; letter-spacing:-.01em; }
+.synced { display:inline-flex; align-items:center; gap:5px; border:1px solid rgba(84,214,160,.22); border-radius:999px; padding:4px 8px; background:var(--ok-soft); color:var(--ok); font-size:9px; font-weight:750; }
+.synced-dot { width:6px; height:6px; border-radius:50%; background:var(--ok); box-shadow:0 0 8px rgba(84,214,160,.6); }
+.panel-actions { display:flex; align-items:center; gap:4px; }
+.panel-actions .icon-button { width:27px; height:27px; border-radius:8px; border-color:transparent; background:transparent; }
+.task-summary { display:flex; align-items:baseline; justify-content:space-between; margin:12px 0 8px; gap:10px; }
+.task-summary strong { font-size:12px; font-weight:720; }
+.task-summary span { color:var(--ok); font:700 11px var(--mono); }
+.progress-track { height:6px; border-radius:999px; overflow:hidden; background:rgba(129,147,180,.19); box-shadow:inset 0 1px 2px rgba(0,0,0,.15); }
+.progress-fill { width:100%; height:100%; border-radius:inherit; background:linear-gradient(90deg,#44c68f,#6fe3b0); box-shadow:0 0 13px rgba(84,214,160,.3); }
+.task-body { min-height:0; overflow:auto; padding:4px 10px 7px; scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent; }
+.task-card { display:grid; grid-template-columns:25px minmax(0,1fr); gap:9px; padding:11px 7px; border-bottom:1px solid var(--line); background:linear-gradient(90deg,rgba(255,255,255,.018),transparent 80%); }
+.task-card:last-child { border-bottom:0; }
+.task-check { width:21px; height:21px; display:grid; place-items:center; margin-top:1px; border-radius:50%; color:#082b21; background:linear-gradient(145deg,#79e8b9,#40c88f); box-shadow:0 0 14px rgba(84,214,160,.17); font-size:12px; font-weight:850; }
+.task-content { min-width:0; }
+.task-meta { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px; }
+.task-number { color:var(--faint); font:700 9px var(--mono); letter-spacing:.08em; }
+.task-status { color:var(--ok); background:var(--ok-soft); border:1px solid rgba(84,214,160,.2); border-radius:999px; padding:2px 7px; font-size:8px; font-weight:780; text-transform:uppercase; letter-spacing:.06em; }
+.task-name { margin:0; font-size:11px; line-height:1.45; font-weight:640; color:var(--ink); }
+.task-card.completed .task-name { text-decoration:line-through; text-decoration-color:var(--faint); color:var(--muted); }
+.task-description { margin:4px 0 0; color:var(--muted); font-size:10.5px; line-height:1.5; }
+.task-footer { padding:9px 14px; display:flex; align-items:center; justify-content:space-between; gap:8px; border-top:1px solid var(--line); color:var(--muted); font-size:9px; background:rgba(8,14,28,.12); }
+.task-footer span { display:flex; align-items:center; gap:6px; }
+.task-panel.collapsed .task-summary, .task-panel.collapsed .progress-track, .task-panel.collapsed .task-body, .task-panel.collapsed .task-footer { display:none; }
+.task-panel.collapsed .task-header { border-bottom:0; padding-bottom:14px; }
+.task-panel.collapsed .task-title-row { min-height:29px; }
+.toast { position:fixed; z-index:50; bottom:20px; left:50%; transform:translateX(-50%); border:1px solid var(--line-strong); border-radius:12px; padding:9px 13px; color:var(--ink); background:var(--panel-strong); box-shadow:var(--shadow); opacity:0; pointer-events:none; transition:opacity .2s; backdrop-filter:blur(18px); font-size:11px; }
+.toast.show { opacity:1; }
+@media (max-width:1320px) {
+  .app { grid-template-columns:250px minmax(0,1fr); }
+  .metric-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .task-panel { width:330px; right:22px; }
+  .workspace { padding-left:17px; padding-right:355px; }
+}
+@media (max-width:980px) {
+  .app { grid-template-columns:218px minmax(0,1fr); padding:8px; }
+  .sidebar { padding:12px 9px; }
+  .task-panel { width:310px; right:16px; top:80px; }
+  .topbar { padding:0 13px; }
+  .nav-link { padding:7px 9px; }
+}
+@media (max-width:760px) {
+  body { overflow:auto; }
+  .app { min-height:100vh; height:auto; display:block; padding:7px; }
+  .sidebar { display:none; }
+  .main-shell { min-height:calc(100vh - 14px); border-radius:17px; }
+  .topbar { height:52px; border-radius:16px 16px 0 0; }
+  .nav { gap:1px; }
+  .nav-link { padding:7px 8px; font-size:11px; }
+  .top-status { display:none; }
+  .workspace { overflow:visible; padding:15px 12px 340px; }
+  .run-heading { gap:10px; }
+  h1 { font-size:18px; }
+  .metric-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .task-panel { position:fixed; top:auto; bottom:12px; right:12px; left:12px; width:auto; max-width:none; max-height:42vh; border-radius:17px; }
+  .task-panel.collapsed { bottom:12px; }
+  .task-header { padding:10px 12px; }
+  .task-summary { margin:8px 0 6px; }
+  .task-body { padding:2px 8px 5px; }
+  .task-card { padding:8px 6px; }
+  .task-footer { padding:7px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; transition-duration:.01ms !important; }
+}
+
+/* Glass Modern: run filters and mission grouping */
+.filter-panel{border:1px solid var(--line);border-radius:14px;background:var(--panel-soft);backdrop-filter:blur(18px);padding:10px;margin-top:1px}
+.filter-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}
+.filter-panel-title{font-size:11px;font-weight:740;letter-spacing:.02em}
+.filter-count{font:10px var(--mono);color:var(--accent-2);border:1px solid var(--line);border-radius:99px;padding:2px 7px}
+.filter-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.filter-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.filter-field label{font-size:9px;color:var(--faint);font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.filter-field select,.filter-field input{width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;background:rgba(5,11,24,.22);color:var(--ink);padding:6px 7px;font:11px inherit}
+:root[data-theme="light"] .filter-field select,:root[data-theme="light"] .filter-field input{background:rgba(255,255,255,.72)}
+.filter-actions{display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:8px}
+.filter-reset{border:0;background:transparent;color:var(--accent-2);font-size:10px;padding:4px 2px}
+.filter-summary{font-size:9px;color:var(--muted)}
+.group-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 2px 7px}
+.group-label{font-size:9px;color:var(--faint);text-transform:uppercase;letter-spacing:.1em;font-weight:750}
+.group-switch{display:flex;padding:2px;border:1px solid var(--line);border-radius:9px;background:var(--panel-soft);gap:2px}
+.group-switch button{border:0;background:transparent;color:var(--muted);font-size:9px;padding:5px 7px;border-radius:7px}
+.group-switch button.active{background:var(--accent-soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.mission-group{border:1px solid var(--line);border-radius:12px;background:rgba(8,15,29,.12);margin:0 0 8px;overflow:hidden}
+.mission-group-head{width:100%;display:flex;align-items:center;gap:7px;padding:9px 9px;border:0;background:transparent;color:var(--ink);text-align:left}
+.mission-group-head:hover{background:var(--panel-soft)}
+.mission-glyph{width:22px;height:22px;flex:none;display:grid;place-items:center;border-radius:7px;background:var(--accent-soft);color:var(--accent-2);font-size:11px}
+.mission-group-name{min-width:0;flex:1;font-size:10px;font-weight:700;line-height:1.3}
+.mission-group-meta{display:block;color:var(--muted);font-size:9px;font-weight:450;margin-top:2px}
+.mission-group-count{flex:none;color:var(--faint);font:9px var(--mono)}
+.mission-group-body{padding:0 5px 4px;border-top:1px solid var(--line)}
+.mission-group.collapsed .mission-group-body{display:none}
+.mission-group .run-item{margin:4px 0 0;padding:8px 8px}
+.mission-group .run-title{font-size:10.5px}
+.mission-group .run-meta{font-size:9px;margin-top:4px}
+.run-list.flat .mission-group{border:0;background:transparent;margin:0}
+.run-list.flat .mission-group-head{display:none}
+.run-list.flat .mission-group-body{display:contents;border:0;padding:0}
+.run-list.flat .run-item{margin-bottom:5px}
+.filter-empty{padding:18px 8px;text-align:center;color:var(--muted);font-size:11px}
+@media(max-width:760px){.filter-grid{grid-template-columns:1fr 1fr}.filter-panel{margin-bottom:2px}.group-toolbar{padding-top:5px}}
+
+
+/* ===== Visual refinement pass ===== */
+:root{--sans:"Geist",Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--edge:inset 0 1px 0 rgba(255,255,255,.07)}
+body{font:14px/1.5 var(--sans);font-variant-numeric:tabular-nums}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;filter:blur(30px);background:radial-gradient(420px 420px at 18% 22%,rgba(122,92,255,.32),transparent 70%),radial-gradient(520px 520px at 62% 78%,rgba(40,170,210,.2),transparent 70%),radial-gradient(360px 360px at 92% 12%,rgba(236,120,170,.12),transparent 70%)}
+:root[data-theme="light"] body::before{opacity:.5}
+.sidebar,.main-shell{box-shadow:var(--shadow),var(--edge)}
+svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.search-wrap span,.icon-button,.task-icon{display:grid;place-items:center}
+.brand-name{font-size:17px}.brand-name small{font-size:11px;letter-spacing:.04em}
+.pill-button{font-size:12px;padding:7px 10px}.search-wrap input{font-size:13px}
+.side-section-label,.group-label,.metric .label{text-transform:none;letter-spacing:0;font-size:11.5px;font-weight:600;color:var(--muted)}
+.filter-field label{text-transform:none;letter-spacing:0;font-size:11px;font-weight:500;color:var(--faint)}
+.filter-field select,.filter-field input{font-size:12.5px;padding:7px 9px}
+.filter-panel{padding:0}
+.filter-panel>summary{list-style:none;cursor:pointer;padding:10px 12px;margin:0}
+.filter-panel>summary::-webkit-details-marker{display:none}
+.filter-panel>summary::after{content:"";width:6px;height:6px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-3px 2px 0 4px;transition:transform .2s}
+.filter-panel[open]>summary::after{transform:rotate(-135deg);margin-top:3px}
+.filter-panel[open]>summary{border-bottom:1px solid var(--line);margin-bottom:10px}
+.filter-panel-title{flex:1;font-size:12.5px;letter-spacing:0}
+.filter-panel>.filter-grid,.filter-panel>.filter-actions{margin-left:12px;margin-right:12px}
+.filter-panel>.filter-actions{margin-bottom:11px}
+.filter-summary,.filter-reset{font-size:11px}
+.run-title{font-size:13px;line-height:1.35;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.mission-group .run-title,.mission-group-name{font-size:12.5px}
+.run-meta{font-size:11.5px}.mission-group .run-meta,.mission-group-meta,.mission-group-count,.side-section-label span:last-child{font-size:11px}
+.run-item.selected{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent)}
+.state-dot.running{animation:pulse 2s ease-out infinite}
+@keyframes pulse{from{box-shadow:0 0 0 0 rgba(101,185,255,.55)}to{box-shadow:0 0 0 7px rgba(101,185,255,0)}}
+.nav-link{font-size:13px}.top-status{font-size:12px}
+.breadcrumb{font-size:12px}
+h1{font-size:clamp(22px,1.9vw,28px);line-height:1.2;letter-spacing:-.03em;font-weight:650;max-width:26em}
+.run-subtitle{font-size:12.5px;gap:8px 14px;margin-top:12px}
+.run-subtitle .live{color:var(--accent-2);background:rgba(101,185,255,.12);border:1px solid rgba(101,185,255,.25);padding:3px 10px;border-radius:99px}
+.task-trigger{font-size:12.5px;padding:9px 13px}
+.metric-grid{gap:1px;background:var(--line);border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:var(--edge);margin:20px 0 16px}
+.metric{border:0;border-radius:0;background:var(--panel-strong);backdrop-filter:none;padding:13px 16px}
+.metric .value{font-size:20px;font-weight:600;letter-spacing:-.03em;margin-top:5px}
+.metric .hint{font-size:11.5px;color:var(--faint)}
+.filter-toggle{font-size:12px;padding:6px 11px}.filters span[style]{font-size:12px!important}
+.section-title h2{font-size:14px;font-weight:650}.section-title span{font-size:12px}
+.timeline-card{padding:16px 18px 12px;border-radius:16px;box-shadow:var(--edge)}
+.timeline-head,.lane-label{font-size:12px}
+.lanes{grid-template-columns:52px minmax(0,1fr);gap:9px 14px;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--line) calc(10% - 1px) 10%) 66px 0/calc(100% - 66px) 100% no-repeat}
+.lane{height:16px}
+.segment{border-radius:5px;box-shadow:none;background:var(--accent);opacity:.88}
+.segment.orange{background:#e8a860}.segment.cyan{background:#5cb8dd}
+.timeline-foot{font-size:11.5px;margin-left:66px}
+.event-list{border-radius:16px;background:var(--panel-soft);box-shadow:var(--edge)}
+.event-row{grid-template-columns:70px 86px minmax(0,1fr);gap:12px;min-height:48px;padding:9px 16px}
+.event-time{font-size:11.5px}
+.event-kind{min-width:0;padding:3px 10px;border-radius:99px;font-size:11.5px;font-weight:600;letter-spacing:0}
+.event-copy{font-size:13px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.event-row[data-kind="tool"] .event-copy{font:12px/1.5 var(--mono);color:var(--muted)}
+.report-card{border-radius:16px;box-shadow:var(--edge)}
+.report-head{font-size:12px;padding:10px 16px}
+.report-body{font-size:13.5px;line-height:1.7;padding:14px 18px 18px;color:var(--ink);max-width:78ch}
+.report-body strong{font-size:13.5px;font-weight:650}
+.report-body b{font:500 12.5px var(--mono);color:var(--accent-2)}.report-body code{font-size:12.5px}
+.task-title{font-size:14.5px}.synced{font-size:11px}.task-summary strong{font-size:13px}.task-summary span{font-size:12px}
+.task-number{font-size:11px;letter-spacing:0;font-weight:500}
+.task-name{font-size:13px}.task-description{font-size:12px}
+.task-card.completed .task-name{text-decoration:none;color:var(--ink)}
+.task-card.completed .task-status{display:none}
+.task-footer{font-size:11.5px}.toast{font-size:12.5px}
+@media (min-width:1181px){
+  .app{grid-template-columns:286px minmax(0,1fr) 340px}
+  .app:has(#taskPanel[hidden]){grid-template-columns:286px minmax(0,1fr)}
+  .main-shell{border-radius:0;border-right:0}
+  .app:has(#taskPanel[hidden]) .main-shell{border-radius:0 20px 20px 0;border-right:1px solid var(--line)}
+  .workspace{padding:22px 28px 36px}
+  .task-panel{position:static;width:auto;max-width:none;max-height:none;border-radius:0 20px 20px 0;animation:none;background:var(--panel);border-color:var(--line);box-shadow:var(--shadow),var(--edge)}
+}
+@media (prefers-reduced-motion:reduce){.state-dot.running{animation:none}}
+
+/* ===== Other views ===== */
+.wide{padding:22px 28px 36px!important}
+.mono{font-family:var(--mono)}.dim{color:var(--muted)}
+.vh{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:0 0 14px}
+.vh h1{font-size:24px;max-width:none;margin:0}
+.sh{margin:0 0 10px;font-size:14px;font-weight:650}
+.note{color:var(--muted);font-size:12.5px;margin:0 0 14px}
+.seg{display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:11px;background:var(--panel-soft)}
+.seg button{border:0;background:transparent;color:var(--muted);padding:6px 13px;border-radius:8px;font-size:13px}
+.seg button.on{background:var(--accent-soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{border:1px solid var(--line);background:var(--panel-soft);color:var(--muted);border-radius:99px;padding:4px 11px;font-size:12px}
+.chip.on{color:var(--ink);background:var(--accent-soft);border-color:rgba(154,130,255,.3)}
+.card{border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:var(--edge);padding:14px 16px}
+.cols{display:grid;gap:10px;align-items:start}
+.col{border:1px solid var(--line);border-radius:14px;background:var(--panel-soft);padding:10px}
+.col>h3{margin:0 0 9px;font-size:13px;font-weight:650;display:flex;justify-content:space-between}
+.col>h3 span{color:var(--faint);font:12px var(--mono)}
+.lh{font-size:12.5px;color:var(--muted);margin:0 0 8px;font-weight:600}
+.mc{border:1px solid var(--line);border-radius:11px;background:var(--panel-strong);padding:11px 12px;margin-bottom:8px}
+.mc b{display:block;font-size:13px;line-height:1.35;font-weight:600}
+.mc small{display:block;color:var(--muted);font:11.5px var(--mono);margin-top:6px}
+.mc.dis b{color:var(--accent)}.mc.sel{border-color:var(--accent);background:var(--accent-soft)}
+.bar{height:6px;border-radius:9px;background:rgba(129,147,180,.2);overflow:hidden;display:flex;margin-top:9px}
+.bar i{display:block;height:100%}.s-ok{background:var(--ok)}.s-pu{background:var(--accent)}.s-bl{background:var(--accent-2)}
+.prow{display:grid;grid-template-columns:200px 1fr repeat(4,90px);gap:16px;align-items:center;margin-bottom:8px}
+.prow>b{font-size:14px}.prow small{display:block;color:var(--faint);font-size:11.5px;margin-top:5px}.prow .v{font:500 14px var(--mono)}
+.tg{font-size:11.5px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);background:var(--panel-soft);color:var(--muted)}
+.tg.ok{color:var(--ok);background:var(--ok-soft);border-color:rgba(84,214,160,.25)}.tg.dis{color:var(--accent);background:var(--accent-soft);border-color:rgba(154,130,255,.25)}
+.tk{border-radius:9px;padding:8px 10px;margin-bottom:6px;font-size:12px;line-height:1.4;border:1px solid var(--line)}
+.tk b{font:600 12px var(--mono);margin-right:6px}
+.tk.w{background:rgba(242,189,106,.1);border-color:rgba(242,189,106,.25)}.tk.i{background:rgba(101,185,255,.1);border-color:rgba(101,185,255,.28)}.tk.a{background:var(--ok-soft);border-color:rgba(84,214,160,.25)}
+.sp{display:grid;grid-template-columns:240px 1fr 260px;gap:12px;align-items:start}
+.st{margin-bottom:10px}.st small{color:var(--muted)}.st b{display:block;font-size:20px;margin-top:4px;font-weight:600}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}.tbl th{text-align:left;color:var(--faint);font-weight:500;padding:9px 12px;border-bottom:1px solid var(--line)}
+.tbl td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:middle}.tbl td.n{text-align:right;font-family:var(--mono)}.tbl tr:hover td{background:var(--panel-soft)}
+.split{display:grid;grid-template-columns:230px 1fr;gap:14px;align-items:start}.two{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}
+.lst button:not(.btn){display:block;width:100%;text-align:left;border:1px solid transparent;border-radius:10px;background:transparent;padding:9px 11px;margin-bottom:3px;color:var(--ink);font-size:13px}
+.lst button small{display:block;color:var(--faint);font-size:11.5px}.lst button.on{background:var(--accent-soft);border-color:rgba(154,130,255,.25)}
+.state-dot.off{background:var(--faint);box-shadow:none}
+.fld{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}.fld label{color:var(--muted);font-size:12px}
+.fld input,.fld select,.fld textarea{border:1px solid var(--line);border-radius:9px;background:rgba(5,11,24,.22);color:var(--ink);padding:9px 11px;font:13px var(--sans)}
+:root[data-theme="light"] .fld input,:root[data-theme="light"] .fld select,:root[data-theme="light"] .fld textarea{background:rgba(255,255,255,.72)}
+.btn{border:1px solid var(--line);background:var(--panel-soft);color:var(--ink);border-radius:9px;padding:7px 13px;font-size:13px}
+.btn:hover:not(:disabled){background:var(--accent-soft);border-color:var(--line-strong)}.btn:disabled{opacity:.4;cursor:default}
+.btn.pri{background:linear-gradient(120deg,#8a73f0,#5f8de8);border-color:transparent;color:#fff}.btn.dng{color:var(--err);border-color:rgba(255,125,137,.35)}
+.sw{width:40px;height:23px;border-radius:99px;background:var(--accent);position:relative;border:0}
+.sw::after{content:"";position:absolute;top:3px;left:20px;width:17px;height:17px;border-radius:50%;background:#fff;transition:left .2s}.sw.off{background:rgba(129,147,180,.35)}.sw.off::after{left:3px}
+.kv{display:flex;align-items:center;gap:24px;padding:9px 0;border-bottom:1px solid var(--line)}.kv:last-child{border:0}.kv>:first-child{min-width:140px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 22px}
+.big{font-size:32px;font-weight:600;margin:4px 0}
+.hb{display:grid;grid-template-columns:repeat(48,1fr);gap:3px;margin-top:12px}.hb i{height:18px;border-radius:3px;background:var(--ok)}
+@media(max-width:1100px){.sp,.split,.two{grid-template-columns:1fr}.prow{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" aria-label="Run navigation">
+    <div class="brand-row">
+      <div class="brand-mark">A</div>
+      <div class="brand-name">AHAWR <small>TRAJECTORY</small></div>
+    </div>
+    <div class="side-tools">
+      <button class="pill-button" id="themeToggle">Theme: Dark</button>
+      <button class="pill-button" id="viewToggle">View: Auto</button>
+    </div>
+    <div class="provider-strip" aria-label="Provider status">
+      <span class="provider-dot claude" title="Claude Code">✳</span><span class="provider-dot hermes" title="Hermes">✣</span><span class="provider-dot codex" title="Codex">◎</span><span class="provider-dot deepseek" title="DeepSeek">◈</span>
+    </div>
+    <label class="search-wrap"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span><input id="runSearch" type="search" placeholder="Search runs…" aria-label="Search runs"></label>
+    <details class="filter-panel">
+      <summary class="filter-panel-head"><span class="filter-panel-title">Run filters</span><span class="filter-count" id="filterCount">0 active</span></summary>
+      <div class="filter-grid">
+        <div class="filter-field"><label for="filterSource">Source / client</label><select id="filterSource"><option value="">All sources</option><option value="claude-code">Claude Code</option><option value="hermes">Hermes</option><option value="codex">Codex</option><option value="opencode">OpenCode</option><option value="deepseek">DeepSeek</option></select></div>
+        <div class="filter-field"><label for="filterProvider">Provider</label><select id="filterProvider"><option value="">All providers</option><option value="strata">Strata</option><option value="openrouter">OpenRouter</option><option value="hermes">Hermes API</option></select></div>
+        <div class="filter-field"><label for="filterRole">Role</label><select id="filterRole"><option value="">All roles</option><option value="architect">Architect</option><option value="worker">Worker</option><option value="reviewer">Reviewer</option><option value="qa">QA · Scenario</option><option value="qa_agent">QA · Agent</option><option value="retrieval">Retrieval</option></select></div>
+        <div class="filter-field"><label for="filterStatus">Status</label><select id="filterStatus"><option value="">Any status</option><option value="running">Running</option><option value="queued">Queued</option><option value="completed">Completed</option><option value="failed">Failed</option><option value="interrupted">Interrupted</option><option value="cancelled">Cancelled</option></select></div>
+        <div class="filter-field" style="grid-column:1/-1"><label for="filterSession">Session ID</label><input id="filterSession" type="search" placeholder="Search session_id…"></div>
+      </div>
+      <div class="filter-actions"><button class="filter-reset" id="clearRunFilters" type="button">Clear filters</button><span class="filter-summary" id="filterSummary">Showing 9 runs</span></div>
+    </details>
+    <div class="group-toolbar"><span class="group-label">Group runs by</span><div class="group-switch"><button type="button" data-group="time">Recent</button><button type="button" class="active" data-group="mission">Mission</button></div></div>
+    <div class="side-section-label"><span id="runListHeading">Missions · recent runs</span><span>24</span></div>
+    <div class="run-list grouped" id="runList">
+      <section class="mission-group" data-mission-group="filter-state"><button class="mission-group-head" type="button"><span class="mission-glyph">◈</span><span class="mission-group-name">Session filter restoration<span class="mission-group-meta">Mission · 6 runs · 2 reviewers</span></span><span class="mission-group-count">6/6</span><span>⌄</span></button><div class="mission-group-body">
+        <button class="run-item selected" data-search="task t010 url hash round trip encoding infinite hashchange" data-source="claude-code" data-provider="strata" data-role="worker" data-status="running" data-session="976c18c4-8441" data-mission="filter-state"><span class="run-title">TASK T010: URL/hash round-trip, encoding and no infinite loop</span><span class="run-meta"><i class="state-dot running"></i><span>qwen3.8-flash-next-q2_0</span><span class="elapsed">18m</span></span></button>
+        <button class="run-item" data-search="review restore session filter field" data-source="deepseek" data-provider="openrouter" data-role="reviewer" data-status="completed" data-session="976c18c4-8441" data-mission="filter-state"><span class="run-title">Review: Restore the session filter in the Run page</span><span class="run-meta"><i class="state-dot"></i><span>nemotron-3-ultra</span><span class="elapsed">24m</span></span></button>
+        <button class="run-item" data-search="task t009 restore session filter" data-source="hermes" data-provider="hermes" data-role="worker" data-status="completed" data-session="976c18c4-8441" data-mission="filter-state"><span class="run-title">TASK T009: Restore the session filter in filters</span><span class="run-meta"><i class="state-dot"></i><span>qwen3.8-flash-next-q2_0</span><span class="elapsed">42m</span></span></button>
+        <button class="run-item" data-search="review fix render tags onclick value" data-source="opencode" data-provider="strata" data-role="qa" data-status="completed" data-session="976c18c4-8441" data-mission="filter-state"><span class="run-title">Review: Fix renderTags, onValueClick and filter tags</span><span class="run-meta"><i class="state-dot"></i><span>nemotron-3-ultra</span><span class="elapsed">45m</span></span></button>
+        <button class="run-item" data-search="task t008 fix render tags onclick value" data-source="deepseek" data-provider="strata" data-role="qa_agent" data-status="completed" data-session="976c18c4-8441" data-mission="filter-state"><span class="run-title">TASK T008: Fix renderTags and onValueClick</span><span class="run-meta"><i class="state-dot"></i><span>qwen3.8-flash-next-q2_0</span><span class="elapsed">54m</span></span></button>
+        <button class="run-item" data-search="review add single filter state contract" data-source="claude-code" data-provider="openrouter" data-role="retrieval" data-status="completed" data-session="976c18c4-8441" data-mission="filter-state"><span class="run-title">Review: Add the single filter-state contract</span><span class="run-meta"><i class="state-dot"></i><span>nemotron-3-ultra</span><span class="elapsed">1h</span></span></button>
+      </div></section>
+      <section class="mission-group" data-mission-group="backup"><button class="mission-group-head" type="button"><span class="mission-glyph">▣</span><span class="mission-group-name">Pre-change backup verification<span class="mission-group-meta">Mission · 3 runs · 1 reviewer</span></span><span class="mission-group-count">3/3</span><span>⌄</span></button><div class="mission-group-body">
+        <button class="run-item" data-search="task t007 single filter state contract" data-source="codex" data-provider="strata" data-role="worker" data-status="completed" data-session="backup-41a2" data-mission="backup"><span class="run-title">TASK T007: Add the single filter-state contract</span><span class="run-meta"><i class="state-dot"></i><span>qwen3.8-flash-next-q2_0</span><span class="elapsed">2h</span></span></button>
+        <button class="run-item" data-search="review pre change backups" data-source="deepseek" data-provider="openrouter" data-role="reviewer" data-status="completed" data-session="backup-41a2" data-mission="backup"><span class="run-title">Review: Pre-change backups of every file</span><span class="run-meta"><i class="state-dot"></i><span>nemotron-3-ultra</span><span class="elapsed">2h</span></span></button>
+        <button class="run-item" data-search="task t006 pre change backups" data-source="codex" data-provider="strata" data-role="worker" data-status="completed" data-session="backup-41a2" data-mission="backup"><span class="run-title">TASK T006: Pre-change backups of every file</span><span class="run-meta"><i class="state-dot"></i><span>qwen3.8-flash-next-q2_0</span><span class="elapsed">2h</span></span></button>
+      </div></section>
+    </div>
+  </aside>
+
+  <main class="main-shell">
+    <header class="topbar">
+      <nav class="nav" aria-label="Main navigation">
+        <button class="nav-link active">Runs</button><button class="nav-link">Missions</button><button class="nav-link">Providers</button><button class="nav-link">Control</button><button class="nav-link">Guards</button>
+      </nav>
+      <div class="top-actions"><span class="top-status"><i class="state-dot"></i>Runner connected</span><button class="icon-button" title="Notifications" aria-label="Notifications"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></button><button class="icon-button" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button></div>
+    </header>
+
+    <section class="workspace" id="v-runs">
+      <div class="run-heading">
+        <div>
+          <div class="breadcrumb">Runs&nbsp; / &nbsp;Run details</div>
+          <h1>TASK T010: URL/hash round-trip, encoding and no infinite hashchange/render loop</h1>
+          <div class="run-subtitle"><span class="live"><i class="state-dot running"></i>Running</span><span>✳ qwen3.8-flash-next-q2_0</span><span>provider <b>strata</b></span><span>session <span class="code">976c18c4-8441</span></span><span>cwd <span class="code">/d/n8n</span></span><span>started 11/30/2026, 7:34:37 PM</span></div>
+        </div>
+        <button class="task-trigger" id="taskTrigger" aria-controls="taskPanel" aria-expanded="true">Tasks <strong>8/8</strong></button>
+      </div>
+
+      <div class="metric-grid" aria-label="Run metrics">
+        <div class="metric"><div class="label">Turns / steps</div><div class="value">1 / 41</div><div class="hint">execution events</div></div>
+        <div class="metric"><div class="label">Wall time</div><div class="value">15m 57s</div><div class="hint">API 13m 44s</div></div>
+        <div class="metric"><div class="label">Input tokens</div><div class="value">1.81M</div><div class="hint">context + cache</div></div>
+        <div class="metric"><div class="label">Output tokens</div><div class="value">31.8K</div><div class="hint">generated</div></div>
+        <div class="metric"><div class="label">Cache hit</div><div class="value">95%</div><div class="hint">context reuse</div></div>
+        <div class="metric"><div class="label">Cost</div><div class="value">$2.3678</div><div class="hint">48 tool calls</div></div>
+      </div>
+
+      <div class="filters">
+        <button class="filter-toggle on" data-toggle="thinking"><span class="check">✓</span>Thinking</button>
+        <button class="filter-toggle on" data-toggle="system"><span class="check">✓</span>System rows</button>
+        <span style="margin-left:auto;color:var(--faint);font-size:10px">41 steps · 3 RAG chunks</span>
+      </div>
+
+      <div class="section-title"><h2>Execution timeline</h2><span>Model and tool activity · 9m 11s visible window</span></div>
+      <section class="timeline-card" aria-label="Execution timeline">
+        <div class="timeline-head"><span>Input / Model / Tools</span><span>19:34:37 — 19:49:11</span></div>
+        <div class="lanes">
+          <span class="lane-label">Input</span><div class="lane"><i class="segment cyan" style="width:4%"></i><i class="segment cyan" style="width:2%"></i><i class="segment cyan" style="width:8%"></i><i class="segment cyan" style="width:3%"></i><i class="segment cyan" style="width:7%"></i><i class="segment cyan" style="width:4%"></i><i class="segment cyan" style="width:12%"></i><i class="segment cyan" style="width:5%"></i></div>
+          <span class="lane-label">Model</span><div class="lane"><i class="segment" style="width:2%"></i><i class="segment" style="width:3%"></i><i class="segment" style="width:2%"></i><i class="segment" style="width:10%"></i><i class="segment" style="width:4%"></i><i class="segment" style="width:6%"></i><i class="segment" style="width:14%"></i><i class="segment" style="width:8%"></i><i class="segment" style="width:17%"></i><i class="segment" style="width:5%"></i></div>
+          <span class="lane-label">Tools</span><div class="lane"><i class="segment orange" style="width:1%"></i><i class="segment orange" style="width:2%"></i><i class="segment orange" style="width:1%"></i><i class="segment orange" style="width:4%"></i><i class="segment orange" style="width:1%"></i><i class="segment orange" style="width:2%"></i><i class="segment orange" style="width:6%"></i><i class="segment orange" style="width:2%"></i><i class="segment orange" style="width:3%"></i></div>
+        </div>
+        <div class="timeline-foot"><span>19:34:37</span><span>9m 11s</span></div>
+      </section>
+
+      <div class="section-title"><h2>Run activity</h2><span>Latest events first</span></div>
+      <section class="event-list" id="eventList" aria-label="Run activity events">
+        <div class="event-row" data-kind="think"><span class="event-time">+17m35s</span><span class="event-kind think">Think</span><span class="event-copy"><em>Only 17 lines? My tail -15 was limited at the time of execution. Let me try reading the full output.</em></span></div>
+        <div class="event-row" data-kind="tool"><span class="event-time">+17m35s</span><span class="event-kind tool">Tool</span><span class="event-copy">Read /tmp/claude-1000/.../tasks/...output → 1</span></div>
+        <div class="event-row" data-kind="assistant"><span class="event-time">+17m46s</span><span class="event-kind assistant">Assistant</span><span class="event-copy">The two failures concern other tasks' uncommitted features (run_task_list_panel, static whitelist), not the hash code I touched.</span></div>
+        <div class="event-row" data-kind="tool"><span class="event-time">+17m48s</span><span class="event-kind tool">Tool</span><span class="event-copy">Bash: grep -n "def test_board_static_whitelist_pattern" tests/test_dashboard.py</span></div>
+        <div class="event-row" data-kind="think"><span class="event-time">+18m08s</span><span class="event-kind think">Think</span><span class="event-copy"><em>Neither failing test touches hash-related code — those assert panel flags and the whitelist regex.</em></span></div>
+        <div class="event-row" data-kind="tool"><span class="event-time">+18m14s</span><span class="event-kind tool">Tool</span><span class="event-copy">TaskUpdate {"taskId":"1","status":"completed"} → Updated task #1 status</span></div>
+        <div class="event-row" data-kind="think"><span class="event-time">+18m16s</span><span class="event-kind think">Think</span><span class="event-copy"><em>Done. Final report.</em></span></div>
+      </section>
+
+      <section class="report-card">
+        <div class="report-head"><span>✦</span><span>Writing · 6.43s</span><span style="margin-left:auto;color:var(--muted)">Report output</span></div>
+        <div class="report-body"><strong>Fix applied</strong><br><br><b>ahawr-runner/src/ahawr_runner/dashboard.html</b><br>• <code>parseFilter</code> — output is normalized before returning, making the round-trip stable.<br>• <code>parseRunsHash</code> — now returns the deep-link run and accepts legacy query spelling.<br>• <code>writeUrl</code> — compare-before-write guard prevents unnecessary hash changes and render loops.</div>
+      </section>
+    </section>
+  </main>
+<aside class="task-panel" id="taskPanel" aria-label="Run task list">
+  <div class="task-header">
+    <div class="task-title-row">
+      <div class="task-title-wrap"><span class="task-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3.5 6 1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2"/></svg></span><span class="task-title">Task list</span><span class="synced"><i class="synced-dot"></i>Synced</span></div>
+      <div class="panel-actions"><button class="icon-button" id="collapseBtn" aria-label="Collapse task list" title="Collapse">⌃</button><button class="icon-button" id="closeBtn" aria-label="Close task list" title="Close">×</button></div>
+    </div>
+    <div class="task-summary"><strong>8 of 8 completed</strong><span>100%</span></div>
+    <div class="progress-track" role="progressbar" aria-label="Task completion" aria-valuemin="0" aria-valuemax="8" aria-valuenow="8"><div class="progress-fill"></div></div>
+  </div>
+  <div class="task-body">
+    <article class="task-card completed"><div class="task-check">✓</div><div class="task-content"><div class="task-meta"><span class="task-number">Task 1</span><span class="task-status">Completed</span></div><p class="task-name">Verify session filter field appears</p><p class="task-description">Check that session_id appears in the filter field list with proper localization.</p></div></article>
+    <article class="task-card completed"><div class="task-check">✓</div><div class="task-content"><div class="task-meta"><span class="task-number">Task 2</span><span class="task-status">Completed</span></div><p class="task-name">Verify alias mapping is canonical</p><p class="task-description">Confirm legacy session maps to session_id without a parallel parameter.</p></div></article>
+    <article class="task-card completed"><div class="task-check">✓</div><div class="task-content"><div class="task-meta"><span class="task-number">Task 3</span><span class="task-status">Completed</span></div><p class="task-name">Verify session filter OR semantics</p><p class="task-description">Multiple sessions use OR within session_id; other fields remain AND.</p></div></article>
+    <article class="task-card completed"><div class="task-check">✓</div><div class="task-content"><div class="task-meta"><span class="task-number">Task 4</span><span class="task-status">Completed</span></div><p class="task-name">Verify removing one session tag</p><p class="task-description">Removing a value preserves other sessions and unrelated filters.</p></div></article>
+    <article class="task-card completed"><div class="task-check">✓</div><div class="task-content"><div class="task-meta"><span class="task-number">Task 5</span><span class="task-status">Completed</span></div><p class="task-name">Verify clear-all removes session state</p><p class="task-description">Clear state, tags and URL consistently.</p></div></article>
+    <article class="task-card completed"><div class="task-check">✓</div><div class="task-content"><div class="task-meta"><span class="task-number">Task 6</span><span class="task-status">Completed</span></div><p class="task-name">Run Node tests for hash and i18n</p><p class="task-description">Verify dashboard_hash and board_i18n test results.</p></div></article>
+    <article class="task-card completed"><div class="task-check">✓</div><div class="task-content"><div class="task-meta"><span class="task-number">Task 7</span><span class="task-status">Completed</span></div><p class="task-name">Run Python tests for Dashboard</p><p class="task-description">Execute pytest and static checks on changed files.</p></div></article>
+    <article class="task-card completed"><div class="task-check">✓</div><div class="task-content"><div class="task-meta"><span class="task-number">Task 8</span><span class="task-status">Completed</span></div><p class="task-name">Verify diff and pre-change backups</p><p class="task-description">Check git diff --check and backup directory.</p></div></article>
+  </div>
+  <div class="task-footer"><span>◉ Run task state</span><span>Updates automatically&nbsp; ↻</span></div>
+</aside>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(() => {
+  const root = document.documentElement;
+  const panel = document.getElementById('taskPanel');
+  const toast = document.getElementById('toast');
+  let toastTimer;
+  const notify = (message) => {
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 1800);
+  };
+  const themeButton = document.getElementById('themeToggle');
+  const applyTheme = (theme) => {
+    root.dataset.theme = theme;
+    themeButton.textContent = `Theme: ${theme[0].toUpperCase()}${theme.slice(1)}`;
+  };
+  themeButton.addEventListener('click', () => {
+    applyTheme(root.dataset.theme === 'dark' ? 'light' : 'dark');
+    notify(`Switched to ${root.dataset.theme} theme`);
+  });
+  let view = 'Auto';
+  document.getElementById('viewToggle').addEventListener('click', (event) => {
+    view = view === 'Auto' ? 'Desktop' : view === 'Desktop' ? 'Mobile' : 'Auto';
+    event.currentTarget.textContent = `View: ${view}`;
+    notify(`Preview mode: ${view}`);
+  });
+  const collapseButton = document.getElementById('collapseBtn');
+  const setCollapsed = (collapsed) => {
+    panel.classList.toggle('collapsed', collapsed);
+    collapseButton.textContent = collapsed ? '⌄' : '⌃';
+    collapseButton.setAttribute('aria-label', collapsed ? 'Expand task list' : 'Collapse task list');
+    document.getElementById('taskTrigger').setAttribute('aria-expanded', String(!collapsed && panel.hidden !== true));
+  };
+  collapseButton.addEventListener('click', () => setCollapsed(!panel.classList.contains('collapsed')));
+  document.getElementById('closeBtn').addEventListener('click', () => {
+    panel.hidden = true;
+    document.getElementById('taskTrigger').setAttribute('aria-expanded', 'false');
+    notify('Task list hidden. Use Tasks 8/8 to show it again.');
+  });
+  document.getElementById('taskTrigger').addEventListener('click', () => {
+    panel.hidden = !panel.hidden;
+    document.getElementById('taskTrigger').setAttribute('aria-expanded', String(!panel.hidden));
+    if (!panel.hidden) notify('Task list shown');
+  });
+  document.querySelectorAll('.run-item').forEach((item) => {
+    item.addEventListener('click', () => {
+      document.querySelectorAll('.run-item').forEach((other) => other.classList.remove('selected'));
+      item.classList.add('selected');
+      notify('Run selected — preview data remains illustrative');
+    });
+  });
+  // Mission grouping: the same run records can be viewed flat or grouped by mission.
+  const runList = document.getElementById('runList');
+  const groupButtons = [...document.querySelectorAll('[data-group]')];
+  const groupHeading = document.getElementById('runListHeading');
+  function setGrouping(mode) {
+    runList.classList.toggle('flat', mode === 'time');
+    groupButtons.forEach((b) => b.classList.toggle('active', b.dataset.group === mode));
+    groupHeading.textContent = mode === 'mission' ? 'Missions · recent runs' : 'Recent runs';
+  }
+  groupButtons.forEach((b) => b.addEventListener('click', () => setGrouping(b.dataset.group)));
+  document.querySelectorAll('.mission-group-head').forEach((b) => b.addEventListener('click', () => b.closest('.mission-group').classList.toggle('collapsed')));
+  const filterIds = ['filterSource','filterProvider','filterRole','filterStatus','filterSession'];
+  function applyRunFilters() {
+    const values = Object.fromEntries(filterIds.map((id) => [id, document.getElementById(id).value.trim().toLowerCase()]));
+    const query = document.getElementById('runSearch').value.trim().toLowerCase();
+    let shown = 0;
+    document.querySelectorAll('.run-item').forEach((item) => {
+      const matches = (!query || item.dataset.search.includes(query)) &&
+        (!values.filterSource || item.dataset.source === values.filterSource) &&
+        (!values.filterProvider || item.dataset.provider === values.filterProvider) &&
+        (!values.filterRole || item.dataset.role === values.filterRole) &&
+        (!values.filterStatus || item.dataset.status === values.filterStatus) &&
+        (!values.filterSession || (item.dataset.session || '').toLowerCase().includes(values.filterSession));
+      item.hidden = !matches;
+      if (matches) shown++;
+    });
+    document.querySelectorAll('.mission-group').forEach((group) => {
+      const any = [...group.querySelectorAll('.run-item')].some((item) => !item.hidden);
+      group.hidden = !any;
+    });
+    const active = Object.values(values).filter(Boolean).length;
+    document.getElementById('filterCount').textContent = `${active} active`;
+    document.getElementById('filterSummary').textContent = `Showing ${shown} runs`;
+  }
+  filterIds.forEach((id) => document.getElementById(id).addEventListener('change', applyRunFilters));
+  document.getElementById('filterSession').addEventListener('input', applyRunFilters);
+  document.getElementById('clearRunFilters').addEventListener('click', () => {
+    filterIds.forEach((id) => { document.getElementById(id).value = ''; });
+    document.getElementById('runSearch').value = '';
+    applyRunFilters(); notify('Run filters cleared');
+  });
+  document.getElementById('runSearch').addEventListener('input', applyRunFilters);
+  applyRunFilters();
+  document.querySelectorAll('.nav-link').forEach((item) => {
+    item.addEventListener('click', () => {
+      document.querySelectorAll('.nav-link').forEach((other) => other.classList.remove('active'));
+      item.classList.add('active');
+    });
+  });
+  document.querySelectorAll('.filter-toggle').forEach((button) => {
+    button.addEventListener('click', () => {
+      button.classList.toggle('on');
+      button.querySelector('.check').textContent = button.classList.contains('on') ? '✓' : '';
+      const key = button.dataset.toggle;
+      document.querySelectorAll(`.event-row[data-kind="${key}"]`).forEach((row) => {
+        row.hidden = !button.classList.contains('on');
+      });
+    });
+  });
+})();
+</script>
+<script>
+(()=>{
+const $=s=>document.querySelector(s),shell=$('.main-shell');
+const tg=(t,c='')=>`<span class="tg ${c}">${t}</span>`;
+const bar=(a,b=0,c='s-ok')=>`<div class="bar"><i class="${c}" style="width:${a}%"></i><i class="s-pu" style="width:${b}%"></i></div>`;
+const mk=(id,h)=>shell.insertAdjacentHTML('beforeend',`<section class="workspace wide" id="v-${id}" hidden>${h}</section>`);
+const P=[['audio-translation',51,'74.9 h','376.9k','522.45',[60,0]],['job-searching-assistant',12,'3.1 h','0','15.81',[22,0]],['llama.cpp',7,'21.0 h','20.4k','23.63',[40,25]],['llama.cpp-gdn-mtp',6,'26.4 h','0','19.27',[35,55]],['mi-find-tracker',12,'6.3 h','0','40.72',[35,30]],['n8n',135,'576.7 h','71.6M','2605.22',[70,15]]];
+const K=[['Running',1,[['AHAWR Dashboard: восстановление фильтрации Runs и фильтра по сессиям','ahawr-dashboard-filter-regression-v1','16 out of 20',80,'18 attempts · 3.1 h · $37.07']]],
+['Queued',69,[['AHAWR: полная реализация Task List и экспорт всей цепочки миссии','ahawr-tasklist-session-export-complete-v2','0 out of 0',0,'not started'],['AHAWR: Glass Modern — единая модернизация Dashboard, фильтров, миссий и Task List','ahawr-glass-modern-dashboard-unified-v1','0 out of 0',0,'not started']]],
+['Stopped',0,[]],
+['Completed',188,[['AHAWR Runner/Dashboard: стабилизация Stats P2 и Task List Panel','ahawr-stats-tasklist-stabilization-v1','20 out of 20',100,'22 attempts · 4.6 h · $43.67'],['AHAWR Task List: дедупликация задач и плавающая панель по утверждённому макету','ahawr-tasklist-dedup-floating-panel-v1','20 out of 20',100,'21 attempts · 5.2 h · $41.44']]],
+['Not completed',0,[]],
+['Disabled',70,[['AHAWR 1.0 prep: Codex runs on the ChatGPT subscription','ahawr-codex-subscription','2 out of 11',18,'3 attempts · 0.1 h · $1.58'],['AHAWR dashboard: light / dark / auto theme switch','ahawr-dashboard-theme','9 out of 9',100,'15 attempts · 1.8 h · $1.94']]]];
+const kanban=()=>`<div class="cols" style="grid-template-columns:repeat(6,minmax(210px,1fr));overflow-x:auto">${K.map(([n,c,cs])=>`<div class="col"><h3>${n}<span>${c}</span></h3>${cs.map(([t,s,p,a,st])=>`<div class="mc${n=='Disabled'?' dis':''}"><b>${t}</b><small>${s}</small>${n=='Disabled'?bar(0,a):bar(a,0,n=='Running'?'s-bl':'s-ok')}<small>${p} · ${st}</small></div>`).join('')}</div>`).join('')}</div>`;
+const projects=()=>P.map(([n,m,t,k,c,[a,b]])=>`<div class="card prow"><b>${n}</b><div>${bar(a,b)}<small>nothing is running</small></div>${[['missions',m],['time',t],['tokens',k],['cost',c]].map(([l,v])=>`<div><small>${l}</small><span class="v">${v}</span></div>`).join('')}</div>`).join('');
+const MT='AHAWR Dashboard: восстановление фильтрации Runs и фильтра по сессиям';
+const lanes=()=>{const C=[['Waiting (execution order)','w',['T018 QA profile and scenarios for the Dashboard','T019 Browser QA run on the local Dashboard','T020 Deployment plan research']],['In progress','i',['T017 Run the narrow checks and quote the key lines']],['Review','',[]],['Accepted','a',['T001 Baseline snapshot: git HEAD','T002 Locate the real Dashboard source','T003 Trace the full lifecycle of sf','T004 Pin the filter data contract','T005 Root cause of the regression']],['Rejected','',[]]];
+return `<div class="cols" style="grid-template-columns:170px repeat(5,minmax(170px,1fr));overflow-x:auto"><div></div>${C.map(c=>`<p class="lh">${c[0]}</p>`).join('')}<div><b>${MT}</b><small class="dim">16 out of 20 · n8n</small></div>${C.map(([,k,l])=>`<div class="col">${l.map(t=>`<div class="tk ${k}"><b>${t.slice(0,4)}</b>${t.slice(5)}</div>`).join('')}</div>`).join('')}</div>`};
+const tks=(k,a)=>a.map(t=>`<div class="tk ${k}"><b>${t.slice(0,4)}</b>${t.slice(5)}</div>`).join('');
+const sprint=()=>`<div class="sp"><div class="col"><h3>Backlog and current</h3>${[['1. '+MT,'Running'],['2. AHAWR: полная реализация Task List и экспорт всей цепочки миссии','Queued'],['3. AHAWR: Glass Modern — единая модернизация Dashboard','Queued']].map(([t,s],i)=>`<div class="mc${i?'':' sel'}"><b>${t}</b><small>n8n · ${s}</small></div>`).join('')}</div><div class="card"><h3 class="sh">${MT} · 16 out of 20</h3><div class="cols" style="grid-template-columns:1fr 1fr 1.3fr"><div><p class="lh">Waiting · 3</p>${tks('w',['T018 QA profile and scenarios','T019 Browser QA run on the local Dashboard','T020 Deployment plan research'])}</div><div><p class="lh">In progress · 1</p>${tks('i',['T017 Run the narrow checks and quote the key lines'])}</div><div><p class="lh">Done · 16</p>${tks('a',['T001 Baseline snapshot: git HEAD','T002 Locate the real Dashboard source','T003 Trace the full lifecycle of sf','T004 Pin the filter data contract','T005 Root cause of the regression'])}<small class="dim">+11 more</small></div></div></div><div>${[['Tasks done','16 out of 20'],['Accepted on the first attempt','14 out of 16'],['Speed · cache · thinking','55 tok/s · cache 96% · thinking 100%']].map(([l,v])=>`<div class="card st"><small>${l}</small><b>${v}</b></div>`).join('')}<div class="card st"><small>Accepted tasks over time</small><svg viewBox="0 0 200 50" style="width:100%;height:50px;stroke:var(--accent-2)"><path d="M2 46L40 40L80 36L110 30L140 22L170 18L198 8"/></svg></div><div class="card st"><small>Obstacles</small><b>No obstacles</b></div></div></div>`;
+const grid=()=>`<div class="card" style="padding:4px 6px;overflow-x:auto"><table class="tbl"><tr>${['#','Mission','Project','State','Tasks','Started','Attempts','Time, h','Cost'].map(h=>`<th>${h}</th>`).join('')}</tr>${[[145,'AHAWR 0.12.0 cutover: the workflow, runner and board read only the JSON settings','ahawr-json-config-cutover','Completed',100,'18 out of 18','2026-11-01',29,4.4,27.38],[137,'AHAWR 0.12.0 step 1: model and polling columns move into roles_json','ahawr-json-config-roles','Completed',100,'12 out of 12','2026-10-31',16,2.9,20.24],[138,'AHAWR 0.12.0 step 2: thinking_json takes over its legacy settings','ahawr-json-config-thinking','Completed',100,'13 out of 13','2026-10-31',22,2.7,12.58],[146,'AHAWR 0.12.0: error_rules in engine_json, an editable list of failed-run handling','ahawr-error-rules','Completed',100,'9 out of 9','2026-11-01',11,.5,9.51],[142,'AHAWR 1.0 prep: Codex runs on the ChatGPT subscription','ahawr-codex-subscription','Disabled',18,'2 out of 11','2026-10-31',3,.1,1.58]].map(([i,t,s,st,p,tk,d,a,h,c])=>`<tr><td class="dim">${i}</td><td><b>${t}</b><br><small class="dim mono">${s}</small></td><td>n8n</td><td>${tg(st,st=='Completed'?'ok':'dis')}</td><td style="min-width:120px">${st=='Completed'?bar(p):bar(0,p)}<small class="dim">${tk}</small></td><td class="n">${d}</td><td class="n">${a}</td><td class="n">${h}</td><td class="n">${c}</td></tr>`).join('')}</table></div>`;
+let tab='Kanban';const T={Projects:projects,Kanban:kanban,Lanes:lanes,Sprint:sprint,Grid:grid};
+const N={Projects:'Each row is a project: progress of its missions, time, tokens and cost.',Kanban:'A click highlights a card, a double click opens the runs dashboard filtered by the mission. In Queued, cards are dragged or moved with the buttons.',Lanes:'A row is a mission. In Waiting the tasks can be dragged: the order respects dependencies. Accepted and running tasks are locked.',Sprint:'Backlog on the left, the selected mission as a sprint in the middle, numbers and obstacles on the right.',Grid:'A click highlights a row, a double click opens the mission with its tasks. Sort by clicking a header.'};
+mk('missions',`<div class="vh"><h1>Missions</h1><div class="seg" id="mseg">${Object.keys(T).map(k=>`<button>${k}</button>`).join('')}</div></div><div class="chips">${['All projects',...P.map(p=>p[0])].map((c,i)=>`<button class="chip${i?'':' on'}">${c}</button>`).join('')}</div><p class="note" id="mnote"></p><div id="mbody"></div>`);
+const draw=()=>{$('#mnote').textContent=N[tab];$('#mbody').innerHTML=T[tab]();document.querySelectorAll('#mseg button').forEach(b=>b.classList.toggle('on',b.textContent==tab))};
+$('#mseg').addEventListener('click',e=>{if(e.target.matches('button')){tab=e.target.textContent;draw()}});draw();
+const PR=['anthropic','llamacpp','local','opencode','opencodestrata','openrouter','strata'],U={anthropic:'https://api.anthropic.com',openrouter:'https://openrouter.ai/api/v1'};
+mk('providers',`<div class="vh"><div><h1>Providers</h1><p class="note" style="margin:6px 0 0">Stored in the database (board.providers). Keys are never shown: only whether a key is set and when it was set.</p></div></div><div class="split"><div class="lst" id="plist">${PR.map((n,i)=>`<button class="${i?'':'on'}"><span class="mono">${n}</span><small>${i?'key set':'no key'}</small></button>`).join('')}<button class="btn" style="margin-top:8px">New provider</button></div><div><div class="vh"><h1 style="font-size:20px" id="ptitle">Provider anthropic</h1>${tg('enabled','ok')}<button class="btn dng" style="margin-left:auto">Delete provider</button></div><div class="card"><h3 class="sh">Connection</h3><div class="two"><div class="fld"><label>Name</label><input id="pn" value="anthropic"></div><div class="fld"><label>Label</label><input id="pl" value="anthropic"></div><div class="fld"><label>API type</label><select><option>Anthropic Messages</option><option>OpenAI Chat</option></select></div><div class="fld"><label>Engine</label><select><option></option></select></div><div class="fld"><label>Base URL</label><input id="pu" value="https://api.anthropic.com"></div><div class="fld"><label>Enabled</label><button class="sw" aria-label="Enabled"></button></div></div><div class="fld"><label>Notes</label><textarea rows="3"></textarea></div><button class="btn pri">Save</button> <button class="btn">Close</button></div><div class="card" style="margin-top:12px;display:flex;align-items:end;gap:12px"><div style="flex:1"><h3 class="sh">API key</h3><small class="dim" id="pk">no key</small></div><div class="fld" style="margin:0;width:260px"><label>New key</label><input type="password"></div><button class="btn">Save key</button></div></div></div>`);
+mk('control',`<h1 class="vh" style="font-size:24px">Control</h1><div class="card" style="max-width:520px">${[['Host agent',tg('Agent alive','ok')],['Queue',tg('Queue stopped')],['Mission','—'],['Task','—']].map(([l,v])=>`<div class="kv"><span class="dim">${l}</span>${v}</div>`).join('')}</div><div class="btns">${[['Resume'],['Pause at boundary',1],['Stop mission',1],['Restart queue'],['Start mission watcher']].map(([t,d])=>`<button class="btn" ${d?'disabled':''}>${t}</button>`).join('')}</div><h3 class="sh">History</h3><div class="card" style="padding:4px 16px">${['2026-11-30T04:10:24','2026-11-30T03:49:36','2026-11-29T15:06:20','2026-11-29T13:40:07','2026-11-29T13:33:25','2026-11-28T08:12:03'].map(d=>`<div class="kv"><span class="mono dim">${d}+00:00</span><span>restart_queue</span>${tg('done','ok')}</div>`).join('')}</div>`);
+mk('guards',`<p class="note" style="font-size:13.5px"><b style="color:var(--ink)">guards on</b> · 4 ok · 0 warning · 0 error · 1 disabled</p><div class="seg" style="width:max-content;margin-bottom:14px">${['Detail','Cards','Flow','Timelines'].map((t,i)=>`<button class="${i?'':'on'}">${t}</button>`).join('')}</div><div class="split"><div class="lst card" style="padding:8px">${['stall','mission_notice','queue_restart','host_heartbeat','tg_relay'].map((g,i)=>`<button class="${i?'':'on'}"><i class="state-dot${i==1?' off':''}" style="display:inline-block;margin-right:9px"></i>${g}</button>`).join('')}</div><div><div class="vh"><h1 class="mono" style="font-size:22px">stall</h1><button class="sw" style="margin-left:auto" aria-label="Guard enabled"></button></div><p class="note" style="margin-top:-8px">last: 38 s ago</p><div class="card"><h3 class="sh">Settings</h3><div style="display:flex;gap:10px;align-items:end"><div class="fld" style="margin:0"><label>Poll interval, s</label><input value="60" style="width:90px"></div><div class="fld" style="margin:0"><label>Health window</label><select><option>24 hours</option></select></div><button class="btn pri">Save</button></div></div><div class="card" style="margin-top:12px"><h3 class="sh">Health</h3><div class="big">100%</div><small class="dim">500 checks · 0 error · in 24h</small><div class="hb">${'<i></i>'.repeat(48)}</div></div><div class="card" style="margin-top:12px"><h3 class="sh">Recent actions</h3><span class="dim">—</span></div></div></div>`);
+const ids={Runs:'runs',Missions:'missions',Providers:'providers',Control:'control',Guards:'guards'};
+document.querySelectorAll('.nav-link').forEach(b=>b.addEventListener('click',()=>{const k=b.textContent;Object.entries(ids).forEach(([n,i])=>$('#v-'+i).hidden=n!=k);$('#taskPanel').hidden=k!='Runs'}));
+document.addEventListener('click',e=>{const b=e.target.closest('.seg button,.lst button:not(.btn),.chip,.sw');if(!b)return;
+ if(b.matches('.sw'))return b.classList.toggle('off');
+ b.parentElement.querySelectorAll(':scope>button').forEach(x=>x.classList.toggle('on',x===b));
+ const m=b.closest('#plist')&&b.querySelector('.mono');if(m){const n=m.textContent;$('#ptitle').textContent='Provider '+n;$('#pn').value=$('#pl').value=n;$('#pu').value=U[n]||'';$('#pk').textContent=b.querySelector('small').textContent}});
+})();
+</script>
+</body>
+</html>

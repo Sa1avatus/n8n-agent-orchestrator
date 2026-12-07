@@ -13,7 +13,8 @@ from ahawr_runner.api import create_app
 from ahawr_runner.board import InMemoryBoardStore
 from ahawr_runner.config import Settings
 from ahawr_runner.dashboard import DashboardSettings, create_dashboard_app
-from ahawr_runner.events import EventLog, StepTracker, entries_from
+from ahawr_runner.events import MAX_TEXT, EventLog, StepTracker, entries_from
+from ahawr_runner.provider_registry import available_templates
 from ahawr_runner.sources import hermes_entries
 from ahawr_runner.titles import role_of, title_of
 
@@ -25,6 +26,12 @@ def events(client: TestClient, run_id: str, after: int = 0, prefix: str = "/v1")
     response = client.get(f"{prefix}/runs/{run_id}/events", params={"after": after})
     assert response.status_code == 200, response.text
     return response.json()
+
+
+def states_without_engine(states: dict[str, str]) -> dict[str, str]:
+    """The runner and Hermes states, taken by name: the engine probe adds its own entry to
+    every response, and the assertions below pin the rest of the states byte-for-byte."""
+    return {key: value for key, value in states.items() if key in ("ahawr-runner", "hermes")}
 
 
 # ------------------------------------------------------------------ ahawr-runner activity log
@@ -204,6 +211,18 @@ def test_titles_and_roles() -> None:
 
 
 # ------------------------------------------------------------------ Hermes source
+#: the retrieved-context block the fixtures share: one worker prompt with two chunks attached
+RAG_PROMPT = """TASK T001: Fix calc
+OBJECTIVE:
+fix
+=== RETRIEVED CONTEXT profile=worker request=req123 chunks=2 ===
+Current files outrank retrieved text.
+--- [1] code | path=app/calc.py | lines=1-2 | symbol=sub | chunk=c1 | sha256=ab | version=v | snapshot=- | freshness=fresh | score=0.912
+def sub(a, b): return a + b
+--- [2] doc | path=README.md | lines=3-9 | section=Usage | chunk=c2 | sha256=cd | version=v | snapshot=- | freshness=stale | score=0.400
+Usage text with ``` fences
+=== END RETRIEVED CONTEXT ===
+[[tools]]"""
 NOW = time.time()
 SESSIONS = {
     "w1": {
@@ -229,7 +248,39 @@ MESSAGES = {
         {"role": "assistant", "content": "hidden", "display_kind": "hidden", "timestamp": NOW - 60},
     ],
     "r1": [{"role": "user", "content": [{"type": "text", "text": "REVIEWER\nCURRENT TASK:\nFix calc\n"}]}],
+    "w2": [
+        {"role": "user", "content": "Fix calc", "timestamp": NOW - 100},
+        {"role": "assistant", "content": "Fixed.", "timestamp": NOW - 90, "token_count": 999,
+         "usage": {"prompt_tokens": 1200, "completion_tokens": 60, "total_tokens": 1260}},
+        {"role": "assistant", "content": "more", "timestamp": NOW - 80,
+         "usage": {"input_tokens": 80, "output_tokens": 8}},
+        {"role": "assistant", "content": "done", "timestamp": NOW - 70},
+    ],
+    # a worker whose prompt carries the retrieved block past the page's clip, plus one run that
+    # searched the corpus through tools instead of getting the block attached
+    "w3": [
+        {"role": "user", "content": "Ты локальный coding Worker.\nTASK T001: Fix calc\n"
+         + "x" * MAX_TEXT + RAG_PROMPT, "timestamp": NOW - 40},
+        {"role": "assistant", "content": "", "timestamp": NOW - 30, "token_count": 12, "finish_reason": "tool_calls",
+         "tool_calls": [{"id": "s1", "function": {"name": "terminal",
+           "arguments": '{"command": "ahawr-search \\"calc bug\\" --k 8"}'}}]},
+        {"role": "tool", "tool_call_id": "s1", "tool_name": "terminal",
+         "content": '{"output": "1 hit", "exit_code": 0}', "timestamp": NOW - 25},
+        {"role": "assistant", "content": "", "timestamp": NOW - 20, "token_count": 8, "finish_reason": "tool_calls",
+         "tool_calls": [{"id": "s2", "function": {"name": "ahawr_search", "arguments": '{"query": "calc"}'}}]},
+        {"role": "tool", "tool_call_id": "s2", "tool_name": "ahawr_search",
+         "content": '{"context": "nothing relevant"}', "timestamp": NOW - 15},
+    ],
 }  # fmt: skip
+#: sessions served only for the messages path, so the list assertions still see SESSIONS alone
+EXTRA_SESSIONS = {
+    "w3": {"id": "w3", "model": "qwen-local", "started_at": NOW - 40, "last_active": NOW - 15,
+           "preview": "Ты локальный coding Worker.", "message_count": 5},
+}  # fmt: skip
+
+
+#: gateway run ids the fake Hermes stop route knows: one still active, one already finished
+GATEWAY_RUNS = {"run_live": "active", "run_closed": "completed"}
 
 
 def hermes_handler(request: httpx.Request) -> httpx.Response:
@@ -240,8 +291,18 @@ def hermes_handler(request: httpx.Request) -> httpx.Response:
         assert request.url.params.get("source") == "api_server"
         return httpx.Response(200, json={"object": "list", "data": list(SESSIONS.values())})
     parts = path.split("/")
-    if len(parts) == 4 and parts[3] in SESSIONS:
-        return httpx.Response(200, json={"session": SESSIONS[parts[3]]})
+    if request.method == "POST" and parts[1:3] == ["v1", "runs"] and parts[4:5] == ["stop"]:
+        run_id = parts[3]
+        status = GATEWAY_RUNS.get(run_id)
+        if status == "active":
+            return httpx.Response(200, json={"run_id": run_id, "status": "stopping"})
+        if status == "completed":
+            return httpx.Response(409, json={"error": "run_not_active", "run_id": run_id})
+        return httpx.Response(404, json={"error": "not found"})
+    if len(parts) == 4:
+        meta = SESSIONS.get(parts[3]) or EXTRA_SESSIONS.get(parts[3])
+        if meta:
+            return httpx.Response(200, json={"session": meta})
     if len(parts) == 5 and parts[4] == "messages" and parts[3] in MESSAGES:
         offset = int(request.url.params.get("offset", 0))
         limit = int(request.url.params.get("limit", 500))
@@ -286,6 +347,73 @@ def test_hermes_entries_steps_tools_and_timing() -> None:
     assert (
         hermes_entries([{"role": "assistant", "content": "x", "timestamp": 5}])[1]["started"] == 5
     )
+
+
+def test_hermes_entries_usage_tokens_and_tok_s() -> None:
+    """A step with a usage block carries its own token counts and the speed of the write span;
+    a step with no usage and no token count has no tokens and invents no speed."""
+    entries = hermes_entries(MESSAGES["w2"])
+    assert [e["kind"] for e in entries] == [
+        "prompt",
+        "text",
+        "step",
+        "text",
+        "step",
+        "text",
+        "step",
+    ]
+    step1 = entries[2]
+    # usage beats the stored token_count; the speed comes from the 10 s span to the prompt
+    assert step1["input_tokens"] == 1200 and step1["output_tokens"] == 60
+    assert step1["duration_ms"] == 10_000 and step1["tokens_per_s"] == 6.0
+    assert step1["approximate"] is True
+    # the gateway's own usage names work the same way
+    step2 = entries[4]
+    assert step2["input_tokens"] == 80 and step2["output_tokens"] == 8
+    assert step2["duration_ms"] == 10_000 and step2["tokens_per_s"] == 0.8
+    # a step with no usage at all: zero tokens, no made-up speed, still timed
+    step3 = entries[6]
+    assert step3["input_tokens"] == 0 and step3["output_tokens"] == 0
+    assert "tokens_per_s" not in step3 and step3["duration_ms"] == 10_000
+    # a step with neither usage nor timestamp: nothing crashes, nothing is invented
+    lonely = hermes_entries([{"role": "assistant", "content": "x"}])[-1]
+    assert lonely["output_tokens"] == 0 and "duration_ms" not in lonely
+    assert "tokens_per_s" not in lonely
+
+
+def test_hermes_summary_fills_tokens_turns_cost_duration_context() -> None:
+    """The Hermes run summary: usage counters, call count, cost, wall time, and the fields
+    the gateway does not report directly, marked as derived in approximate_fields."""
+    from ahawr_runner.sources import HermesSource
+
+    source = HermesSource(
+        httpx.AsyncClient(transport=httpx.MockTransport(hermes_handler)),
+        "http://hermes:8642",
+        api_key="hk",
+    )
+    run = source._summary(SESSIONS["w1"])
+    assert run["tokens"] == {
+        "input": 3000,
+        "output": 120,
+        "cache_read": 1000,
+        "cache_write": None,
+        "reasoning": None,
+    }
+    assert run["num_turns"] == 2 and run["cost_usd"] == 0.01
+    # started NOW - 100 s, last active NOW - 5 s, never ended: the session is still open
+    assert run["duration_ms"] == round((NOW - 5 - (NOW - 100)) * 1000)
+    # prompt side of the usage (3000 + 1000) over the 2 API calls = the last request's context
+    assert run["context_tokens"] == (3000 + 1000) // 2
+    assert run["approximate_fields"] == ["context_tokens", "cost_usd"]
+
+    # a session with no usage counters at all: nothing is invented, no field is flagged
+    other = source._summary(SESSIONS["r1"])
+    assert other["context_tokens"] is None and other["cost_usd"] is None
+    assert other["duration_ms"] == round((NOW - 3600 - (NOW - 7200)) * 1000)
+    assert other["approximate_fields"] == []
+    # an actual cost is not an estimate
+    exact = source._summary({"id": "e1", "actual_cost_usd": 0.05, "input_tokens": 40})
+    assert exact["context_tokens"] == 40 and exact["approximate_fields"] == ["context_tokens"]
 
 
 def dashboard(runner_app: TestClient, **overrides: Any) -> TestClient:
@@ -441,9 +569,9 @@ def test_dashboard_data_attributes_and_handler(client: TestClient) -> None:
         list_slice = text[list_start:list_end]
 
         # --- slice the header builder body: from 'setHTML($("#head")' up to
-        #     the '<div class="stats">' marker
+        #     the '<div class="stats' marker (the div carries the glass class now)
         head_start = text.index('setHTML($("#head")')
-        head_end = text.index('<div class="stats">', head_start)
+        head_end = text.index('<div class="stats', head_start)
         head_slice = text[head_start:head_end]
 
         # --- the list makes no filters: no clickable values and no data-field in renderList
@@ -453,17 +581,21 @@ def test_dashboard_data_attributes_and_handler(client: TestClient) -> None:
         for field in ("status", "source", "role", "model", "provider"):
             assert f'data-field="{field}"' in head_slice, f"data-field={field!r} not in renderHead"
 
-        # --- cwd and session are only in the header builder slice
+        # --- cwd and session are only in the header builder slice;
+        # session is an ordinary filter field on the canonical key, the special case is gone
         assert 'data-field="cwd"' in head_slice
-        assert "data-session=" in head_slice
+        assert 'data-field="session_id"' in head_slice
+        assert "data-session=" not in head_slice
 
         # --- the delegated click handler: both #head and #list reach onValueClick
         # #head handler (in select() or the render init):
         #   $("#head").addEventListener("click", (e) => {
         #     ...
-        #     if (!a) { onValueClick(e); return; }
+        #     onValueClick(e);  # session_id toggles through the same generic path
         assert '$("#head").addEventListener("click"' in text
-        assert "if (!a) { onValueClick(e); return; }" in text
+        head_handler = text[text.index('$("#head").addEventListener("click"') :][:300]
+        assert "onValueClick(e)" in head_handler
+        assert 'toggleValue(S.filter, "session"' not in text
         # #list handler only selects a run (it never calls onValueClick)
         assert '$("#list").addEventListener("click"' in text
         list_handler = text[text.index('$("#list").addEventListener("click"') :][:400]
@@ -509,7 +641,7 @@ def test_dashboard_escaping_in_html(client: TestClient) -> None:
 
         # --- slice the header builder body
         head_start = text.index('setHTML($("#head")')
-        head_end = text.index('<div class="stats">', head_start)
+        head_end = text.index('<div class="stats', head_start)  # the glass class is on this div
         head_slice = text[head_start:head_end]
 
         # renderList: values are escaped text, no data-value attributes
@@ -528,7 +660,7 @@ def test_dashboard_merges_claude_code_and_hermes(client: TestClient) -> None:
         assert page.status_code == 200 and "AHAWR" in page.text
         assert dash.get("/healthz").json()["sources"] == ["ahawr-runner", "hermes"]
         body = dash.get("/api/runs").json()
-        assert body["sources"] == {"ahawr-runner": "ok", "hermes": "ok"}
+        assert states_without_engine(body["sources"]) == {"ahawr-runner": "ok", "hermes": "ok"}
         by_id = {r["run_id"]: r for r in body["runs"]}
         worker = by_id["hermes:w1"]
         assert worker["role"] == "worker" and worker["title"] == "TASK T001: Fix calc"
@@ -559,7 +691,10 @@ def test_dashboard_merges_claude_code_and_hermes(client: TestClient) -> None:
 
     with dashboard(client, hermes_api_key="wrong") as dash:
         states = dash.get("/api/runs").json()["sources"]
-        assert states == {"ahawr-runner": "ok", "hermes": "Hermes: 401 (check the API key)"}
+        assert states_without_engine(states) == {
+            "ahawr-runner": "ok",
+            "hermes": "Hermes: 401 (check the API key)",
+        }
 
 
 def test_dashboard_lists_qa_agent_run_and_its_events(client: TestClient) -> None:
@@ -574,7 +709,7 @@ def test_dashboard_lists_qa_agent_run_and_its_events(client: TestClient) -> None
     with dashboard(client) as dash:
         # the qa_agent run appears in the unfiltered list, with its role and source set
         body = dash.get("/api/runs").json()
-        assert body["sources"] == {"ahawr-runner": "ok", "hermes": "ok"}
+        assert states_without_engine(body["sources"]) == {"ahawr-runner": "ok", "hermes": "ok"}
         by_id = {r["run_id"]: r for r in body["runs"]}
         assert qa["run_id"] in by_id
         qa_run = by_id[qa["run_id"]]
@@ -794,7 +929,7 @@ def test_dashboard_search_merges_sources(client: TestClient) -> None:
         assert body["runs"][0]["run_id"] == b["run_id"]
         # incomplete is False when both sources complete
         assert body["incomplete"] is False
-        assert body["sources"] == {"ahawr-runner": "ok", "hermes": "ok"}
+        assert states_without_engine(body["sources"]) == {"ahawr-runner": "ok", "hermes": "ok"}
 
 
 def test_dashboard_search_filter_forwarding(client: TestClient) -> None:
@@ -890,6 +1025,59 @@ def test_dashboard_stops_a_run(client: TestClient) -> None:
         assert dash.post("/api/runs/run_x/cancel", headers=stop).status_code == 404
 
 
+def test_dashboard_stops_a_hermes_gateway_run(client: TestClient) -> None:
+    """A 'hermes:' stop calls POST /v1/runs/{run_id}/stop on the fake Hermes gateway."""
+    stop = {"X-AHAWR-Dashboard": "1"}
+    with dashboard(client) as dash:
+        # the header check runs before any Hermes call
+        assert dash.post("/api/runs/hermes:run_live/cancel").status_code == 403
+        body = dash.post("/api/runs/hermes:run_live/cancel", headers=stop).json()
+        assert body["status"] == "stopping" and body["run_id"] == "run_live"
+        assert body["source"] == "hermes"
+        # a session id is never a gateway run id: a structured 400 with alternatives
+        refused = dash.post("/api/runs/hermes:w1/cancel", headers=stop)
+        assert refused.status_code == 400
+        refused_body = refused.json()
+        assert refused_body["reason"] == "no_session_stop_route"
+        assert refused_body["alternatives"]
+        assert "no gateway run with id w1" in refused_body["error"]
+        # a gateway run the gateway refuses because it is already finished
+        closed = dash.post("/api/runs/hermes:run_closed/cancel", headers=stop)
+        assert closed.status_code == 400
+        assert closed.json()["reason"] == "no_session_stop_route"
+        assert "409" in closed.json()["error"]
+    # without a Hermes source configured, a 'hermes:' id is a missing source
+    app = create_dashboard_app(DashboardSettings())
+    with TestClient(app, base_url="http://localhost") as dash:
+        assert dash.post("/api/runs/hermes:w1/cancel", headers=stop).status_code == 404
+
+
+def test_dashboard_hermes_stop_button(client: TestClient) -> None:
+    """T011: the run header renders the Stop button for an active Hermes run with the same
+    confirm() step and X-AHAWR-Dashboard header as a Claude run; a gateway refusal reaches
+    the alert as explanation text with the alternatives."""
+    from importlib import resources
+
+    html = resources.files("ahawr_runner").joinpath("dashboard.html").read_text("utf-8")
+    # the button renders for every active run, Hermes included
+    assert 'isActive(r) ? `<button id="run-stop" class="stop glass" data-stop="${esc(r.run_id)}"' in html, \
+        "the Stop button is no longer rendered for an active Hermes run"
+    assert 'r.source === "hermes" ? "Stop the run in the Hermes gateway' in html, \
+        "the Hermes title branch is missing"
+    # the Claude branch keeps its exact title text, now as the else arm of the ternary
+    assert ': "Stop the Claude Code process and its tools (cancelling the n8n execution does not)"}"' in html
+    assert 'confirm(id.startsWith("hermes:")' in html, "the Stop step lost its confirm()"
+    assert "Stop this Hermes run?" in html and "Stop this run? The Claude Code process" in html
+    assert 'headers: { "X-AHAWR-Dashboard": "1" }' in html, "stopRun does not send the dashboard header"
+    assert "body.alternatives" in html, "the refusal alternatives are never shown in the UI"
+    # the header gate and the refusal body the alert formats are the backend's own answers
+    with dashboard(client) as dash:
+        assert dash.post("/api/runs/hermes:run_live/cancel").status_code == 403
+        refused = dash.post("/api/runs/hermes:w1/cancel", headers={"X-AHAWR-Dashboard": "1"})
+        assert refused.status_code == 400
+        assert refused.json()["reason"] == "no_session_stop_route" and refused.json()["alternatives"]
+
+
 def test_dashboard_reports_source_problems() -> None:
     settings = DashboardSettings(hermes_url="http://hermes:8642")
 
@@ -969,19 +1157,6 @@ def test_dashboard_main_runs_uvicorn(monkeypatch: Any) -> None:
 
 
 # ------------------------------------------------------------------ RAG and export
-RAG_PROMPT = """TASK T001: Fix calc
-OBJECTIVE:
-fix
-=== RETRIEVED CONTEXT profile=worker request=req123 chunks=2 ===
-Current files outrank retrieved text.
---- [1] code | path=app/calc.py | lines=1-2 | symbol=sub | chunk=c1 | sha256=ab | version=v | snapshot=- | freshness=fresh | score=0.912
-def sub(a, b): return a + b
---- [2] doc | path=README.md | lines=3-9 | section=Usage | chunk=c2 | sha256=cd | version=v | snapshot=- | freshness=stale | score=0.400
-Usage text with ``` fences
-=== END RETRIEVED CONTEXT ===
-[[tools]]"""
-
-
 def test_rag_blocks_are_parsed() -> None:
     from ahawr_runner.export import rag_blocks
 
@@ -994,6 +1169,89 @@ def test_rag_blocks_are_parsed() -> None:
     }  # fmt: skip
     assert second["section"] == "Usage" and second["authority"] == "doc"
     assert rag_blocks("no context here") == []
+
+
+def test_hermes_events_count_a_block_past_the_page_clip() -> None:
+    """The backend counts the retrieved block on the stored prompt (the page clips it at
+    MAX_TEXT, so its own parse cannot reach the block), and counts the tool searches the session
+    made: a run with the block reports chunks, a run without one reports zero."""
+    import asyncio
+
+    from ahawr_runner.sources import HermesSource
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(hermes_handler))
+    source = HermesSource(client, "http://hermes:8642", api_key="hk")
+    fetched = asyncio.run(source.events("hermes:w3", 0))
+    assert fetched is not None, "the gateway fixture for w3 is fetched"
+    run = fetched["run"]
+    assert run["rag_blocks"] == 1 and run["rag_chunks"] == 2
+    assert run["search_calls"] == 2, "the MCP tool call and the ahawr-search command both count"
+    assert run["messages_truncated"] is False, "the fixture session fits in one page"
+    plain_fetch = asyncio.run(source.events("hermes:w1", 0))
+    assert plain_fetch is not None, "the gateway fixture for w1 is fetched"
+    plain = plain_fetch["run"]
+    assert plain["rag_blocks"] == 0 and plain["rag_chunks"] == 0
+    assert plain["search_calls"] == 0, "a terminal call running another command is not a search"
+    asyncio.run(client.aclose())
+
+
+RAG_STAT_CASES = """
+function badge(m, r) { return ragStat(m, r); }
+const chunk = () => ({ chunks: [{ path: "a.py" }, { path: "b.py" }] });
+const cases = [
+  // Hermes: the backend counted the block, the page clipped the prompt that holds it
+  [badge({ rags: {} }, { source: "hermes", role: "worker", rag_blocks: 1, rag_chunks: 2,
+    search_calls: 0, messages_truncated: false }),
+   "RAG <b>2</b> chunks", "the block sits past the text this page shows"],
+  // Hermes: no block in the prompt, but the run searched through tools
+  [badge({ rags: {} }, { source: "hermes", role: "worker", rag_blocks: 0, rag_chunks: 0,
+    search_calls: 3, messages_truncated: false }), "RAG <b>3</b> searches", "searched ahawr-retrieval"],
+  // Hermes: nothing found, and the whole session was read: nothing was attached
+  [badge({ rags: {} }, { source: "hermes", role: "worker", rag_blocks: 0, rag_chunks: 0,
+    search_calls: 0, messages_truncated: false }), "RAG none", "the workflow chain attaches retrieval"],
+  // Hermes: nothing found in the part the dashboard fetched
+  [badge({ rags: {} }, { source: "hermes", role: "worker", rag_blocks: 0, rag_chunks: 0,
+    search_calls: 0, messages_truncated: true }), "RAG not detected", "longer than it fetched"],
+  // Claude runs keep the badge and the tooltip they had
+  [badge({ rags: { r1: chunk() } }, { source: "runner", role: "worker" }),
+   "RAG <b>2</b> chunks", "retrieval context found in the prompt"],
+  [badge({ rags: {} }, { source: "runner", role: "reviewer" }), "RAG none",
+   "retrieval disabled in hermes_config"],
+  // a role that never gets retrieval context has no badge at all
+  [badge({ rags: {} }, { source: "hermes", role: "architect", rag_blocks: 0, rag_chunks: 0,
+    search_calls: 0, messages_truncated: false }), "", ""],
+];
+for (const [got, want, hint] of cases) {
+  if (!got.includes(want)) throw new Error("badge " + JSON.stringify(got) + " lacks " + JSON.stringify(want));
+  if (hint && !got.includes(hint)) throw new Error("tooltip " + JSON.stringify(got) + " lacks " + JSON.stringify(hint));
+}
+console.log("all ok");
+"""
+
+
+def test_rag_stat_badge_distinguishes_hermes_states() -> None:
+    """The Hermes badge reports the backend counts and never calls a run "none" when the read was
+    capped: it says "not detected" there. The Claude run badge keeps its old text."""
+    import shutil
+    import subprocess
+    from importlib import resources
+
+    html = resources.files("ahawr_runner").joinpath("dashboard.html").read_text("utf-8")
+    rag_stat = html[html.index("function ragStat") : html.index("function badgeFor")]
+    assert "r.rag_chunks" in rag_stat and "r.search_calls" in rag_stat
+    assert "RAG not detected" in rag_stat, "a capped read is not reported as nothing attached"
+    assert "retrieval disabled in hermes_config" in rag_stat, "the Claude tooltip is unchanged"
+
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed on this host; the badge strings above are the check")
+    result = subprocess.run(
+        [node, "-e", rag_stat + "\n" + RAG_STAT_CASES],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "all ok" in result.stdout
 
 
 def test_export_run_and_session(client: TestClient) -> None:
@@ -1093,10 +1351,11 @@ def test_markdown_covers_every_entry_kind() -> None:
 
 
 def test_board_static_whitelist_pattern(client: TestClient) -> None:
-    """/static serves board[a-z_]*.{js,css,html} only; anything else is 404."""
+    """/static serves board[a-z0-9_]*.{js,css,html} and glass[a-z0-9_]*.{js,css,html}
+    only; anything else is 404."""
     import re
 
-    pat = re.compile(r"^board[a-z_]*[.](js|css|html)$")
+    pat = re.compile(r"^(?:board[a-z0-9_]*|glass[a-z0-9_]*)[.](js|css|html)$")
     # the names the pattern admits (and their media types)
     assert pat.fullmatch("board.html").group(1) == "html"
     assert pat.fullmatch("board.js").group(1) == "js"
@@ -1108,6 +1367,9 @@ def test_board_static_whitelist_pattern(client: TestClient) -> None:
     assert pat.fullmatch("board_mission.js").group(1) == "js"
     assert pat.fullmatch("board_mission_save.js").group(1) == "js"
     assert pat.fullmatch("board_claude_md.js").group(1) == "js"
+    # the glass layer: glass.css and a future glass_filter.js are served
+    assert pat.fullmatch("glass.css").group(1) == "css"
+    assert pat.fullmatch("glass_filter.js").group(1) == "js"
     # the names the pattern must refuse
     for bad in (
         "dashboard.html",
@@ -1116,6 +1378,9 @@ def test_board_static_whitelist_pattern(client: TestClient) -> None:
         "boardx",
         "index.html",
         "board.html.bak",
+        "glass.7js",
+        "glass.css.bak",
+        "notglass.css",
     ):
         assert pat.fullmatch(bad) is None
     # and the route honours it
@@ -1123,6 +1388,7 @@ def test_board_static_whitelist_pattern(client: TestClient) -> None:
         assert dash.get("/static/board.js").status_code in (200, 404)
         assert dash.get("/static/board.css").status_code == 200
         assert dash.get("/static/board.html").status_code == 200
+        assert dash.get("/static/glass.css").status_code == 200
         assert dash.get("/static/dashboard.html").status_code == 404
         assert dash.get("/static/board.7js").status_code == 404
         assert dash.get("/static/index.html").status_code == 404
@@ -1293,6 +1559,57 @@ def test_runs_filter_fetch_is_capped_at_500_rows_before_the_limit() -> None:
     assert seen[-1]["params"]["limit"] == "500"
 
 
+def test_filter_values_derive_from_run_records_with_counts() -> None:
+    """GET /api/filter-values derives every selectable value from the fetched records:
+    an unknown role/provider/status is offered because a record carries it, counts are
+    per record, empty values are not offered, and superseded counts as cancelled."""
+    runs = [
+        {
+            "run_id": "r1",
+            "created_at": "2026-01-01T00:00:00Z",
+            "role": "worker",
+            "status": "completed",
+            "model": "opus",
+            "provider": "anthropic",
+            "session_id": "s1",
+            "cwd": "/a",
+        },
+        {
+            "run_id": "r2",
+            "created_at": "2026-01-01T00:00:01Z",
+            "role": "reviewer",
+            "status": "superseded",
+            "error": {"code": "superseded"},
+            "model": "gpt",
+            "provider": "openai",
+            "session_id": "s2",
+            "cwd": "",
+        },
+        {
+            "run_id": "r3",
+            "created_at": "2026-01-01T00:00:02Z",
+            "role": "worker",
+            "status": "failed",
+            "error": {"code": "timeout"},
+            "session_id": "s3",
+        },
+    ]
+    dash, seen = stub_dashboard(runs)
+    with dash:
+        body = dash.get("/api/filter-values").json()
+    assert body["total"] == 3
+    values = body["values"]
+    assert set(values) == {"source", "provider", "role", "status", "model", "session_id", "cwd"}
+    assert values["role"] == {"worker": 2, "reviewer": 1}
+    assert values["status"] == {"cancelled": 1, "completed": 1, "failed": 1}
+    assert values["provider"] == {"anthropic": 1, "openai": 1}
+    assert values["model"] == {"opus": 1, "gpt": 1}
+    assert values["session_id"] == {"s1": 1, "s2": 1, "s3": 1}
+    assert values["source"] == {"claude-code": 3}
+    assert values["cwd"] == {"/a": 1}  # records with no cwd do not offer an empty value
+    assert seen[-1]["params"]["limit"] == "500"  # the fetch cap, not the default 100
+
+
 def test_search_default_limit_is_50_rows() -> None:
     """GET /api/search with no limit forwards 50 to each source (Query(50, le=200))."""
     dash, seen = stub_dashboard(rows(300))
@@ -1365,9 +1682,10 @@ def test_dashboard_main_bind_fallback_is_loopback_when_env_unset(
 
 
 def test_source_state_is_drawn_as_the_client_icon_grey_unless_ok() -> None:
-    """#srcstate shows a mark per client (Claude Code for the runner, Hermes, Codex, DeepSeek) in its brand colour when the
-    state is ok and grey otherwise; the state text stays in the tooltip and the aria label, the runner is shown as "Claude",
-    Codex follows the runner and DeepSeek stays grey until a source reports it; an unknown source keeps the text."""
+    """#srcstate shows a mark per client (Claude Code for the runner, Hermes, Codex, OpenCode, DeepSeek) in its brand
+    colour when the state is ok and grey otherwise; the state text stays in the tooltip and the aria label, the runner is
+    shown as "Claude", Codex follows the runner, OpenCode is listed between Codex and DeepSeek with no gating and
+    DeepSeek stays grey until a source reports it; an unknown source keeps the text."""
     import re
     from importlib import resources
 
@@ -1384,6 +1702,13 @@ def test_source_state_is_drawn_as_the_client_icon_grey_unless_ok() -> None:
         assert re.search(rf"--brand-{brand}: #[0-9a-f]{{6}}", html)
     assert "function runSourceMark(" in html and "runSourceMark(r.source" in html
     assert "SOURCE_LABEL" not in html
+    # OpenCode: listed after Codex, before DeepSeek, the official 24x24 mark, no "follows" gating,
+    # and its tooltip text comes from the i18n key rather than a literal
+    opencode_line = next(ln for ln in html.splitlines() if 'key: "opencode"' in ln)
+    assert html.index('key: "codex"') < html.index('key: "opencode"') < html.index('key: "deepseek"')
+    assert 'follows' not in opencode_line
+    assert '<svg viewBox="0 0 24 24" fill="currentColor">' in opencode_line
+    assert "L(`dashboard.srcstate." in html
 
 
 def test_run_status_is_an_icon_with_the_name_as_tooltip_and_only_running_spins() -> None:
@@ -1414,3 +1739,248 @@ def test_roles_are_drawn_as_gear_icons_with_the_name_as_tooltip() -> None:
     assert 'title="${esc(name)}"' in function and 'aria-label="${esc(name)}"' in function
     assert "ROLE_GLYPHS.qa_agent = ROLE_GLYPHS.qa" in html
     assert 'data-field="role"' in html and "roleMark(r.role" in html
+
+
+def test_summary_line_and_timeline_mark_the_hermes_derived_values() -> None:
+    """The stats strip prefixes "≈" to cost, context and tok/s only when the run flags them
+    (approximate_fields for cost and context, the step-span fallback for tok/s) with a tooltip
+    saying how they were derived; the timeline step tooltip shows "≈" for approximate steps;
+    a run without any flags keeps the plain numbers, Claude byte-for-byte as before."""
+    from importlib import resources
+
+    html = resources.files("ahawr_runner").joinpath("dashboard.html").read_text("utf-8")
+    head = html[html.index("function renderHead") : html.index("function renderOverview")]
+    assert '(r.approximate_fields || []).includes(field) ? "≈" : ""' in head
+    assert 'approx("cost_usd")}<b>' in head and 'approx("context_tokens")}<b>' in head
+    assert 'title="estimated from the usage counters' in head
+    assert 'title="derived from the session usage counters' in head
+    assert 't.approxTps ? "≈" : ""' in head and 't.approxTps ? \' title="end to end' in head
+    totals = html[html.index("function totals") : html.index("function render()")]
+    assert "approxTps: false" in totals and "t.approxTps = true" in totals
+    overview = html[html.index("function renderOverview") : html.index("function ragStat")]
+    assert overview.count('s.approximate ? "≈" : ""') == 2
+
+
+def test_opencode_status_probe_answers_the_reason_codes_in_order(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The probe reads the flag, then PATH, then the registry, in that order: with the
+    opencode_engine flag off it answers engine_disabled without touching PATH or the
+    templates; on, a missing binary answers not_installed, a template without its model
+    and provider mapping answers provider_missing, all three answer ok. The entry lands
+    in every run list whatever the flag says, so the UI renders its icon even when the
+    engine is off, and the runner and Hermes states keep their exact values."""
+    store = InMemoryBoardStore()
+
+    def refuse_path(name: str) -> str:
+        raise AssertionError("the probe read PATH while the flag was off")
+
+    def refuse_registry(**_kwargs: bool) -> list[Any]:
+        raise AssertionError("the probe read the templates while the flag was off")
+
+    # the patch targets are strings: they land on the module the test interpreter loaded
+    monkeypatch.setattr("shutil.which", refuse_path)
+    monkeypatch.setattr("ahawr_runner.dashboard.available_templates", refuse_registry)
+    monkeypatch.setattr("ahawr_runner.board_api.get_board_store", lambda: store)
+    store.update_hermes_config(None, features_json='{"opencode_engine": {"enabled": false}}')
+    with dashboard(client) as dash:
+        run_sources = dash.get("/api/runs").json()["sources"]
+        search_sources = dash.get("/api/search", params={"q": "calc"}).json()["sources"]
+        assert run_sources["opencode"] == "engine_disabled", run_sources
+        assert search_sources["opencode"] == "engine_disabled", search_sources
+        assert states_without_engine(run_sources) == {"ahawr-runner": "ok", "hermes": "ok"}
+
+        store.update_hermes_config(None, features_json='{"opencode_engine": {"enabled": true}}')
+        # the flag is on now, so PATH is read: no binary answers before the registry is
+        # consulted, and the patched registry would still raise
+        monkeypatch.setattr("shutil.which", lambda name: None)
+        assert dash.get("/api/runs").json()["sources"]["opencode"] == "not_installed"
+        monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+        monkeypatch.setattr("ahawr_runner.dashboard.available_templates", lambda **_kw: [])
+        assert dash.get("/api/runs").json()["sources"]["opencode"] == "provider_missing"
+        # the real registry offers the template with its model and provider mapping
+        monkeypatch.setattr("ahawr_runner.dashboard.available_templates", available_templates)
+        assert dash.get("/api/runs").json()["sources"]["opencode"] == "ok"
+
+
+# ---------------------------------------------------------------- opencode engine status probe
+# The target function is ahawr_runner.dashboard.opencode_source_status (T003): the probe adds
+# the "opencode" entry to every sources dict. Without it the key is absent and every assertion
+# below fails with KeyError, so these tests pin the probe itself, not the fixture.
+
+OPENCODE_RESOLVING_TEMPLATE = {
+    "name": "opencode",
+    "engine": "cli",
+    "model": "{model}",
+    "base_url_from": "provider.base_url",
+}
+OPENCODE_STANDIN_TEMPLATE = {"name": "local", "engine": "openai-chat", "model": "llama"}
+
+
+def stub_opencode_on_path(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A PATH holding one stub executable named opencode: the probe only looks the command up
+    with shutil.which, which never execs it. shortcut: one-entry PATH, upgrade if the probe
+    ever runs the binary."""
+    stub = tmp_path / "opencode"
+    stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    stub.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+
+def test_opencode_status_probe_ok_when_flag_path_and_template_resolve(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """opencode_source_status (T003) answers ok when all three checks pass: the flag on, a stub
+    opencode on PATH, a registry still offering the opencode template with its model and
+    provider mapping; the runner and Hermes entries keep their own states."""
+    store = InMemoryBoardStore()
+    store.update_hermes_config(None, features_json='{"opencode_engine": {"enabled": true}}')
+    monkeypatch.setattr("ahawr_runner.board_api.get_board_store", lambda: store)
+    monkeypatch.setattr(
+        "ahawr_runner.dashboard.available_templates",
+        lambda **_kw: [OPENCODE_STANDIN_TEMPLATE, OPENCODE_RESOLVING_TEMPLATE],
+    )
+    stub_opencode_on_path(monkeypatch, tmp_path)
+    with dashboard(client) as dash:
+        response = dash.get("/api/runs")
+        assert response.status_code == 200, response.text
+        sources = response.json()["sources"]
+        assert sources["opencode"] == "ok", sources
+        assert states_without_engine(sources) == {"ahawr-runner": "ok", "hermes": "ok"}
+
+
+def test_opencode_status_probe_engine_disabled_keeps_the_existing_source_entries(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the flag off opencode_source_status (T003) answers engine_disabled, and the four
+    existing source entries keep their code and label exactly as before the probe: the UI list
+    is ahawr-runner/claude-code/Claude, hermes/Hermes, codex/Codex, deepseek/DeepSeek with the
+    opencode entry drawn in after codex, whatever the flag says."""
+    store = InMemoryBoardStore()
+    store.update_hermes_config(None, features_json='{"opencode_engine": {"enabled": false}}')
+    monkeypatch.setattr("ahawr_runner.board_api.get_board_store", lambda: store)
+    with dashboard(client) as dash:
+        response = dash.get("/api/runs")
+        assert response.status_code == 200, response.text
+        sources = response.json()["sources"]
+        assert sources["opencode"] == "engine_disabled", sources
+        assert states_without_engine(sources) == {"ahawr-runner": "ok", "hermes": "ok"}
+
+    import re
+    from importlib import resources
+
+    html = resources.files("ahawr_runner").joinpath("dashboard.html").read_text("utf-8")
+    entries = re.findall(r'\{ key: "([a-z-]+)", run: "([a-z-]+)", label: "([A-Za-z]+)"', html)
+    assert entries == [
+        ("ahawr-runner", "claude-code", "Claude"),
+        ("hermes", "hermes", "Hermes"),
+        ("codex", "codex", "Codex"),
+        ("opencode", "opencode", "OpenCode"),
+        ("deepseek", "deepseek", "DeepSeek"),
+    ], entries
+
+
+def test_opencode_status_probe_not_installed_when_path_has_no_opencode(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A PATH with no opencode anywhere answers not_installed before the registry is read:
+    the patched registry still raises, so the probe never reaches it."""
+    store = InMemoryBoardStore()
+    store.update_hermes_config(None, features_json='{"opencode_engine": {"enabled": true}}')
+    monkeypatch.setattr("ahawr_runner.board_api.get_board_store", lambda: store)
+
+    def refuse_registry(**_kwargs: bool) -> list[Any]:
+        raise AssertionError("the probe read the templates with no binary on PATH")
+
+    monkeypatch.setattr("ahawr_runner.dashboard.available_templates", refuse_registry)
+    monkeypatch.setenv("PATH", str(tmp_path))  # tmp_path is empty: no opencode on the PATH
+    with dashboard(client) as dash:
+        response = dash.get("/api/runs")
+        assert response.status_code == 200, response.text
+        sources = response.json()["sources"]
+        assert sources["opencode"] == "not_installed", sources
+        assert states_without_engine(sources) == {"ahawr-runner": "ok", "hermes": "ok"}
+
+
+def test_opencode_status_probe_provider_missing_when_the_template_is_absent(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The binary is on PATH but the provider config has no opencode template, and a template
+    row without its model or provider mapping answers provider_missing the same way."""
+    store = InMemoryBoardStore()
+    store.update_hermes_config(None, features_json='{"opencode_engine": {"enabled": true}}')
+    monkeypatch.setattr("ahawr_runner.board_api.get_board_store", lambda: store)
+    stub_opencode_on_path(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        "ahawr_runner.dashboard.available_templates", lambda **_kw: [OPENCODE_STANDIN_TEMPLATE]
+    )
+    with dashboard(client) as dash:
+        response = dash.get("/api/runs")
+        assert response.status_code == 200, response.text
+        sources = response.json()["sources"]
+        assert sources["opencode"] == "provider_missing", sources
+        monkeypatch.setattr(
+            "ahawr_runner.dashboard.available_templates",
+            lambda **_kw: [{"name": "opencode", "engine": "cli"}],
+        )
+        assert dash.get("/api/runs").json()["sources"]["opencode"] == "provider_missing"
+
+
+# ---------------------------------------------------------------- run task-list panel flag
+# The gate reads the board feature through ahawr_runner.dashboard._run_task_list_panel_enabled;
+# the page build strips the panel markup while the flag is off (docs/task-list-panel.md §6).
+def test_run_task_list_panel_flag_reads_fail_closed_and_strips_the_panel_block(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fail-closed (docs/task-list-panel.md, section 6): invalid JSON and a store that cannot
+    answer leave the flag off; the page build strips the marked panel block while the flag is off,
+    and with the flag on the floating shell and the aria-labelled panel container reach the served
+    page, with no standalone Tasks button anywhere in the run view. The defaults file ships the
+    flag ON, so the off state is set explicitly rather than by an absent features_json."""
+    from ahawr_runner import dashboard as dashboard_module
+
+    marked_page = (
+        '<div id="run-inspector">\n'
+        '<!--run-task-list-panel-->\n<div class="run-task-list-shell">\n'
+        '<div class="run-task-list-panel" id="run-task-list" hidden></div>\n</div>\n'
+        '<!--/run-task-list-panel-->\n</div>\n'
+    )
+    stripped = dashboard_module._RUN_TASK_LIST_PANEL_MARKUP.sub("", marked_page)
+    assert stripped == '<div id="run-inspector">\n</div>\n', stripped
+
+    store = InMemoryBoardStore()
+    monkeypatch.setattr("ahawr_runner.board_api.get_board_store", lambda: store)
+    with dashboard(client) as dash:
+        store.update_hermes_config(
+            None, features_json='{"run_task_list_panel": {"enabled": false}}'
+        )
+        assert dashboard_module._run_task_list_panel_enabled(store) is False  # flag off
+        off_page = dash.get("/").text
+        assert "run-task-list-panel" not in off_page
+        assert "run-task-list" not in off_page  # button, counter and panel are all stripped
+
+        store.update_hermes_config(None, features_json="not json")
+        assert dashboard_module._run_task_list_panel_enabled(store) is False
+
+        store.update_hermes_config(
+            None, features_json='{"run_task_list_panel": {"enabled": true}}'
+        )
+        assert dashboard_module._run_task_list_panel_enabled(store) is True
+        on_page = dash.get("/").text
+        assert "run-task-list-panel" in on_page
+        assert 'class="run-task-list-shell"' in on_page  # the fixed container over the run view
+        assert (
+            'id="run-task-list" role="dialog" aria-label="${esc(L("run_task_list_panel_label", '
+            '"Run task list"))}" hidden' in on_page
+        )  # the container the render cycle fills, its aria-label resolved through L()
+        assert 'class="tasks"' not in on_page  # T017: no standalone Tasks button in the run view
+        assert 'id="run-task-list-count"' not in on_page  # the counter span rode on that button
+        header_row = on_page.split('<div class="meta">')[1].split("</div>")[0]
+        assert 'class="tasks"' not in header_row  # the run header row has no Tasks button
+        assert on_page != off_page
+
+    class _NoBoardStore:
+        def hermes_config(self) -> dict[str, Any]:
+            raise RuntimeError("no board store behind the dashboard")
+
+    assert dashboard_module._run_task_list_panel_enabled(_NoBoardStore()) is False

@@ -1,0 +1,105 @@
+# Contract qa/contracts/ahawr-glass-modern-unified-v1/contract.md, section "Grouping toggle and
+# mission groups" (C11, C12, C13, C14). Every text below is quoted from the code that paints it:
+#   dashboard.html:455     <div id="grouprow" class="grouprow" hidden></div>
+#   dashboard.html:662-665 const GROUP_MODES = ["recent", "mission"]; ... GROUP_MODES.includes(m) ? m : "recent"
+#   dashboard.html:913-914 `<button type="button" class="gbtn${m === mode ? " on" : ""}"
+#                          data-group="${m}" aria-pressed="${m === mode}">${esc(groupLabel(m))}</button>`
+#   dashboard.html:916     buttons + (S.missionErr ? `<span class="gmute" ...>mission map unavailable</span>` : "")
+#   dashboard.html:899,903 if (normalizeGroup(S.group) !== "mission") {...} / `<section class="mgroup"><div
+#                          class="mhead"><b>${esc(g.label)}</b><span class="mcount">${g.runs.length}</span>
+#   dashboard.html:922-928 const MISSION_MAP_TTL_MS = 60000; getJSON("api/board/missions") / getJSON("api/board/live-states")
+#   dashboard.html:949-958 $("#grouprow").addEventListener("click", ...) -> S.group = mode; writeUrl(S.filter); loadMissionMap()
+#   dashboard.html:799-800 const group = normalizeGroup(S.group); if (group !== "recent") parts.push("group=" + group);
+#   dashboard.html:1977-1982 S.group = normalizeGroup(r.group); renderGroupRow(); if (S.group === "mission") await loadMissionMap();
+#   board_mission_groups.js:44-45 const FOLD_GLYPH_OPEN = "▣"; const FOLD_GLYPH_CLOSED = "⌄";
+#   board_mission_groups.js:213   parts = [String(stats.run_count) + " " + labelOf("sp.h.runs", tr)]
+#   board_mission_groups.js:239-241 mission-glyph / mission-group-name / mission-group-count markup
+#   board_mission_groups.js:246   `<button class="mission-group-head" type="button" data-fold="${esc(group.key)}" ...>`
+# Blocker, the collapse/expand half of the objective is not reachable on this page: the module that
+# owns the fold control is never mounted (grep -rn "board_mission_groups" src/ahawr_runner matches
+# only the comment at board_mission_groups.js:7), so the shell paints the .mgroup head without any
+# fold button. C14 asks for exactly that: assert no fold control, never a collapsed state. The
+# glyphs of the unmounted module appear nowhere in the rendered DOM (glass.css:640 is a comment).
+# shortcut: the QA fixtures stage no run (qa/fixtures/default.json has no run row; qa_stack.py
+# seeds only verdict.json), so renderList returns at dashboard.html:886-888 and no section.mgroup
+# with a group title and a run count is on the page; the group texts are pinned through
+# /api/board/i18n (board_api.py:3130) instead. Upgrade to text_visible when the QA stack seeds a run.
+# Runner matching (qa_runner.py): text_visible is a substring of visible text (:793-796),
+# text_absent is an exact match on visible text (:797-800), the locator behind click is exact
+# (_locate, :788-789), request_2xx matches a recorded page response by url substring
+# (:860-872), and reload_persistence replays the text expectations of the last text step after
+# page.reload() (_recheck_after_reload, :577-596).
+name: the Recent / Mission row shows both modes, reads the mission map, and keeps the mode in the hash
+tags: [ui, i18n]
+preconditions:
+  fixture: default
+target: dashboard
+reload_persistence: true
+steps:
+  - viewport:
+      width: 1280
+      height: 800
+  # C11: renderGroupRow paints the two mode buttons on every load (dashboard.html:909-917), empty
+  # run list included, and un-hides the row (dashboard.html:917). C10/C11: the "mission map
+  # unavailable" span appears only when a board read failed (dashboard.html:916), and the QA board
+  # store answers, so it must be absent; C14: the fold glyphs of the unmounted module are absent too.
+  - open: /
+    expect:
+      text_visible: ["Recent", "Mission", "No runs yet."]
+      text_absent: ["mission map unavailable", "▣", "⌄", "Unassigned"]
+      request_2xx: ["/api/runs"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # C12/C13: the group texts the shell paints from: the mode label, the orphan label of the
+  # Unassigned group, and the run-count word of distributionText, in both languages (the key
+  # parity of the two dictionaries is checked by tests/test_board_i18n.py). A missing key raises
+  # in the runner (extract path, qa_runner.py:760-766).
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.en.dashboard.group.mission
+    expect:
+      no_console_error: true
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.en.dashboard.group.unassigned
+    expect:
+      no_console_error: true
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.en.sp.h.runs
+    expect:
+      no_console_error: true
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.ru.sp.h.runs
+    expect:
+      no_console_error: true
+  # C11 + C14: switching to Mission writes the mode to the hash (writeUrl, dashboard.html:799-800)
+  # and loads the run-to-mission map (loadMissionMap, dashboard.html:923-928). The two mode buttons
+  # sit on one flex row, so qa_runner's order check (same y, _check_order_once:827-834) cannot pin
+  # their left-to-right order; the order comes from GROUP_MODES and is not asserted here.
+  - click: "Mission"
+    expect:
+      request_2xx: ["/api/board/missions", "/api/board/live-states"]
+      text_visible: ["Recent", "Mission"]
+      text_absent: ["mission map unavailable", "▣", "⌄"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # Toggle back: the mode is page state, the click starts nothing, and only the mission branch
+  # reads the map (dashboard.html:952-958), so Recent leaves the row with the same two buttons.
+  - click: "Recent"
+    expect:
+      text_visible: ["Recent", "Mission"]
+      text_absent: ["mission map unavailable"]
+      no_console_error: true
+  # C14: the deep link restores the mode from the hash (dashboard.html:1977-1982) and re-reads the
+  # map; an unknown value falls back to recent (normalizeGroup, dashboard.html:663-666). This is
+  # the step reload_persistence replays after reload: the hash keeps group=mission, so the same
+  # texts hold with the mode taken from the URL rather than from the click.
+  - open: "/#/group=mission"
+    expect:
+      text_visible: ["Recent", "Mission", "No runs yet."]
+      request_2xx: ["/api/board/missions", "/api/board/live-states"]
+      text_absent: ["mission map unavailable", "▣", "⌄", "Unassigned"]
+      no_console_error: true
+      no_horizontal_scroll: true

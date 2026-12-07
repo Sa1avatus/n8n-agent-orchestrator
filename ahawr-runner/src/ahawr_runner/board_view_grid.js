@@ -181,7 +181,7 @@ function drawTable(wrap, ctx) {
 function render(body, ctx) {
   const { el, tr } = ctx;
   if (!ctx.data) {
-    body.append(el("p", { class: "bv-note", text: tr("board.offline") }));
+    body.append(el("p", { class: "bv-note", text: tr(ctx.offlineKey || "board.offline") }));
     return;
   }
   body.append(el("p", { class: "bv-note", text: tr("grid.hint") }));

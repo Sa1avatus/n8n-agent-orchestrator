@@ -7,6 +7,8 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .board import BoardStore
+
 MODEL_SEPARATOR = "/"
 OPTIONS_KEY = "options"
 FIRST_ATTEMPT_KEY = "1"
@@ -281,6 +283,7 @@ FRESH_AUTO = "auto"
 LEGACY_OPTION_KEYS = ("think", "max_polls", "poll_seconds", "max_retries")
 FALLBACK_ROLES = {"qa": ("qa", "reviewer"), "report": ("report", "worker")}
 DEFAULT_MODELS = {"qa": "anthropic/sonnet"}
+QA_AGENT_ROLE = "qa_agent"
 
 
 @dataclass(frozen=True)
@@ -292,12 +295,40 @@ class ResolvedRole:
     options: dict[str, Any]
 
 
+@dataclass(frozen=True)
+class QaAgentConfig:
+    """The ``qa_agent`` role for attempt 1: the provider, the model name, the full
+    ``provider/model`` string and the role's ``fallback`` models in their given order."""
+
+    provider: str
+    model: str
+    model_spec: str
+    fallbacks: list[str]
+
+
 def merge(
     global_roles: Mapping[str, Any] | None, mission_roles: Mapping[str, Any] | None
 ) -> dict[str, Any]:
     merged = dict(global_roles or {})
     merged.update(mission_roles or {})
     return merged
+
+
+def parse_roles(text: Any) -> dict[str, Any]:
+    """A roles_json text as a dict; an absent or empty text is no roles."""
+    if not text:
+        return {}
+    parsed = json.loads(text)
+    if not isinstance(parsed, dict):
+        raise ValueError("roles_json must be a JSON object")
+    return parsed
+
+
+def effective_roles(board: BoardStore, mission_id: str) -> dict[str, Any]:
+    """Global roles_json overridden per role by the mission's roles_json."""
+    global_roles = parse_roles(board.hermes_config().get("roles_json"))
+    mission_roles = parse_roles((board.mission_config(mission_id) or {}).get("roles_json"))
+    return merge(global_roles, mission_roles)
 
 
 def legacy_role(columns: Mapping[str, Any], role: str) -> dict[str, Any]:
@@ -432,3 +463,32 @@ def flatten(roles: Mapping[str, Any] | None, legacy: Mapping[str, Any]) -> dict[
         for key, default in defaults.items():
             flat[f"{role}_{key}"] = options.get(key, default)
     return flat
+
+
+def qa_agent_config(board: BoardStore, mission_id: str | None = None) -> QaAgentConfig:
+    """The ``qa_agent`` role of one mission on attempt 1: provider, model name, the full
+    ``provider/model`` string and the role's ``options.fallback`` models, in written order,
+    without duplicates and without the primary model itself. Raises ValueError when the role
+    is not configured or its model is not written as ``provider/model``: qa_agent has no
+    default model, so there is nothing to fall back to here."""
+    roles = effective_roles(board, mission_id or "")
+    resolved = resolve(roles, QA_AGENT_ROLE, FIRST_ATTEMPT, {})
+    model_spec = f"{resolved.provider}{MODEL_SEPARATOR}{resolved.model}"
+    if not resolved.provider or not resolved.model:
+        raise ValueError(
+            f"role {QA_AGENT_ROLE!r}: model {model_spec!r} is not written as provider/model"
+        )
+    fallback_option = resolved.options.get("fallback")
+    candidates = fallback_option if isinstance(fallback_option, list) else [fallback_option]
+    # dict.fromkeys keeps the written order while dropping repeated specs
+    fallbacks = [
+        item
+        for item in dict.fromkeys(str(x) for x in candidates if isinstance(x, str) and x)
+        if item != model_spec
+    ]
+    return QaAgentConfig(
+        provider=resolved.provider,
+        model=resolved.model,
+        model_spec=model_spec,
+        fallbacks=fallbacks,
+    )

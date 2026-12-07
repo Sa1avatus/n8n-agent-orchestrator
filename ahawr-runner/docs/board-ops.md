@@ -45,6 +45,49 @@ Shared rules:
   command result or shown in the UI; results are truncated and scrubbed of
   anything that looks like a credential.
 
+## Engine registry (Runner-owned)
+
+The Runner is the single source of truth for execution engines: `GET
+/v1/providers` (api.py:526-533) answers the provider views and the engine
+names registered in the runner's `ProviderRegistry`. The board keeps no
+engine registry of its own and no manual fallback list: an engine the form
+names is accepted only if this answer contains it (unknown name → 400 with
+the field named), and a board without a runner source has nothing to check
+against.
+
+How the dashboard reads it (server-side only):
+
+- The browser never calls `/v1/providers`; engine names reach it only
+  through the board's own endpoints. `dashboard.py:193-194` builds a
+  `RunnerSource` from `settings.runner_url` and `settings.runner_api_key`
+  (the settings defaults, not values written anywhere in the board or the
+  UI), and the request carries the runner's own auth header `Authorization:
+  Bearer <runner_api_key>` (sources.py:107), which the runner validates in
+  `authorize` (api.py:386-391). The runner API key stays server-side: it is
+  never sent to the browser and never appears in any error message the UI
+  receives.
+- The engine listing is cached for `ENGINES_CACHE_TTL_SECONDS` (10 s,
+  board_providers_api.py:75) under a lock (`_runner_engines`,
+  board_providers_api.py:541-558); a provider save reads the engines fresh
+  with no cache (`_save_engines`, :561-574), so an engine the runner
+  dropped inside the TTL is not accepted.
+
+**Runner unavailable — the 503 contract** (`_fetch_runner_engines`,
+board_providers_api.py:497-538): every read goes through the `RunnerSource`
+(`app.state.runner`) to `GET /v1/providers` with its Bearer header, and
+retries are bounded: `PROVIDERS_MAX_ATTEMPTS` tries, `PROVIDERS_RETRY_DELAY_SECONDS`
+times the attempt between tries, `PROVIDERS_REQUEST_TIMEOUT_SECONDS` per
+request. 401/403 raise "the runner refused the request, check the API key";
+404 "the runner has no /v1 providers"; a timeout, a connection error or any
+5xx is retried and then raises `EngineRegistryError` naming the status or
+the failure kind, never the key. All of these are answered as **503** with
+the stable field `engine_registry_error` (`_on_engine_registry_error`,
+:577-593), and nothing is cached on failure, so the next request tries
+again instead of answering an empty engine list. A save whose runner cannot
+be reached, or a board with no runner source at all, is refused with the
+same 503 and nothing is written, because the engine check runs before the
+store call — there is no local registry to fall back to.
+
 ## Tables
 
 All in the `board` schema (per `ahawr-runner/docs/board-schema.sql:7`
@@ -274,6 +317,7 @@ taken from the agent's dictionaries (`SERVICES`, `KILL_PATTERNS`,
 | `resume` | none | no | no | Start `queue_watch`, which starts the queue itself |
 | `restart_queue` | none | no | no | Kill the queue chain, relaunch `real_queue.sh` detached |
 | `restart_queue_watch` | none | no | no | Kill `queue_watch`, relaunch it |
+| `start_mission_done_watch` | none | no | yes | Start `mission_done_watch.py` (enables the flags of a completed mission and rebuilds the containers) unless it already runs |
 | `restart_docker_watchdog` | none | no | no | Relaunch `docker_watchdog.ps1` |
 | `restart_tg_relay` | none | no | no | Relaunch `tg_relay` (only when the liveness count is 0 and the `tg_relay.enabled` marker exists; otherwise rejected) |
 | `rebuild_service` | `service` ∈ {ahawr-runner, ahawr-dashboard, ahawr-retrieval, ahawr-litellm} | yes | yes (only at a task boundary, or with no mission running) | `docker compose up -d --build <service>`, then the service's health probe must pass |
@@ -308,6 +352,146 @@ whitelisted ones above.
 - `set_llama_preset`: `bash D:\n8n\data-tables\ops\enable_thinking.sh` or `bash D:\n8n\data-tables\ops\ensure_prod_preset.sh` (paths from the `SCRIPTS` dictionary; argv: none), then wait up to 450 s for the llama-server health probe.
 - `switch_model_pair`: parameterized `UPDATE "data_table_user_1S21PsMqT0FpR7eD" SET ... WHERE "updatedAt" = %s` via `pgdb.x()` — values from the `model_pairs` setting, never from a free-text field.
 - `send_test_notification`: run the host notification script (`notify.py` path from the `SCRIPTS` dictionary) with the fixed test message; bot token stays in `.env` and is never read into logs or results.
+
+## Control status contract
+
+What the Control tab (`board_control_view.js`, fed by `GET
+/api/board/ops/status`) displays, which component is the authoritative source
+of every displayed value, when that value is fresh, and which component
+executes each action. Written after the queue moved into the `ahawr-queue`
+container (cutover 2026-11-22, `data-tables/ops/cutover_queue.log`: "DONE:
+queue is running in ahawr-queue; host queue_watch.py and board_agent.py
+remain stopped").
+
+### Root cause of "Queue stopped"
+
+The Control tab labels the queue row "Queue stopped" whenever
+`process_panel.queue.alive` is falsy (`board_control_view.js:93,96`). `alive`
+is read only from the `queue.alive` field of the newest `board.host_snapshot`
+row (`board_ops_api.py:111-118` → `board_ops_state.py:144-149`). That field
+was computed by the host board agent from a PowerShell process count of the
+host's `real_queue.sh`/`real_queue_board.sh` chain
+(`data-tables/ops/board_agent.py:77-83`). After the cutover no publisher of
+that field remains:
+
+1. the queue runs inside `ahawr-queue` as `queue_ctl`; no `real_queue.sh`
+   process exists on the host, so the old probe would answer 0 even if run;
+2. the host agent is retired (`data-tables/ops/board_agent.py:1-5`) and was
+   stopped by the cutover (log above);
+3. the container agent publishes no snapshot from its main loop
+   (`ahawr-runner/src/ahawr_runner/board_agent/commands.py:799-801`), and its
+   `queue` section carries no `alive`, `mission` or `task`
+   (`board_agent/publish.py:78-91`).
+
+So nothing writes the field the UI reads, and the tab shows "Queue stopped"
+whatever the queue's real state; the same stale read decides "Run now"
+(`board_run_mission.py:159-168`, `docs/board-run-mission.md:16`). The fix
+direction of this contract: the queue agent publishes its own state (see
+"Additive heartbeat fields"), and a missing publisher reads as STALE/UNKNOWN,
+never as stopped.
+
+### Authoritative sources and freshness
+
+| Displayed value | Source (table/field) | Freshness rule |
+|---|---|---|
+| Host agent | newest `board.agent` row, `heartbeat_at` (`board_ops_api.py:121-124`), written by the queue agent every tick (`commands.py:784`, `:442-449`) | `alive` when the age ≤ 30 s; missing, unparseable or older = stale (`board_ops_state.py:84-89`) |
+| Queue | the queue agent's own `queue_ctl` child: `QueueChild.alive()` (`commands.py:540-541`) and the loop stop reason (`queue_ctl/loop.py:19-25`); published through the additive heartbeat fields | valid only while the agent heartbeat is fresh (≤ 30 s); a missing or stale heartbeat is STALE/UNKNOWN, never STOPPED |
+| Mission | the mission the queue agent is working on: the head of `board.queue` via the selection (`queue_ctl/selection.py:21`), the dispatched mission; published as `mission_id` | valid only while the heartbeat is fresh; null when no mission is selected |
+| Task | the task id of the current Worker run: the run whose title carries `TASK <id>` (run resolution `commands.py:616-634`; run summaries `board_ops_state.py:92-102`); published as `task_id` | valid only while the heartbeat is fresh and the run is `queued`/`running`; otherwise null |
+| Watcher (`mission_done_watch`) | the host process of `mission_done_watch.py` and its state file `mission_done_watch.state.json` (`mission_done_watch.py:40`); the liveness probe is the process count, the check the retired host agent used (`data-tables/ops/board_agent.py:84-90`, `:634-638`) | reported by the host-side bridge executor (`data-tables/ops/host_actions_worker.py:48`); fresh within 3 × the watcher cycle (3 × `POLL_SECONDS` = 60 s, `mission_done_watch.py:43` → 180 s); otherwise STALE/UNKNOWN |
+
+### Freshness threshold
+
+The threshold is **3 × the heartbeat cadence**. The queue agent writes a
+`board.agent` heartbeat on every poll tick; the cadence constant is
+`HEARTBEAT_SECONDS = 10`
+(`ahawr-runner/src/ahawr_runner/board_agent/commands.py:30`; the poll period
+is `POLL_SECONDS = 10`, `:29`, and the heartbeat is written every tick,
+`:784`). Formula: `stale_threshold_seconds = 3 × cadence = 3 × 10 = 30 s`.
+This is the value already in force: `STALE_AGENT_S = 30.0`
+(`board_ops_state.py:54`), `THRESHOLDS.agent_stale_seconds = 30`
+(`board_control_view.js:7`), the shared fixture `agent_stale_seconds: 30`
+(`ahawr-runner/tests/control_view_cases.json:3`) and the "board.agent" table
+above ("older than 30 s"). Every displayed value is shown only while its
+source was written within this threshold; past it the value is STALE/UNKNOWN.
+
+### Queue state model
+
+The state is the queue agent's own knowledge, published under the freshness
+rule above. Each condition is exact:
+
+| State | Condition |
+|---|---|
+| RUNNING/BUSY | the `queue_ctl` process is alive (`commands.py:540-541`) and a mission is dispatched and not ended yet (`_run_one` waits for the mission end, `queue_ctl/loop.py:46-75`); a Worker run is `queued` or `running` |
+| IDLE | `queue_ctl` is alive and the selection returns no mission (`next_mission_id()` is None, `queue_ctl/loop.py:102-109`); the loop idles |
+| PAUSED | the boundary pause completed: `pause_at_boundary` ran (`commands.py:645-653`), `queue_ctl` exited with stop reason `paused` (`queue_ctl/loop.py:24`, `:76-78`) after the task in progress ended — the boundary is the point where the Worker task id changes (`board_ops_state.py:20-26`, `:160-178`); a `done` `pause_at_boundary` row exists in `board.commands` |
+| STOPPED | **explicit only.** `queue_ctl` was stopped by an explicit command — `stop_mission` (`commands.py:637-642`), `restart_queue` (`:663-666`) or the agent's own SIGTERM shutdown (`board_agent/__main__.py:94-98`) — and an explicit stop record exists (a finished `stop_mission`/`pause_at_boundary` row in `board.commands`, or the agent's own stop record). A missing or stale heartbeat is **never** STOPPED — that is STALE/UNKNOWN |
+| STALE/UNKNOWN | the agent heartbeat is older than 30 s (3 × cadence) or missing, so the queue state is unknowable (`board_ops_state.py:84-89`); the UI keeps the last published mission/task, flags them stale and disables every button (`control_view_cases.json`, "stale heartbeat disables every button") |
+| ERROR | the agent or the queue reported a failure: a command ended `failed` (`AgentError`, `commands.py:742-743`), `queue_ctl` failed to start (`LAUNCH_FAILED`, `queue_ctl/loop.py:54-56`), or the poll loop exited `EXIT_ERROR` after `MAX_CONSECUTIVE_POLL_ERRORS = 5` consecutive poll failures (`board_agent/__main__.py:38`, `:68-72`) |
+
+### Mission and Task output per queue state
+
+| State | Mission row | Task row |
+|---|---|---|
+| queued (mission at the head of `board.queue`, not dispatched) | the mission id | — |
+| starting (dispatched, the Worker run not visible yet) | the mission id | — |
+| finishing (a Worker run is `queued`/`running`) | the mission id | the task id from the run title (`board_ops_state.py:92-102`) |
+| paused (boundary pause completed) | the paused mission id — a later resume continues from the current task | — (the boundary task ended, the next has not started) |
+| idle (`queue_ctl` alive, nothing selected) | — | — |
+| stale (heartbeat > 30 s) | the last published mission id, flagged stale by the banner | the last published task id, flagged stale by the banner |
+| stopped (explicit) | — | — (the stop reason lives in the command history) |
+| error | the last published values | the last published values, plus the failed command's reason |
+
+### Watcher states (`mission_done_watch`)
+
+| State | Condition |
+|---|---|
+| RUNNING | the `mission_done_watch.py` process runs (the host-side process-count probe, `data-tables/ops/board_agent.py:84-90`) and its report is fresh |
+| STOPPED | an explicit stop record exists (an explicit stop was requested and confirmed). Not inferred from the state file: the watcher writes `mission_done_watch.state.json` only when it processes a mission family (`mission_done_watch.py:366-383`), so its mtime is no liveness signal |
+| STALE/UNKNOWN | no fresh report within 3 × the watcher cycle (180 s), the probe is unavailable, or the state file is missing or unreadable |
+| ERROR | the watcher log (`mission_done_watch.log`, `mission_done_watch.py:41`) shows a failure, or the last result recorded for the watcher ended `failed` |
+
+### Action routing
+
+- **Queue-native actions** — `stop_mission`, `resume`, `restart_queue`,
+  `pause_at_boundary` — are executed by the **queue agent** inside
+  `ahawr-queue`: they act on the `queue_ctl` child process (`HANDLERS`,
+  `commands.py:669-673`; `execute()`, `:730-743`). The dashboard only writes
+  the `board.commands` row; there is no other execution path (this document,
+  "Architecture").
+- **Container actions** — `rebuild_service` — go through the **host bridge**:
+  `POST /v1/host-actions` (`board_agent/host_bridge.py:17`, `:36-61`),
+  executed by the host-side `host_actions_worker.py`
+  (`data-tables/ops/host_actions_worker.py:79-85`), action and service inside
+  the runner whitelist (`host_actions.py:103-117`). The queue agent never
+  runs docker.
+- **`start_mission_done_watch` / `stop_mission_done_watch`: host bridge
+  only.** `mission_done_watch.py` runs `docker compose` commands on the host
+  (`mission_done_watch.py:238-240`) and the queue container has no Docker
+  socket (`board_agent/publish.py:41-43`), so the queue agent must never
+  execute these actions — `execute()` already rejects an action it does not
+  implement (`commands.py:738-740`).
+
+### Additive heartbeat fields
+
+The `board.agent` heartbeat carries today only `heartbeat_at`, `version` and
+`host_info_json` = `{"pid": ...}` (`commands.py:442-449`); the container
+snapshot has no `alive`/`mission`/`task` (`board_agent/publish.py:78-91`) and
+the main loop publishes no snapshot (`commands.py:799-801`). The fields the
+Control tab needs are therefore missing and are added to `host_info_json` —
+additive: a reader of an older row keeps working when a key is absent, the
+same pattern as the additive claim columns of `queue_ctl/state_store.py:61-67`:
+
+| Field | Values | Written by |
+|---|---|---|
+| `queue_state` | `RUNNING`, `IDLE`, `PAUSED`, `STOPPED`, `ERROR` | the queue agent (its own `queue_ctl` state) |
+| `mission_id` | string or null | the queue agent |
+| `task_id` | string or null | the queue agent (the current Worker run) |
+| `watcher_state` | `RUNNING`, `STOPPED`, `STALE`, `ERROR` | the host-side bridge executor — the queue container cannot see host processes (`board_agent/publish.py:41-45`) |
+
+A reader that finds no field (an older row, or an agent that publishes none)
+reads every value as STALE/UNKNOWN. This rule replaces the "Queue stopped"
+guess.
 
 ## Modules
 

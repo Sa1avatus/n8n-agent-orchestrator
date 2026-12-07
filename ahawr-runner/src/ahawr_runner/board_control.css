@@ -1,19 +1,39 @@
-/* Control tab of the dashboard (board_control.js); colours come from the dashboard variables */
-#controlpane { flex: 1; overflow: auto; padding: 12px 16px; }
+/* Control tab of the dashboard (board_control.js): font sizes and the label column here; the
+   glass surfaces, borders, radii and pill backgrounds are owned by the Control view glass section
+   in board.css (T013), which wins over these .ct-* selectors through its #controlpane prefix,
+   and the state tints of the pills, the disabled buttons and the confirm popover come from
+   section 12 of glass.css (T042). Every padding, gap and margin here is a glass step. */
+#controlpane { flex: 1; overflow: auto; padding: var(--glass-pad) var(--glass-pad-lg); }
 #controlpane[hidden] { display: none; }
-.ct-strip { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; background: var(--panel); margin-bottom: 12px; }
-.ct-row { display: flex; gap: 12px; align-items: baseline; font-size: 13px; padding: 3px 0; min-width: 0; overflow-wrap: anywhere; }
-.ct-label { width: 110px; flex: none; font-size: 12px; color: var(--muted); }
-.ct-st { font-size: 12px; font-weight: 600; white-space: nowrap; }
-.ct-st.ok { color: var(--ok); } .ct-st.error { color: var(--err); } .ct-st.off { color: var(--muted); }
-.ct-st.failed, .ct-st.rejected { color: var(--err); } .ct-st.done { color: var(--ok); } .ct-st.running { color: var(--retry); }
-.ct-banner { font-size: 12px; color: var(--retry); margin: 8px 0; overflow-wrap: anywhere; }
-.ct-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
-.ct-buttons button { border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); cursor: pointer; padding: 3px 12px; font-size: 12px; }
-.ct-buttons button:hover:not(:disabled) { background: var(--hover); }
-.ct-buttons button:disabled { color: var(--muted); cursor: not-allowed; opacity: 0.6; }
-.ct-confirm { border: 1px solid var(--retry); border-radius: 10px; padding: 10px 12px; background: var(--panel); margin: 10px 0; min-width: 0; }
+.ct-strip { padding: var(--glass-pad-sm) var(--glass-pad); margin-bottom: var(--glass-gap); }
+.ct-row { display: flex; gap: var(--glass-gap); align-items: baseline; font-size: 13px; padding: var(--glass-pad-xs) 0; min-width: 0; overflow-wrap: anywhere; }
+.ct-label { width: 110px; flex: none; font-size: var(--glass-text-xs); color: var(--glass-muted); }
+.ct-st { font-size: var(--glass-text-xs); font-weight: 600; white-space: nowrap; }
+.ct-st.ok { color: var(--glass-success-text); } .ct-st.error { color: var(--glass-error-text); } .ct-st.off { color: var(--glass-disabled-text); }
+.ct-st.failed, .ct-st.rejected { color: var(--glass-error-text); } .ct-st.done { color: var(--glass-success-text); }
+/* shortcut: running has no warn pair in the glass layer, its --warnbg fill and --retry ink stay
+   here until a warn token is defined */
+.ct-st.running { color: var(--retry); }
+.ct-banner { font-size: var(--glass-text-xs); color: var(--retry); margin: var(--glass-gap) 0; overflow-wrap: anywhere; }
+.ct-buttons { display: flex; flex-wrap: wrap; gap: var(--glass-gap-sm); margin: var(--glass-gap) 0; }
+.ct-buttons button { cursor: pointer; }
+/* the disabled tint and frame come from section 12 of glass.css, so no opacity is needed */
+.ct-buttons button:disabled { cursor: not-allowed; }
+.ct-confirm { padding: var(--glass-pad-sm) var(--glass-pad); margin: var(--glass-gap) 0; min-width: 0; }
 .ct-name { font-size: 13px; overflow-wrap: anywhere; }
-.ct-sub { font-size: 12px; color: var(--muted); margin-top: 3px; overflow-wrap: anywhere; }
-.ct-preview { font-size: 12px; background: var(--code); border-radius: 6px; padding: 6px 8px; margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ct-sec { font-size: 13px; margin: 16px 0 8px; color: var(--muted); font-weight: 600; }
+.ct-sub { font-size: var(--glass-text-xs); color: var(--glass-muted); margin-top: var(--glass-gap-xs); overflow-wrap: anywhere; }
+.ct-preview { font-size: var(--glass-text-xs); padding: var(--glass-pad-xs) var(--glass-pad-sm); margin: var(--glass-gap) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ct-sec { font-size: 13px; margin: var(--glass-gap-lg) 0 var(--glass-gap); color: var(--glass-muted); font-weight: 600; }
+.ct-ops-row { display: flex; gap: var(--glass-gap); align-items: center; }
+.ct-ops-row select { flex: 1 1 auto; min-width: 0; max-width: 360px; font: inherit; padding: 5px 8px; background: var(--glass-surface-strong, var(--bg)); color: var(--glass-ink, var(--ink)); border: 1px solid var(--glass-border, var(--line)); border-radius: var(--glass-radius-sm, 6px); }
+.ct-ops-hint { margin-top: var(--glass-gap-sm); }
+/* Queue state badges (T013): one ink per work state of queue_status (board_control_view.js
+   QUEUE_STATES); the pill shape, the surface and the border come from the Control view glass
+   section in board.css (#controlpane .ct-st), so only the state colour is set here. */
+.q-busy { color: var(--glass-success-text); } .q-idle { color: var(--glass-muted); }
+.q-paused { color: var(--retry); } .q-stopped { color: var(--glass-disabled-text); }
+.q-stale { color: var(--retry); } .q-error { color: var(--glass-error-text); }
+/* Long mission and task values truncate here; the full text stays in the title attribute
+   (board_control_view.js queueStatusHtml). min-width: 0 lets the flex item shrink below its
+   content so the ellipsis appears instead of widening the row. */
+.ct-ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

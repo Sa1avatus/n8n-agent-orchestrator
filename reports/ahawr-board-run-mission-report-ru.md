@@ -1,5 +1,73 @@
 # AHAWR board run-mission report
 
+## Что сделано
+
+- Функция: на карточке канбана две кнопки — **Run next** (миссия встаёт на позицию 0 `board.queue` через `store.move_queue`, ничего не запускает) и **Run now** (то же, плюс постановка действия `resume` в ops, если ничего не запущено; если миссия уже идёт — ничего не останавливается, ответ `after_running` с предложением `pause_at_boundary`). Источник: `ahawr-runner/docs/board-run-mission.md` («What the buttons do»), `CHANGELOG.md:128-140`.
+- Маршруты: `POST /api/board/missions/{id}/run-next` и `/run-now` (`board_api.py:1945`, `board_api.py:1961`); правила допуска — `board_run_mission.py` (`mission_run_eligibility`, коды `disabled`, `failed_without_retry`, `running`, `completed`).
+- Флаг: `run_mission_from_card` (`features_defaults.json:32-34`). Исходно (1.2.000) был выключен по умолчанию; **сейчас в файле дефолтов `"enabled": true`** (`features_defaults.json:33`; тест закрепляет его в `ON_BY_DEFAULT`, `tests/test_features_config.py:87`, пометка «operator 2026-11-17»; `CHANGELOG.md:74`). При выключенном флаге оба маршрута отвечают 404 как несмонтированные (`board_api.py:1942-1970`, `docs/board-run-mission.md`).
+- Дополнительно в рабочем дереве есть правка флага `queue_container` (default `false`, `features_defaults.json:35-36`) — к этой миссии не относится.
+
+## Изменённые файлы
+
+Источник: `git status --short` и `git diff --stat` (14 файлов, 1135 вставок, 28 удалений). Файлы миссии со статусом `M`/`??`:
+
+- `ahawr-runner/src/ahawr_runner/board_run_mission.js` — M, 87 строк (кнопки, подтверждение, повтор запроса без устаревшей версии при 409);
+- `ahawr-runner/src/ahawr_runner/board_actions.js` — M, 11 строк (`stopAtTaskBoundary` `:246-254`, подключение в `attachRunButtons` `:267-268`);
+- `ahawr-runner/src/ahawr_runner/board.css` — M, 3 строки (`.qrun`, `.qact-run-next:disabled`, `:650-652`);
+- `ahawr-runner/src/ahawr_runner/features_defaults.json` — M, 3 строки (флаг `queue_container`, `:34-36`; флаг `run_mission_from_card` уже в `:32-34` из прежнего коммита);
+- `ahawr-runner/tests/board_run_mission.test.js` — M, 180 строк; `ahawr-runner/tests/board_view_kanban.test.js` — M, 46; `ahawr-runner/tests/board_features.test.js` — M, 6;
+- `ahawr-runner/tests/test_features_config.py` — M, 26 (`test_queue_container_is_a_flag_default_off_and_turns_on`, `:291`); `ahawr-runner/tests/fixtures/features_pinned.json` — M, 482; `ahawr-runner/tests/test_queue_board.py` — M, 4; `ahawr-runner/tests/test_board_agent.py` — M, 302;
+- `ahawr-runner/tests/test_board_agent_publish.py`, `ahawr-runner/tests/test_board_agent_runtime.py` — `??` (новые);
+- `ahawr-runner/docs/board-run-mission.md` — `??` (новая заметка); `ahawr-runner/README.md` — M, 2 строки (ссылка на неё, `:517`);
+- `CHANGELOG.md` — M, 10 строк (запись 1.4.600, `:8-18`); `ROADMAP.md` — M, 1 строка (`:197`);
+- QA-сценарии, все `??`: `ahawr-runner/qa/scenarios/board-run-mission.yaml`, `-click.yaml`, `-completed.yaml`, `-disabled.yaml`, `-readonly.yaml`;
+- этот отчёт `reports/ahawr-board-run-mission-report-ru.md` — M.
+- Без изменений в `git status` (закоммичены ранее, коммиты `66cc181`, `6ca35b4`): `board_run_mission.py`, `board_api.py`, `dashboard.py`, `features_config.py`, `tests/test_board_run_mission.py`.
+- Остальные `M`-файлы в `git status` (`evals/worker-suite/…`, `docs/*`, `docs/retrieval/…`, `reports/dub-ui/` и др.) — другие миссии, к этой не относятся. Часть из перечисленных выше тестовых файлов (`test_board_agent*.py`, `test_queue_board.py`, `features_pinned.json`) в дереве правилась и другими задачами; отнесение к миссии — по `git status`, не по авторству.
+
+## Проверки
+
+Из раздела «Итоговые проверки» (запуск T022 из `ahawr-runner/`, код не менялся):
+
+- `pytest tests/test_board_run_mission.py -q --no-cov -k flag_off` → «1 passed, 30 deselected in 1.96s»
+- то же `-k run_next` → «12 passed, 19 deselected in 6.73s»; `-k run_now` → «10 passed, 21 deselected in 5.06s»
+- весь файл → «31 passed in 10.71s»
+- `node --test tests/board_run_mission.test.js` → «# tests 21», «# pass 21», «# fail 0»
+- `node --test tests/board_i18n.test.js` → «# pass 1», «# fail 0»
+- ruff: `board_run_mission.py`, `tests/test_board_run_mission.py`, `dashboard.py`, `features_config.py` → «All checks passed!»; `board_api.py` 29 → «Found 28 errors.» (не выросло)
+- mypy: `board_run_mission.py` → «Success: no issues found in 1 source file»; `board_api.py` 16 → «Found 16 errors in 1 file (checked 1 source file)» (как в базе)
+- `git diff --check` → exit 0 (только предупреждения «LF will be replaced by CRLF»).
+
+## Не выполнялось и почему
+
+- `pytest tests/test_board_i18n.py` — файла нет («ERROR: file or directory not found»); паритет i18n проверен node-тестом.
+- `ruff`/`mypy` на `tests/test_features_config.py` — не гонялись (не относится к run-mission).
+- Прогон в браузере на живом стеке и применение на реальной системе — не выполнялись: это шаг оператора (в задачах миссии запуск стека не предусмотрен; QA-сценарии `qa/scenarios/board-run-mission*.yaml` написаны, результата их запуска в отчёте нет).
+- Подъём версии — не делался: `pyproject.toml` и `api.py` остаются `1.4.500`, запись 1.4.600 в `CHANGELOG.md:8-18` объявляет следующий номер, поднять версию должен оператор.
+- Полный pytest-сьют и полный node-сьют — не запускались (только затронутые файлы).
+- Установка/перезапуск контейнеров — не делалась (запрещено правилами репозитория).
+
+## Открытые риски
+
+- Флаг `run_mission_from_card` сейчас ON по умолчанию в файле дефолтов, хотя правило репозитория требует OFF для новой функции; решение оператора от 2026-11-17 (`tests/test_features_config.py:87`). Поведение «флаг выключен — байт-в-байт без изменений» держится только при ручном выключении.
+- `PgBoardStore.move_queue` (`board_pg.py:1069`) сам running не сторожит: защита только в `mission_run_eligibility`.
+- Допуск при отсутствии статуса Live State идёт по `review_status` текущего задания (shortcut, раздел T008).
+- `expected_version` в `run_next` по умолчанию `None`; при устаревшей версии UI повторяет запрос без неё (`CHANGELOG.md:47`), что смягчает конфликт 409.
+- В `git status` смешаны правки нескольких миссий; перед коммитом файлы миссии надо отобрать вручную.
+
+### Критерии приёмки миссии
+
+1. **Флаг выключен — канбан и API без изменений — выполнен.** «1 passed, 30 deselected in 1.96s» (`-k flag_off`); код: `board_api.py:1942-1970` (404 при выключенном флаге). Оговорка: дефолт флага теперь ON (`features_defaults.json:33`), а не OFF.
+2. **Run next: позиция 0 через метод store, остальные позиции сохранены, 403 без `X-AHAWR-Dashboard` и на read-only порту — выполнен.** «12 passed, 19 deselected in 6.73s» (`-k run_next`).
+3. **Run now: при простое один раз вызывает `resume`, при работающей миссии возвращает ответ «после текущей» и ничего не останавливает — выполнен.** «10 passed, 21 deselected in 5.06s» (`-k run_now`).
+4. **Кнопки на карточке только в открытых колонках, отключены с причиной, через шаг подтверждения — выполнен (по node-тесту, без браузера).** `node --test tests/board_run_mission.test.js` → «# tests 21», «# pass 21», «# fail 0».
+5. **Паритет i18n — выполнен частично.** Названная проверка `tests/test_board_i18n.py` не существует: «ERROR: file or directory not found: tests/test_board_i18n.py». Паритет проверен node-тестом `tests/board_i18n.test.js` → «# pass 1», «# fail 0».
+6. **ruff/mypy без новых ошибок, `git diff --check` чист, документация, CHANGELOG и ROADMAP и этот отчёт обновлены — выполнен.** `board_api.py`: ruff 29 → «Found 28 errors.», mypy 16 → «Found 16 errors in 1 file (checked 1 source file)»; `git diff --check` → exit 0; документы: `ahawr-runner/docs/board-run-mission.md`, `CHANGELOG.md:8-18`, `ROADMAP.md:197`. Оговорка: ruff/mypy на `tests/test_features_config.py` не запускались.
+
+---
+
+# Приложение: исследование и промежуточные результаты
+
 ## Исследование: хранилище очереди
 
 - `PgBoardStore.move_queue(self, mission_id: str, to_position: int, expected_version: str | None) -> list[QueueEntry]` — `board_pg.py:1069`. `target = max(0, min(to_position, n - 1))` (`board_pg.py:1088`): `to_position=0` ставит миссию первой, остальные позиции сдвигаются через `_shift_positions` (`board_pg.py:985`) с парковкой в отрицательные числа, чтобы не было конфликта первичного ключа. Возврат — очередь после изменения через `_queue_audit("queue move", before)` (`board_pg.py:937`, `board_pg.py:1105`).
@@ -107,3 +175,30 @@
   - `git diff --check` → exit 0 (только CRLF-предупреждения в чужих файлах).
 - Не запускалось: `node --test` (JS в T009 не тронут), полный pytest-сьют (тронут только новый тестовый файл), `docker`/`powershell` (запрещено правиломи, и в коде их нет).
 - Риски и остаток: флага и роута для «run now» нет — функция пока не вызывается из API (`grep -rn "run_now" src/ahawr_runner/` даёт только определение и тесты), поэтому поведение доски не меняется; `_queue_is_running` читает только последний снимок — если агент давно не публиковал снимок, функция считает очередь неживой (апгрейд — проверять возраст снимка, когда добавится роут); `offer_action` — это id действия из каталога, а не уже созданная команда: строку `pause_at_boundary` создаёт оператор через prepare/confirm, если захочет остановить текущую миссию.
+
+## Итоговые проверки
+
+Запуск T022 из `ahawr-runner/`, код не менялся. Среда базовых значений `/tmp/venv` (ruff 0.17.5, mypy 2.4.1) пересоздана тем же способом (`python3 -m venv /tmp/venv` + `pip install -e '.[dev]'`), потому что прежней не было; ruff/mypy ниже запущены в ней.
+
+- `pytest tests/test_board_run_mission.py -q --no-cov -k flag_off` → «1 passed, 30 deselected in 1.96s»
+- то же `-k run_next` → «12 passed, 19 deselected in 6.73s»
+- то же `-k run_now` → «10 passed, 21 deselected in 5.06s»
+- весь файл (для справки) → «31 passed in 10.71s»
+- `pytest tests/test_board_i18n.py -q --no-cov` → «ERROR: file or directory not found: tests/test_board_i18n.py» (файла нет, как и в базе; i18n-тесты на node). Не запущен.
+- `node --test tests/board_run_mission.test.js` → «# tests 21», «# pass 21», «# fail 0»
+- `node --test tests/board_i18n.test.js` (существующая проверка паритета i18n) → «# pass 1», «# fail 0»
+
+Файлы миссии: `board_run_mission.py` (tracked, чист), `tests/test_board_run_mission.py` (tracked, чист), `board_api.py`, `dashboard.py`, `features_config.py` (в `git status` не изменены). Из изменённого `.py` миссии есть только `tests/test_features_config.py`.
+
+| Файл | ruff до → после | mypy до → после |
+|---|---|---|
+| `board_run_mission.py` | 0 → «All checks passed!» (первый ruff в T009) | «Success: no issues found in 1 source file»; `grep -c board_run_mission.py` = 0 |
+| `tests/test_board_run_mission.py` | 0 → «All checks passed!» | с `MYPYPATH=src`: 0 в файле |
+| `board_api.py` | 29 → «Found 28 errors.» | 16 → «Found 16 errors in 1 file (checked 1 source file)» |
+| `dashboard.py` | 0 → «All checks passed!» | 0 → 0 в файле |
+| `features_config.py` | 0 → «All checks passed!» | 0 → «Success: no issues found» |
+
+- `board_api.py` не менялся в рабочем дереве; mypy равен базе (16), ruff даже меньше (28 против 29), поэтому новых ошибок от миссии нет и разбор `git blame` не требуется.
+- `git diff --check` → exit 0, предупреждений о пробелах нет (только «LF will be replaced by CRLF»).
+- Не запущено: `tests/test_board_i18n.py` (нет файла). `ruff`/`mypy` на `tests/test_features_config.py` не гонялись: он не относится к миссии run-mission.
+- Вывод: mypy `board_api.py` = 16 (как в базе), ruff не вырос, `board_run_mission.py` чист, git diff --check чист — ни одна проверка не упала по вине миссии, переделывать задачи не нужно.

@@ -52,6 +52,8 @@ CLAUDE_RUNNER_DIR = Path(__file__).resolve().parents[2]
 DOCKERFILE_PATH = CLAUDE_RUNNER_DIR / "Dockerfile"
 BOARD_SCHEMA_PATH = CLAUDE_RUNNER_DIR / "docs" / "board-schema.sql"
 N8N_TABLES_PATH = CLAUDE_RUNNER_DIR / "qa" / "fixtures" / "n8n_tables.json"
+HERMES_CONFIG_TABLE = "data_table_user_1S21PsMqT0FpR7eD"
+HERMES_CONFIG_PROFILE = "claude-code"
 FIXTURE_DIR = CLAUDE_RUNNER_DIR / "qa" / "fixtures"
 QA_RUNS_ENV = "QA_RUNS_DIR"
 RUNS_MOUNT = "/qa-runs"
@@ -335,8 +337,17 @@ def _spawn_dashboard(
     port: int, fixture_file: Path | None, dsn: str | None = None
 ) -> subprocess.Popen[bytes]:
     search_path = [str(CLAUDE_RUNNER_DIR / "src"), os.environ.get("PYTHONPATH", "")]
+    # QA dashboard must use its isolated database and must not connect
+    # to the live Runner API. The QA worker itself retains these settings.
+    dashboard_env_excluded = {
+        DASHBOARD_DSN_ENV,
+        "CLAUDE_RUNNER_URL",
+        "CLAUDE_RUNNER_API_KEY",
+    }
     env = {
-        name: value for name, value in os.environ.items() if name != DASHBOARD_DSN_ENV
+        name: value
+        for name, value in os.environ.items()
+        if name not in dashboard_env_excluded
     }
     env["PYTHONPATH"] = os.pathsep.join(entry for entry in search_path if entry)
     if fixture_file is not None:
@@ -410,14 +421,30 @@ def _seed_sql(fixture: str) -> str:
     fixture_path = FIXTURE_DIR / f"{fixture}.json"
     fixture_data = json.loads(fixture_path.read_text(encoding="utf-8"))
     tables: dict[str, list[dict[str, object]]] = fixture_data["tables"]
+
+    # Every PostgreSQL QA database needs the default Hermes profile.
+    # InMemoryBoardStore provides this baseline implicitly, but the
+    # PostgreSQL-backed store requires a physical row to update.
+    hermes_rows = tables.setdefault(HERMES_CONFIG_TABLE, [])
+    if not any(
+        row.get("profile_id") == HERMES_CONFIG_PROFILE
+        for row in hermes_rows
+    ):
+        hermes_rows.append({"profile_id": HERMES_CONFIG_PROFILE})
+
     statements = _n8n_table_statements()
     for table, rows in tables.items():
         for row in rows:
             if table.startswith(N8N_TABLE_PREFIX):
                 name = _identifier(table, MIXED_CASE)
-                statements.append(_insert_statement(f'public."{name}"', row, quoted=True))
+                statements.append(
+                    _insert_statement(f'public."{name}"', row, quoted=True)
+                )
             else:
-                statements.append(_insert_statement(f"board.{_identifier(table)}", row))
+                statements.append(
+                    _insert_statement(f"board.{_identifier(table)}", row)
+                )
+
     statements.extend(_provider_statements(fixture_data.get("providers") or []))
     return "\n".join(statements)
 

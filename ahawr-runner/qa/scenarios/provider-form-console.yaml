@@ -1,0 +1,55 @@
+# The provider form is inline, not a popup: the detail pane puts it in
+# <main class="bvprov-detail"> (board_providers_view.js:252-256), so every console check of
+# the form happens on the providers route. The form is the card built by providerFields
+# (board_providers_form.js:577-629): Name, API type, Engine, the cli block, Base URL, Enabled,
+# Notes, then the Save and Close buttons (board_providers_form.js:608-611).
+# no_console_error compares the console count recorded before the step with the count after it
+# (qa_runner.py:806); a response of the QA dashboard counts as a network error only at status
+# 500 or above (qa_runner.py:651-652), so the 400 of a refused save is not read as an error
+# either (only the 409 conflict path is allowed through, qa_runner.py:68).
+# The save reaches the store because the fixture dashboard has an in-memory board store
+# (dashboard.py:260-261, qa_fixture.py:76-77), never a database.
+name: provider form opens, validates and saves without a console error
+tags: [ui, settings]
+# fixture: empty: with providers in the fixture, open() auto-opens the first one
+# (board_providers_view.js:297) and emptyDetail, where "Blank provider" and "From a template"
+# are rendered (board_providers_view.js:252-254), is never drawn; the scenario adds its own
+# provider, so no fixture provider is needed.
+preconditions:
+  fixture: empty
+steps:
+  - open: /static/board.html#board/providers
+    expect:
+      text_visible: ["Blank provider", "From a template"]
+      request_2xx: [/api/board/providers]
+      no_console_error: true
+  - click: "Blank provider"
+    expect:
+      text_visible: ["Connection", "Engine", "Base URL", "Save"]
+      no_console_error: true
+  # A blank form has a name but no base URL: validateProviderForm (board_providers.js:258-264)
+  # refuses it in the browser before any request goes out, with the message of baseUrlCheck
+  # (board_providers.js:218-225).
+  - type:
+      into: Name
+      text: qa-console
+    expect:
+      no_console_error: true
+  - click: "Save"
+    expect:
+      text_visible: ["base_url must be an http or https URL with a host and no userinfo"]
+      text_absent: ["Provider qa-console saved."]
+      no_console_error: true
+  # With the base URL filled the save goes to POST /api/board/providers (board_providers_form.js:241)
+  # and the answer of the created row is shown (prov.form.saved, board_providers_form.js:238).
+  - type:
+      into: Base URL
+      text: http://127.0.0.1:8711
+    expect:
+      no_console_error: true
+  - click: "Save"
+    expect:
+      text_visible: ["Provider qa-console saved."]
+      request_2xx: [/api/board/providers]
+      no_console_error: true
+      no_mutation_without_header: true

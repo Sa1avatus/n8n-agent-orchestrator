@@ -1,0 +1,37 @@
+# Contract qa/contracts/ahawr-dashboard-filter-regression-v1/contract.md (item C6):
+# the page opens the hash through parseRunsHash in the startup IIFE (dashboard.html:1705-1714),
+# which splits filter and run (dashboard.html:614-630), paints the chips (renderTags,
+# dashboard.html:903-921), loads the filtered list and selects the deep-linked run (select,
+# dashboard.html:963-991). No filter value is ever a non-string on this path, so the TypeError
+# branches of normalizeFilterValue (dashboard.html:528, 539) are never reached: the chips and the
+# run view are on the page, and a throw in renderTags would leave them absent.
+# target: dashboard, not app: qa_runner accepts both (qa_runner.py:58-60), but an app handle comes
+# only from a profile with a ui block (qa/projects.yaml:51-75, mi-find-tracker), so target: app in
+# this folder is blocked "target app: no app handle was given" (qa_runner.py:482-484).
+# Pinned by the node test tests/dashboard_hash.test.js:534 (the reported claude-code/strata hash
+# paints its tags without a TypeError) and :340, :350 (a deep-link hash keeps tags and run id).
+name: the deep-linked hash restores four tags and the run view without a console error
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+reload_persistence: true
+steps:
+  - open: "/#/source=claude-code&role=worker&provider=strata&cwd=/d/n8n&run=qa-fake-run-0001"
+    expect:
+      text_visible:
+        - "source: claude-code"
+        - "role: worker"
+        - "provider: strata"
+        - "cwd: /d/n8n"
+        - "clear all"
+        - "Fields are combined with AND; values of one field are combined with OR."
+        - "Timeline"
+        - "Back"
+      request_2xx: ["/api/runs?limit=150&source=claude-code&role=worker&provider=strata&cwd=%2Fd%2Fn8n"]
+      # the fake run has no source in the QA stack, so /api/runs/<id>/events answers 404
+      # (dashboard.py:556) and poll renders the error line in #head (dashboard.html:1029) rather
+      # than logging to the console: a render throw is the only path that logs
+      # (console.error("dashboard render failed", e), dashboard.html:1038).
+      no_console_error: true
+      no_horizontal_scroll: true

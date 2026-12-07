@@ -1,0 +1,3 @@
+1.19.6
+#: provenance: `opencode --version` of the binary on this host (PATH /usr/local/bin/opencode),
+# the same pin the runner image installs (ahawr-runner/Dockerfile:20 ARG OPENCODE_VERSION="1.19.6").

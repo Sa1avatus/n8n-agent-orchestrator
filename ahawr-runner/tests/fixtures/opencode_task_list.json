@@ -1,0 +1,102 @@
+{
+  "purpose": "OpenCode task-list fixture for the panel tests: no OpenCode task record is confirmed (task_list_adapters._OPENCODE_TASK_EVENT_TYPES is empty), so opencode_task_rows answers the unsupported marker for the events below instead of an empty supported list, and the panel paints that state (board_task_list.js:102). The events replay the staged run_json.jsonl shape and add task-shaped traps: a todo tool part whose state.status is completed is a tool state, not a task status, and the result text is prose only, so no raw_status of any of them reaches a row. The malformed_record_events are the hypothetical task records the gate will parse once a real OpenCode run pins the record type: done and done-ish are not in the status table so each stays unknown, never completed, one record ships its tasks as a JSON string, and one has no id and no status. The engine_provenance block names the engine, provider template and run id the fixture is replayed through.",
+  "expected_state": "unsupported",
+  "engine_provenance": {
+    "engine": "opencode",
+    "provider_template": "opencode",
+    "run_id": "run_oc_fx05",
+    "staged_source": "tests/fixtures/opencode/run_json.jsonl",
+    "task_format_confirmed": false
+  },
+  "events": [
+    {
+      "type": "text",
+      "text": "fake opencode: hello opencode"
+    },
+    {
+      "seq": 2,
+      "timestamp": "2026-11-26T09:00:01.000Z",
+      "type": "tool",
+      "callID": "call-1",
+      "tool": "read",
+      "state": {
+        "status": "completed",
+        "input": {
+          "path": "board_queue.py"
+        }
+      }
+    },
+    {
+      "seq": 3,
+      "timestamp": "2026-11-26T09:00:02.000Z",
+      "type": "tool",
+      "callID": "call-2",
+      "tool": "todo",
+      "state": {
+        "status": "completed",
+        "input": {
+          "todos": [
+            {
+              "title": "step one",
+              "raw_status": "done"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "seq": 4,
+      "timestamp": "2026-11-26T09:00:03.000Z",
+      "type": "usage",
+      "modelID": "opencode-model",
+      "usage": {
+        "input_tokens": 120,
+        "output_tokens": 40
+      }
+    },
+    {
+      "seq": 5,
+      "timestamp": "2026-11-26T09:00:04.000Z",
+      "type": "warning",
+      "error": "fake opencode stream ends before the run finishes"
+    },
+    {
+      "seq": 6,
+      "timestamp": "2026-11-26T09:00:05.000Z",
+      "type": "result",
+      "text": "Tasks completed: step one",
+      "cost_usd": 0.12,
+      "duration_ms": 900
+    }
+  ],
+  "malformed_record_events": [
+    {
+      "seq": 7,
+      "timestamp": "2026-11-26T09:00:06.000Z",
+      "type": "task",
+      "tasks": "[{\"id\": \"OC1\", \"title\": \"todo shipped as a JSON string\", \"status\": \"done\"}]"
+    },
+    {
+      "seq": 8,
+      "timestamp": "2026-11-26T09:00:07.000Z",
+      "type": "task",
+      "tasks": [
+        {
+          "title": "record with no id and no status"
+        }
+      ]
+    },
+    {
+      "seq": 9,
+      "timestamp": "2026-11-26T09:00:08.000Z",
+      "type": "task",
+      "tasks": [
+        {
+          "id": "OC2",
+          "title": "status word the table does not name",
+          "raw_status": "done-ish"
+        }
+      ]
+    }
+  ]
+}

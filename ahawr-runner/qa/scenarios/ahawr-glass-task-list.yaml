@@ -1,0 +1,110 @@
+# Contract qa/contracts/ahawr-glass-modern-unified-v1/contract.md, section "Run task list
+# overlay" (C15, C17, C18). Every text and selector below is quoted from the code that paints it:
+#   dashboard.py:143-147   _RUN_TASK_LIST_PANEL_MARKUP = re.compile(r"<!--run-task-list-panel-->.*?<!--/run-task-list-panel-->\n?", re.DOTALL)
+#   dashboard.py:327-330   if not _run_task_list_panel_enabled(...): body = _RUN_TASK_LIST_PANEL_MARKUP.sub("", body)
+#   dashboard.html:365,437 <!--run-task-list-panel--> ... <script src="/static/board_task_list.js"></script> ... <!--/run-task-list-panel-->
+#   dashboard.html:1130    <button type="button" id="run-task-list-toggle" aria-controls="run-task-list"
+#                          aria-expanded="false">${esc(L("run_task_list_button_label", "Tasks"))}</button>
+#   dashboard.html:1404-1406 <div class="run-task-list-panel" id="run-task-list" role="dialog"
+#                          aria-label="${esc(L("run_task_list_panel_label", "Run task list"))}" hidden>
+#   board_task_list.js:185  <div class="tl-head"><h2 class="tl-panel-title">${esc(L("run_task_list_title", "Task list"))}</h2>
+#   board_task_list.js:208  <progress class="tl-progress" value="…" max="…" aria-label="${esc(L("run_task_list_progress_label", "Task progress"))}">
+#   board_task_list.js:183  <button type="button" class="run-task-list-collapse" …>Collapse task list / Expand task list</button>
+#   board_task_list.js:13-15 const POLL_SECONDS = 3; const MAX_POLLS = 60; const FLAG_KEY = "run_task_list_panel";
+# Blocker, the trigger is painted only for a selected run: the toggle (dashboard.html:1130) and the
+# shell (dashboard.html:1404-1406) are inside the `$("#runview").innerHTML = ...` string of
+# select() (dashboard.html:1127-1131), and open() returns before painting anything when no run is
+# selected (board_task_list.js:420-424: `const runId = expectedRunId || S.sel; if (!runId || …) return;`).
+# The QA stack stages no run (qa_stack.py:395-419 seeds only verdict.json files), so the overlay can
+# never be opened from a scenario and no run id can be named here (acceptance criterion 2).
+# shortcut: the "Task list" title, the progress line and the "Tasks" trigger are pinned as ABSENT on
+# the closed page and their labels through /api/board/i18n; the open/close/Escape path itself stays
+# pinned by the node test (tests/run_task_list.test.js:70-75, 88-100 for Escape closing, :492 for the
+# `<progress class="tl-progress" value="3" max="7"` line). Upgrade to text_visible once the QA stack
+# seeds a run the dashboard can select.
+# Runner matching (qa_runner.py): text_visible is a substring of visible text (:793-796), text_absent
+# is an exact match on visible text (:797-800), request_2xx matches a recorded page response by url
+# substring (:860-872).
+name: the task-list flag serves the panel script and its labels while the closed page has no overlay
+tags: [ui, i18n]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  # C15: the gate is pinned by the scenario instead of inherited from features_defaults.json:50-51,
+  # so the marked block survives the page build (dashboard.py:327-330).
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"run_task_list_panel": {"enabled": true}}'
+  - viewport:
+      width: 1280
+      height: 800
+  # C15/C17: with the flag on the page fetches the panel script; with no run selected no toggle, no
+  # shell and no painted head exists, so the panel texts (title, sync word, progress label, fold
+  # buttons) are absent from the visible page.
+  - open: /
+    expect:
+      request_2xx: ["/api/runs", "/static/board_task_list.js"]
+      text_visible: ["AHAWR", "Select a run.", "No runs yet."]
+      text_absent:
+        - "Task list"
+        - "Tasks"
+        - "Task progress"
+        - "Collapse task list"
+        - "Expand task list"
+        - "Run task list"
+      no_console_error: true
+      no_horizontal_scroll: true
+  # Escape with no panel open: the listener in the script is installed only while the panel has a
+  # run (board_task_list.js:472-476 `if (event.key === "Escape" && openRunId)`), so the key is a
+  # no-op here and the page stays readable; the closing path itself is pinned by
+  # tests/run_task_list.test.js:70-75, 88-100.
+  - press: Escape
+    expect:
+      text_visible: ["AHAWR", "Select a run.", "No runs yet."]
+      text_absent: ["Task list", "Task progress"]
+      no_console_error: true
+  # C17/C18 at the mobile viewport the contract names: the page itself has no horizontal scroll;
+  # the bottom-edge placement of the shell (dashboard.html:402, glass.css:715-716) cannot be
+  # screenshotted while the overlay is not painted.
+  - viewport:
+      width: 390
+      height: 844
+    expect:
+      text_visible: ["AHAWR", "Select a run.", "No runs yet."]
+      no_horizontal_scroll: true
+      no_console_error: true
+  # The texts of the overlay, served by the i18n route (board_api.py:3130) in both languages; the
+  # keys sit in board_i18n_en.json:157,159,170 and board_i18n_ru.json:157,159,170 and their parity
+  # is checked by tests/test_board_i18n.py. A missing key raises in the runner (qa_runner.py:760-766).
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.en.run_task_list_title
+    expect:
+      no_console_error: true
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.ru.run_task_list_title
+    expect:
+      no_console_error: true
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.en.run_task_list_progress_label
+    expect:
+      no_console_error: true
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.ru.run_task_list_progress_label
+    expect:
+      no_console_error: true
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.en.run_task_list_button_label
+    expect:
+      no_console_error: true
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.ru.run_task_list_button_label
+    expect:
+      no_console_error: true

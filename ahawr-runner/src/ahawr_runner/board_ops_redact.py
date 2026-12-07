@@ -102,13 +102,22 @@ def truncate(text: str, max_chars: int = MAX_CHARS, max_lines: int = MAX_LINES) 
     return text
 
 
-def sanitize_result(obj: Any, max_chars: int = MAX_CHARS, max_lines: int = MAX_LINES) -> Any:
+def sanitize_result(
+    obj: Any,
+    max_chars: int = MAX_CHARS,
+    max_lines: int = MAX_LINES,
+    *,
+    cap_total: bool = True,
+) -> Any:
     """Apply scrubbing and truncation recursively to dicts and lists.
 
     Every string in the structure is scrubbed; the total serialized size of
     the result is capped by ``max_chars`` (characters) and ``max_lines``
-    (lines).  Non-string scalars are kept as-is; dicts and lists are recursed
-    into.  The returned object is a new structure (the input is not mutated).
+    (lines) unless ``cap_total`` is False: a route that answers a response model needs
+    the dict back, so its caller keeps the per-string caps and drops the total cap (a
+    collapsed string fails the response validation with a 500).  Non-string scalars are
+    kept as-is; dicts and lists are recursed into.  The returned object is a new structure
+    (the input is not mutated).
     """
     if obj is None or isinstance(obj, (bool, int, float)):
         return obj
@@ -117,12 +126,17 @@ def sanitize_result(obj: Any, max_chars: int = MAX_CHARS, max_lines: int = MAX_L
         return truncate(scrub(obj), max_chars, max_lines)
 
     if isinstance(obj, dict):
-        scrubbed = {key: sanitize_result(value, max_chars, max_lines) for key, value in obj.items()}
-        return _cap_total(scrubbed, max_chars, max_lines)
+        scrubbed = {
+            key: sanitize_result(value, max_chars, max_lines, cap_total=cap_total)
+            for key, value in obj.items()
+        }
+        return _cap_total(scrubbed, max_chars, max_lines) if cap_total else scrubbed
 
     if isinstance(obj, list):
-        scrubbed = [sanitize_result(item, max_chars, max_lines) for item in obj]
-        return _cap_total(scrubbed, max_chars, max_lines)
+        scrubbed = [
+            sanitize_result(item, max_chars, max_lines, cap_total=cap_total) for item in obj
+        ]
+        return _cap_total(scrubbed, max_chars, max_lines) if cap_total else scrubbed
 
     # Any other value: stringify and scrub.
     return truncate(scrub(str(obj)), max_chars, max_lines)

@@ -54,6 +54,9 @@ checked in this order:
    state is not `completed`.
 3. A state `failed` entry is picked only when its `retry_failed` is true.
    Otherwise it is skipped, and the operator decides on a retry.
+   The retry is spent once: when a board entry ends `failed`, `real_queue_board.sh` runs
+   `queue_board.py spend-retry <mission>`, which clears `retry_failed` (a read-modify-write of `POST /api/board/queue`).
+   Before this (1.5.000) the flag stayed and the restarted queue launched the same failed mission every 5 minutes.
 4. An entry with an empty `attempts_per_task` uses the shell default (3).
    An empty `retry_failed` means false. An empty `note` has no effect.
 

@@ -1,0 +1,73 @@
+# Contract qa/contracts/ahawr-dashboard-opencode-icon/contract.md (items C1, C4, C6) and item C4 of
+# qa/contracts/ahawr-dashboard-opencode-blue-icon/contract.md (the off mark). The same strip and
+# builder as board_srcstate_opencode_flag_on_blue_ok.yaml: div #srcstate (dashboard.html:358)
+# filled by sourceBadge (dashboard.html:647-657) from the sources of GET /api/runs. When the flag is
+# off the probe answers REASON_ENGINE_DISABLED (dashboard.py:728, flag check at :741-742) before it
+# looks at PATH or the template, so the span gets class srcicon off (:648 decides the state, :657
+# the class), no data-blue-ok marker (:656) and the reason suffix of the non-ok state (:654): the
+# base "OpenCode: not connected" plus the reason key "engine disabled" (board_i18n_en.json:58,
+# BUNDLED_EN board_i18n.js:691-692), so a page that loaded guardStrings (dashboard.html:645) reads
+# aria-label="OpenCode: not connected" and title="OpenCode: not connected: engine disabled"; without
+# guardStrings the reason falls back to the raw code, title="OpenCode: not connected:
+# engine_disabled" (dashboard.html:654), the form the node test pins. The colour then comes from the
+# off rule #srcstate .srcicon.off { color: var(--src-off); } (dashboard.html:136). The key stays in
+# the sources whatever the probe answers (dashboard.py:526-527), which is why the mark still renders
+# with the flag off (contract C4).
+# shortcut: EXPECTATIONS (qa_runner.py:43-53) has no attribute or class key, and text_visible reads
+# text nodes only (get_by_text, qa_runner.py:789-798), so class "off", the label "OpenCode: not
+# connected" and engine_disabled in the title cannot be asserted here: they are pinned by
+# tests/board_srcstate_opencode.test.js:129 (the exact off span with the raw-code title), :134-135
+# (the label and the reason in the title) and :104-105 (no marker with the flag off). upgrade when
+# qa_runner reads an attribute, the same limit as board_srcstate_opencode_flag_off.yaml:13-18.
+# target: dashboard, not app: the app handle exists only for a profile with a ui block in
+# qa/projects.yaml (qa_app.py:66-67), which ahawr-runner does not have, and the runners of this
+# shared folder pass none: _run_all (qa.py:407-413) and the nightly ui layer (qa.py:392-394) call
+# run_browser_scenario with no app=, so target: app here is blocked "target app: no app handle was
+# given" (qa_runner.py:482-485); only scenarios under a profile scenarios_dir get a handle
+# (qa_worker.py:397,418-424). The strip this scenario checks is the stack dashboard.
+name: the dashboard srcstate marks OpenCode off with engine_disabled in the title, flag off
+tags: [ui]
+preconditions:
+  fixture: empty
+# target: app is impossible in this folder (lines 22-27), so the stack dashboard is the target.
+target: dashboard
+steps:
+  # the flag is pinned here rather than inherited from features_defaults.json, which ships it
+  # off (the step ahawr-dashboard-opencode-grey-icon.yaml:33-36 uses the same PUT).
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"opencode_engine": {"enabled": false}}'
+  - open: /
+    expect:
+      # the shell texts with the empty fixture: header h1 "AHAWR" (dashboard.html:354), empty pane
+      # "Select a run." (:374), empty run list "No runs yet." (:691).
+      text_visible: ["AHAWR", "Select a run.", "No runs yet."]
+      request_2xx: [/api/runs]
+      no_horizontal_scroll: true
+      no_console_error: true
+  # the extract raises when a path segment is missing (qa_runner.py:762-764): the off answer is in
+  # the sources the strip is built from, so #srcstate still has a span for opencode.
+  - api_get:
+      path: /api/runs
+      extract: sources.opencode
+    expect:
+      no_console_error: true
+  # the view button next to the theme button cycles Auto to Mobile in one click (dashboard.html:355,
+  # the names at :422, the label at :427): the strip is painted by the same sourceStates call either
+  # way, so the off mark is still there.
+  - click: "View: Auto"
+    expect:
+      text_visible: ["View: Mobile", "AHAWR"]
+      request_2xx: [/api/runs]
+      no_console_error: true
+  # typing the reason code into the header search (aria-label "Search run events",
+  # dashboard.html:360) asks /api/search (dashboard.py:547). With the empty fixture nothing matches,
+  # so the off mark is not the cause of any error and nothing is logged.
+  - type:
+      into: "Search run events"
+      text: engine_disabled
+    expect:
+      text_visible: ["AHAWR", "Select a run."]
+      request_2xx: [/api/search]
+      no_console_error: true

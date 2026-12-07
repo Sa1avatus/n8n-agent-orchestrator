@@ -1,0 +1,121 @@
+# Contract qa/contracts/ahawr-unified-dashboard-tasklist-export-implementation-v1/contract.md
+# section "Responsive breakpoints" (C17-C19). Reference image: NOT RUN — no png captured; the
+# capture must save responsive-breakpoints-reference.png, and every viewport below names its own png.
+# The viewports below are the @media values of the board page itself, quoted from
+# src/ahawr_runner/board.css: 250 @media (max-width: 1100px), 253 @media (max-width: 760px),
+# 292 @media (max-width: 900px) (the project header collapses to two columns), 303
+# @media (max-width: 800px) (.qitem .qmeta wraps), 406 @media (max-width: 900px) (.kb becomes
+# 2 columns, .lane gets overflow-x: auto), 412 @media (max-width: 520px) (.kb stays 2 columns with
+# 8px gap), 446 @media (max-width: 700px) (.frow-wrap stacks), 573 @media (max-width: 640px)
+# (.ew-role / .ew-row2 stack, .ew-win full screen), 673 @media (max-width: 760px) (.bvprov-grid
+# becomes 1 column) and 769 @media (min-width: 761px), which the 1280x800, 900 and 800 steps cover.
+# Every step runs on the board page served from the QA stack: /static/board.html matches the
+# static pattern of dashboard.py:343-346 (board*.html), and the Kanban label comes from
+# board_i18n.js:23.
+# shortcut: EXPECTATIONS (qa_runner.py:43-54) has no class or attribute check, so the CSS rules
+# themselves (padding, grid columns, overflow-x) cannot be pinned from a scenario; only the text
+# that survives the reflow and the page-level scroll are asserted here. Upgrade when the runner
+# gains an attribute expectation.
+# shortcut: an order expectation compares bounding-box y, so it breaks in the 2-column grid the
+# 900px and 520px rules build (board.css:406, 412); the narrow steps keep text_visible only.
+name: the kanban page keeps its cards and stays scroll-free at every board.css breakpoint
+tags: [ui]
+preconditions:
+  fixture: default
+target: dashboard
+steps:
+  # Desktop base: above every max-width rule of board.css, including its min-width: 761px block.
+  - viewport:
+      width: 1280
+      height: 800
+  # Reference image: NOT RUN — no png captured; the capture must save
+  # responsive-breakpoints-1280x800-reference.png.
+  - open: /static/board.html#board/view/kan
+    expect:
+      text_visible: ["Kanban", "Parser rewrite", "Never started", "Queued with status", "Waiting in line"]
+      # the board scripts read the store on load (paths /api/board/missions and /api/board/queue,
+      # board_actions.js:93-94), recorded by _record_response (qa_runner.py:649) and matched by
+      # _is_2xx (qa_runner.py:871-872).
+      request_2xx: ["/api/board"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # board.css:250 — the queue and mission panels keep 10px padding at 1100px and below.
+  # Reference image: NOT RUN — no png captured; the capture must save
+  # responsive-breakpoints-1100x800-reference.png.
+  - viewport:
+      width: 1100
+      height: 800
+    expect:
+      text_visible: ["Kanban", "Parser rewrite", "Never started", "Queued with status"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # board.css:292 and board.css:406 — the project header collapses to two columns and the kanban
+  # grid becomes 2 columns; .lane scrolls inside itself (overflow-x: auto), not the page.
+  # Reference image: NOT RUN — no png captured; the capture must save
+  # responsive-breakpoints-900x800-reference.png.
+  - viewport:
+      width: 900
+      height: 800
+    expect:
+      text_visible: ["Kanban", "Parser rewrite", "Never started", "Queued with status"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # board.css:303 — .qitem .qmeta wraps and .qitem .qstats stops being one line.
+  # Reference image: NOT RUN — no png captured; the capture must save
+  # responsive-breakpoints-800x900-reference.png.
+  - viewport:
+      width: 800
+      height: 900
+    expect:
+      text_visible: ["Kanban", "Parser rewrite", "Never started", "Queued with status"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # board.css:253 and board.css:673 — #boardbar wraps, the page scrolls as one page (board.css:255-257).
+  # Reference image: NOT RUN — no png captured; the capture must save
+  # responsive-breakpoints-760x900-reference.png.
+  - viewport:
+      width: 760
+      height: 900
+    expect:
+      text_visible: ["Kanban", "Parser rewrite", "Never started", "Queued with status"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # board.css:446 — .frow-wrap stacks into one column on the mission screen.
+  # Reference image: NOT RUN — no png captured; the capture must save
+  # responsive-breakpoints-700x900-reference.png.
+  - viewport:
+      width: 700
+      height: 900
+    expect:
+      text_visible: ["Kanban", "Parser rewrite", "Never started", "Queued with status"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # board.css:573 — the editor window goes full screen (.ew-win width: 100%).
+  # Reference image: NOT RUN — no png captured; the capture must save
+  # responsive-breakpoints-640x900-reference.png.
+  - viewport:
+      width: 640
+      height: 900
+    expect:
+      text_visible: ["Kanban", "Parser rewrite", "Never started", "Queued with status"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # board.css:412 — the narrowest rule of the file: .kb keeps 2 columns with 8px gap, .kcard padding
+  # drops to 8px. 520 px sits inside the VIEWPORT_MIN_PX..VIEWPORT_MAX_PX bounds (qa_runner.py:73-74).
+  # Reference image: NOT RUN — no png captured; the capture must save
+  # responsive-breakpoints-520x900-reference.png.
+  - viewport:
+      width: 520
+      height: 900
+    expect:
+      text_visible: ["Kanban", "Parser rewrite", "Never started", "Queued with status"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # back to the desktop viewport, so a later step of the same run starts wide
+  - viewport:
+      width: 1280
+      height: 800
+    expect:
+      text_visible: ["Kanban", "Parser rewrite", "Never started", "Queued with status"]
+      no_console_error: true
+      no_horizontal_scroll: true

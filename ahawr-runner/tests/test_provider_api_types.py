@@ -127,3 +127,18 @@ def test_template_with_an_extra_field_is_rejected(tmp_path: Path) -> None:
     path.write_text(json.dumps([row]), encoding="utf-8")
     with pytest.raises(ValueError, match="fields"):
         load_templates(path)
+
+
+def test_opencode_template_carries_the_cli_spec() -> None:
+    spec = next(row for row in load_templates() if row["name"] == "opencode")
+    assert spec["engine"] == "cli"
+    assert spec["argv"][:2] == ["opencode", "run"]
+    assert spec["prompt_pass"] == "file"
+    assert "{session}" in spec["resume_flag"]
+    assert spec["worktree_flag"] == "-w"
+    assert spec["stop_signal"] == "SIGTERM"
+    assert spec["stop_grace_seconds"] > 0
+    assert spec["exit_codes"]["143"] == "cancelled"
+    assert spec["mapper"] == "opencode"
+    assert spec["base_url_from"] == "provider.base_url"
+    assert not spec["base_url"]

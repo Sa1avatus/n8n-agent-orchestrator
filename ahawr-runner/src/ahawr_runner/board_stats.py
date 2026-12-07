@@ -26,15 +26,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from .board import BoardStore, Mission
+from .board import BoardStore, LiveState, Mission
 from .board_engine import ENGINE_COLUMN, LEGACY_COLUMNS, flatten, parse_engine
 from .board_lessons import InMemoryLessonStore, PgLessonStore
 from .board_order import task_sort_key
-from .board_ready import effective_roles
 from .board_think import variant_for_task
 from .local_pricing import FIELDS
-from .mission_stats import _minutes, _run_ids_with_compactions, stats_for_runs, token_totals
-from .roles_config import resolve
+from .mission_stats import StatsSnapshot, _minutes, stats_for_runs, token_totals
+from .roles_config import effective_roles, resolve
 from .runs import RunManager
 
 ROLE_LABELS = {"worker": "Worker", "reviewer": "Reviewer", "architect": "Architect", "qa": "QA"}
@@ -71,14 +70,22 @@ def _mission_project(
     return {"key": last, "name": last, "rule": None}
 
 
-def _run_seconds(manager: RunManager, run_ids: list[str]) -> float:
-    """The run time in seconds (a finished run from start to finish, a running one to now)."""
+def _run_seconds(
+    manager: RunManager,
+    run_ids: list[str],
+    runs_by_id: dict[str, dict[str, Any]] | None = None,
+) -> float:
+    """The run time in seconds (a finished run from start to finish, a running one to now).
+    ``runs_by_id`` are the run records the caller already loaded (the ``StatsSnapshot`` of
+    the task's runs); an id missing there is read from the store."""
     from datetime import UTC
 
     total = 0.0
     moment = datetime.now(UTC)
     for run_id in run_ids:
-        run = manager.store.get_run(run_id)
+        run = runs_by_id.get(run_id) if runs_by_id is not None else None
+        if run is None:
+            run = manager.store.get_run(run_id)
         if not run or not run.get("started_at"):
             continue
         start = datetime.fromisoformat(run["started_at"])
@@ -87,10 +94,9 @@ def _run_seconds(manager: RunManager, run_ids: list[str]) -> float:
     return total
 
 
-def _thinking_entries(manager: RunManager, run_id: str) -> list[dict[str, Any]]:
-    """The ``thinking_state`` / ``thinking_switch`` entries of a run, ordered by ``t``
-    (a run of an older runner version has none)."""
-    entries, _ = manager.events.read(run_id, 0)
+def _thinking_entries(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The ``thinking_state`` / ``thinking_switch`` entries of the given loaded run
+    events, ordered by ``t`` (a run of an older runner version has none)."""
     switches = [
         e for e in entries
         if e.get("kind") in ("thinking_state", "thinking_switch")
@@ -101,14 +107,18 @@ def _thinking_entries(manager: RunManager, run_id: str) -> list[dict[str, Any]]:
 
 
 def _thinking_split(
-    manager: RunManager, run_id: str
+    manager: RunManager, run_id: str, entries: list[dict[str, Any]] | None = None
 ) -> tuple[int, int, int, int]:
     """Steps split by the thinking mode of each step (the last mode entry before the
-    step started): (thinking on steps, thinking off steps, on tokens, off tokens)."""
-    switches = _thinking_entries(manager, run_id)
+    step started): (thinking on steps, thinking off steps, on tokens, off tokens).
+
+    ``entries`` is the run's already loaded event list; when it is not given, the
+    history is fetched once through a ``StatsSnapshot`` for that run alone."""
+    if entries is None:
+        entries = StatsSnapshot(manager, [run_id]).events.get(run_id, [])
+    switches = _thinking_entries(entries)
     initial = str(switches[0].get("thinking") or "").lower() if switches else "on"
     on_steps = off_steps = on_tokens = off_tokens = 0
-    entries, _ = manager.events.read(run_id, 0)
     for entry in entries:
         if entry.get("kind") != "step":
             continue
@@ -149,11 +159,19 @@ def _task_events(board: BoardStore, state_key: str, task_id: str) -> list[dict[s
     return [e for e in board.events(state_key) if e.get("task_id") == task_id]
 
 
-def _task_run_ids(board: BoardStore, state_key: str, task_id: str) -> list[str]:
-    """The task's run ids from its event rows (a run id may cover several rows)."""
+def _task_run_ids(
+    board: BoardStore,
+    state_key: str,
+    task_id: str,
+    task_events: list[dict[str, Any]] | None = None,
+) -> list[str]:
+    """The task's run ids from its event rows (a run id may cover several rows).
+    ``task_events`` are the rows the caller already loaded."""
+    if task_events is None:
+        task_events = _task_events(board, state_key, task_id)
     ids = {
         e[key]
-        for e in _task_events(board, state_key, task_id)
+        for e in task_events
         for key in ("worker_run_id", "reviewer_run_id")
         if isinstance(e.get(key), str) and e[key].startswith("run_")
     }
@@ -161,13 +179,19 @@ def _task_run_ids(board: BoardStore, state_key: str, task_id: str) -> list[str]:
 
 
 def _attempt_reference_runs(
-    board: BoardStore, state_key: str, task_id: str, attempt: int
+    board: BoardStore,
+    state_key: str,
+    task_id: str,
+    attempt: int,
+    task_events: list[dict[str, Any]] | None = None,
 ) -> list[str]:
     """The run ids one attempt references: its worker run and its reviewer run
     (the reviewer run may be shared with other attempts of the task)."""
+    if task_events is None:
+        task_events = _task_events(board, state_key, task_id)
     ids = {
         value
-        for e in _task_events(board, state_key, task_id)
+        for e in task_events
         if e.get("task_attempt") is not None and int(float(e["task_attempt"])) == attempt
         for value in (e.get("worker_run_id"), e.get("reviewer_run_id"))
         if isinstance(value, str) and value.startswith("run_")
@@ -176,31 +200,50 @@ def _attempt_reference_runs(
 
 
 def _attempt_runs(
-    board: BoardStore, state_key: str, task_id: str, attempt: int
+    board: BoardStore,
+    state_key: str,
+    task_id: str,
+    attempt: int,
+    task_events: list[dict[str, Any]] | None = None,
 ) -> list[str]:
     """The attempt's counted runs: the referenced runs minus the runs already
     counted on earlier attempts (a shared reviewer run counts once, on its first
     attempt)."""
-    ids = set(_attempt_reference_runs(board, state_key, task_id, attempt))
+    if task_events is None:
+        task_events = _task_events(board, state_key, task_id)
+    ids = set(_attempt_reference_runs(board, state_key, task_id, attempt, task_events))
     for prior in range(0, attempt):
-        ids.difference_update(_attempt_runs(board, state_key, task_id, prior))
+        ids.difference_update(_attempt_runs(board, state_key, task_id, prior, task_events))
     return sorted(ids)
 
 
 def _attempt_times_seconds(
-    board: BoardStore, manager: RunManager, state_key: str, task_id: str
+    board: BoardStore,
+    manager: RunManager,
+    state_key: str,
+    task_id: str,
+    task_events: list[dict[str, Any]] | None = None,
+    runs_by_id: dict[str, dict[str, Any]] | None = None,
 ) -> list[float]:
     """Seconds of work per attempt of the task: the summed run time of the
     attempt's counted runs (a running run counts to now).  Attempts without any
-    counted run are left out."""
+    counted run are left out.  ``task_events`` and ``runs_by_id`` are the rows and
+    the run records the caller already loaded."""
+    if task_events is None:
+        task_events = _task_events(board, state_key, task_id)
     attempts = sorted(
         {
             int(float(e["task_attempt"]))
-            for e in _task_events(board, state_key, task_id)
+            for e in task_events
             if e.get("task_attempt") is not None
         }
     )
-    return [_run_seconds(manager, _attempt_runs(board, state_key, task_id, a)) for a in attempts]
+    return [
+        _run_seconds(
+            manager, _attempt_runs(board, state_key, task_id, a, task_events), runs_by_id
+        )
+        for a in attempts
+    ]
 
 
 def configured_value(row: dict[str, Any], key: str) -> Any:
@@ -272,23 +315,23 @@ def mission_card_stats(
         )
         mission_id = mission.mission_id if mission is not None else state_key
     run_ids = _mission_run_ids(board, state_key)
-    stats = stats_for_runs(manager, run_ids)
-    tokens = token_totals(manager, run_ids)
+    snapshot = StatsSnapshot(manager, run_ids)
+    stats = stats_for_runs(manager, run_ids, snapshot=snapshot)
+    tokens = token_totals(manager, run_ids, snapshot=snapshot)
     # the same runs stats_for_runs aggregates (the linked runs plus the
-    # sessions' compactions, which cost time and money): cost is summed over
-    # the compaction-expanded set, not the raw linked ids
-    runs = _run_ids_with_compactions(manager, run_ids)
+    # sessions' compactions, which cost time and money): cost and thinking are
+    # summed over the snapshot's compaction-expanded set, not the raw linked ids
     local = manager.local_pricing.enabled
     on_steps = off_steps = on_tokens = off_tokens = 0
-    for run in runs:
-        if run is None:
-            continue
-        s, o, t_on, t_off = _thinking_split(manager, run["run_id"])
+    for run in snapshot.expanded_runs:
+        s, o, t_on, t_off = _thinking_split(
+            manager, run["run_id"], snapshot.events[run["run_id"]]
+        )
         on_steps += s
         off_steps += o
         on_tokens += t_on
         off_tokens += t_off
-    cost_usd = round(sum(_cost_usd(manager, run) for run in runs if run is not None), 2)
+    cost_usd = round(sum(_cost_usd(manager, run) for run in snapshot.expanded_runs), 2)
     total_steps = on_steps + off_steps
     attempts = {
         view.task_id: len(
@@ -327,7 +370,7 @@ def mission_card_stats(
         "thinking_off_tokens": off_tokens,
         "thinking_steps": total_steps,
         "max_attempts_per_task": _max_attempts(board, mission_id),
-        "roles": _role_rows(manager, board, mission_id, runs),
+        "roles": _role_rows(manager, board, mission_id, snapshot.expanded_runs),
         "tasks": {
             view.task_id: {
                 "attempts": attempts[view.task_id],
@@ -341,33 +384,77 @@ def mission_card_stats(
 
 _SUMMARY_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 SUMMARY_TTL_FINISHED = 21600.0  # 6 h: a finished mission's runs do not change
+SUMMARY_TTL_IDLE = 300.0  # 5 min: a Live State row with no runs has nothing to re-aggregate
+# shortcut: a mission can start inside the idle window, so its figures refresh at the next TTL
 SUMMARY_TTL_LIVE = 15.0
 RETRY_FAILED_SECONDS = 30.0
 FIGURES_WORKERS = 3  # more workers fill a cold cache sooner; the runner reads runs in parallel
 
 
+def is_idle(live: LiveState | None) -> bool:
+    """True when the Live State row records no run at all: no worker, reviewer or
+    architect run id and no task position.  A missing row is not idle: the pending
+    rule keeps it refreshed, because the mission may start at any moment.  The
+    decision reads only stored fields, never the Reviewer reason text."""
+    if live is None:
+        return False
+    return (
+        live.worker_run_id is None
+        and live.reviewer_run_id is None
+        and live.architect_run_id is None
+        and live.task_index is None
+    )
+
+
+def _summary_ttl(status: str | None, live: LiveState | None) -> float:
+    """The cache window of a mission's summary figures: 6 h once it is completed or
+    failed, 15 s while a run is in flight, and SUMMARY_TTL_IDLE for a mission whose
+    Live State never started.  Both the status and the run ids come from stored data."""
+    if status in ("completed", "failed"):
+        return SUMMARY_TTL_FINISHED
+    return SUMMARY_TTL_IDLE if is_idle(live) else SUMMARY_TTL_LIVE
+
+# The full mission card cache, read by the card route in board_api.py (T021): the
+# figures path below stores the card it already built here too, so both mission
+# caches expire in the same window (SUMMARY_TTL_LIVE while the mission runs,
+# SUMMARY_TTL_FINISHED once it is finished) and whichever route fills first answers
+# the other without running mission_card_stats a second time.
+_STATS_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+
+
+def _figures_from_card(card: dict[str, Any]) -> dict[str, Any]:
+    """The summary figures derived from an already-built mission card (no reads)."""
+    tasks = card["tasks"]
+    thinking_steps = card["thinking_steps"]
+    return {
+        "attempts": sum(t["attempts"] for t in tasks.values()),
+        "hours": card["worker_hours"],
+        "tokens": card["input_tokens"] + card["output_tokens"],
+        "cache_ratio": card["cache_ratio"],
+        "cost": card["cost_usd"],
+        "tok_s": card["tok_per_s"],
+        "tok_s_local": card["tok_per_s_local"],
+        "tok_s_cloud": card["tok_per_s_cloud"],
+        "thinking_share": (
+            card["thinking_runs"] / thinking_steps if thinking_steps else None
+        ),
+    }
+
+
 def _mission_figures(
-    manager: RunManager, board: BoardStore, state_key: str, mission_id: str | None = None
+    manager: RunManager,
+    board: BoardStore,
+    state_key: str,
+    mission_id: str | None = None,
+    card_out: list[dict[str, Any] | None] | None = None,
 ) -> dict[str, Any]:
     """The mission's figures (attempts, hours, tokens, cache_ratio, cost, tok_s,
-    thinking_share), or nulls when the manager is unreachable or raises."""
+    thinking_share), or nulls when the manager is unreachable or raises. When
+    card_out is given it receives the card the figures came from, so the card route
+    can reuse it instead of computing it again."""
     try:
         card = mission_card_stats(manager, board, state_key, mission_id)
-        tasks = card["tasks"]
-        thinking_steps = card["thinking_steps"]
-        return {
-            "attempts": sum(t["attempts"] for t in tasks.values()),
-            "hours": card["worker_hours"],
-            "tokens": card["input_tokens"] + card["output_tokens"],
-            "cache_ratio": card["cache_ratio"],
-            "cost": card["cost_usd"],
-            "tok_s": card["tok_per_s"],
-            "tok_s_local": card["tok_per_s_local"],
-            "tok_s_cloud": card["tok_per_s_cloud"],
-            "thinking_share": (
-                card["thinking_runs"] / thinking_steps if thinking_steps else None
-            ),
-        }
+        figures = _figures_from_card(card)
     except Exception:
         return {
             "attempts": None,
@@ -380,6 +467,9 @@ def _mission_figures(
             "tok_s_cloud": None,
             "thinking_share": None,
         }
+    if card_out is not None:
+        card_out[0] = card
+    return figures
 
 
 def mission_figures(
@@ -390,9 +480,9 @@ def mission_figures(
     mission_id: str | None = None,
 ) -> dict[str, Any]:
     """The mission's figures, cached per mission: a finished mission's figures are
-    kept for 6 h, a running one for 15 s (so a board with many cards does not
-    re-read the runner for each refresh). When the manager is unreachable or
-    raises, the figures are nulls (never an error)."""
+    kept for 6 h, a never-started one for 5 min, a running one for 15 s (so a board
+    with many cards does not re-read the runner for each refresh). When the manager
+    is unreachable or raises, the figures are nulls (never an error)."""
     if mission_id is None:
         mission = next(
             (m for m in board.list_missions() if m.state_namespace == state_key), None
@@ -400,13 +490,14 @@ def mission_figures(
         mission_id = mission.mission_id if mission is not None else state_key
     live = board.get_live_state(state_key)
     status = live.status if live is not None else None
-    ttl = SUMMARY_TTL_FINISHED if status in ("completed", "failed") else SUMMARY_TTL_LIVE
+    ttl = _summary_ttl(status, live)
     hit = _SUMMARY_CACHE.get(mission_id)
     if hit is not None and not force:
         age = time.monotonic() - hit[0]
         if age < ttl:
             return hit[1]
-    figures = _mission_figures(manager, board, state_key, mission_id)
+    card_slot: list[dict[str, Any] | None] = [None]
+    figures = _mission_figures(manager, board, state_key, mission_id, card_slot)
     stored_at = time.monotonic()
     if figures["hours"] is None:
         # a failed read (runner busy) keeps the last good figures, not 0 h, and is retried soon
@@ -414,6 +505,9 @@ def mission_figures(
             figures = hit[1]
         stored_at -= ttl - RETRY_FAILED_SECONDS
     _SUMMARY_CACHE[mission_id] = (stored_at, figures)
+    if card_slot[0] is not None:
+        # one stamp for both caches so the card and its figures expire together
+        _STATS_CACHE[mission_id] = (stored_at, card_slot[0])
     return figures
 
 
@@ -437,20 +531,26 @@ def _refresh_figures(
 
 
 def cached_mission_figures(
-    manager: RunManager, board: BoardStore, state_key: str, mission_id: str | None = None
+    manager: RunManager,
+    board: BoardStore,
+    state_key: str,
+    mission_id: str | None = None,
+    live_states: dict[str, LiveState] | None = None,
 ) -> dict[str, Any]:
     """The figures for a board summary without waiting: a fresh or stale cached value
     at once, nulls when there is none; a stale or missing one is recomputed in the
     background (one at a time), so the first summary of a cold dashboard answers in
-    a moment instead of reading the runs of every mission over HTTP."""
+    a moment instead of reading the runs of every mission over HTTP. ``live_states`` is
+    the Live State rows of the caller, read once for all missions: with it the row of this
+    mission is looked up in memory instead of read again."""
     if mission_id is None:
         mission = next(
             (m for m in board.list_missions() if m.state_namespace == state_key), None
         )
         mission_id = mission.mission_id if mission is not None else state_key
-    live = board.get_live_state(state_key)
+    live = board.get_live_state(state_key) if live_states is None else live_states.get(state_key)
     status = live.status if live is not None else None
-    ttl = SUMMARY_TTL_FINISHED if status in ("completed", "failed") else SUMMARY_TTL_LIVE
+    ttl = _summary_ttl(status, live)
     hit = _SUMMARY_CACHE.get(mission_id)
     if hit is not None and time.monotonic() - hit[0] < ttl:
         return hit[1]
@@ -466,33 +566,40 @@ def task_stats(
 ) -> dict[str, Any]:
     """One task: its runs aggregated, its attempts (against the mission's
     ``max_attempts_per_task``) and the time of each attempt, plus the last Reviewer
-    score and reason."""
+    score and reason.  The task's event rows are read once and every run record
+    (compactions included) comes from one ``StatsSnapshot``, so the per-attempt
+    time reuses the runs the aggregates already loaded instead of fetching them."""
     board.get_live_state(state_key)
     mission = next(
         (m for m in board.list_missions() if m.state_namespace == state_key), None
     )
     mission_id = mission.mission_id if mission is not None else state_key
-    run_ids = _task_run_ids(board, state_key, task_id)
-    stats = stats_for_runs(manager, run_ids)
-    tokens = token_totals(manager, run_ids)
+    task_events = _task_events(board, state_key, task_id)
+    run_ids = _task_run_ids(board, state_key, task_id, task_events)
+    snapshot = StatsSnapshot(manager, run_ids)
+    runs_by_id = {run["run_id"]: run for run in snapshot.expanded_runs}
+    stats = stats_for_runs(manager, run_ids, snapshot=snapshot)
+    tokens = token_totals(manager, run_ids, snapshot=snapshot)
     # the same runs stats_for_runs aggregates (compactions included)
-    runs = _run_ids_with_compactions(manager, run_ids)
     on_steps = off_steps = on_tokens = off_tokens = 0
-    for run in runs:
-        if run is None:
-            continue
-        s, o, t_on, t_off = _thinking_split(manager, run["run_id"])
+    for run in snapshot.expanded_runs:
+        s, o, t_on, t_off = _thinking_split(
+            manager, run["run_id"], snapshot.events[run["run_id"]]
+        )
         on_steps += s
         off_steps += o
         on_tokens += t_on
         off_tokens += t_off
-    cost_usd = round(sum(_cost_usd(manager, run) for run in runs if run is not None), 2)
+    cost_usd = round(sum(_cost_usd(manager, run) for run in snapshot.expanded_runs), 2)
     attempts = sorted(
         {
             int(float(e["task_attempt"]))
-            for e in _task_events(board, state_key, task_id)
+            for e in task_events
             if e.get("task_attempt") is not None
         }
+    )
+    attempt_seconds = _attempt_times_seconds(
+        board, manager, state_key, task_id, task_events, runs_by_id
     )
     view = next(
         (v for v in board.task_views(state_key) if v.task_id == task_id), None
@@ -525,18 +632,16 @@ def task_stats(
         "thinking_steps": on_steps + off_steps,
         "max_attempts_per_task": _max_attempts(board, mission_id),
         "attempts": len(attempts),
-        "attempt_seconds": [round(seconds, 1) for seconds in _attempt_times_seconds(
-            board, manager, state_key, task_id
-        )],
+        "attempt_seconds": [round(seconds, 1) for seconds in attempt_seconds],
         "attempts_detail": [
             {
                 "attempt": attempt,
-                "seconds": round(
-                    _run_seconds(manager, _attempt_runs(board, state_key, task_id, attempt)), 1
+                "seconds": round(seconds, 1),
+                "runs": _attempt_reference_runs(
+                    board, state_key, task_id, attempt, task_events
                 ),
-                "runs": _attempt_reference_runs(board, state_key, task_id, attempt),
             }
-            for attempt in attempts
+            for attempt, seconds in zip(attempts, attempt_seconds, strict=True)
         ],
         "last_review_score": view.review_score if view is not None else None,
         "last_review_reason": view.review_reason if view is not None else None,

@@ -6,7 +6,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -18,9 +18,42 @@ if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
 from ahawr_runner.api import create_app  # noqa: E402
+from ahawr_runner.board import BoardStore  # noqa: E402
 from ahawr_runner.config import Settings  # noqa: E402
 
 FAKE = Path(__file__).with_name("fake_claude.py")
+
+
+class RolesBoard:
+    """A board whose only config is roles_json: the global text and one mission's text."""
+
+    def __init__(self, global_roles: str, mission_roles: dict[str, str] | None = None) -> None:
+        self._global_roles = global_roles
+        self._mission_roles = mission_roles or {}
+
+    def hermes_config(self) -> dict[str, Any]:
+        return {"roles_json": self._global_roles}
+
+    def mission_config(self, mission_id: str) -> dict[str, Any]:
+        return (
+            {"roles_json": self._mission_roles[mission_id]}
+            if mission_id in self._mission_roles
+            else {}
+        )
+
+
+@pytest.fixture
+def roles_board() -> Callable[..., BoardStore]:
+    """Build a board store whose only config is roles_json: the global text and one mission's.
+
+    shortcut: the fake implements only hermes_config and mission_config, the two calls the
+    roles helpers read; add methods here when a roles helper reads another store method.
+    """
+
+    def build(global_roles: str, mission_roles: dict[str, str] | None = None) -> BoardStore:
+        return cast(BoardStore, RolesBoard(global_roles, mission_roles))
+
+    return build
 
 
 @pytest.fixture

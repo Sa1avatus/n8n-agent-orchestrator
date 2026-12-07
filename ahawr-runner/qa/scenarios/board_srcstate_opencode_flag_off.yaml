@@ -1,0 +1,41 @@
+# Contract qa/contracts/ahawr-dashboard-opencode-icon/contract.md (items C1, C2, C4, C6). The
+# strip is the div #srcstate (dashboard.html:357), filled from the sources of GET api/runs
+# (dashboard.html:662-663) by sourceBadge, one span per entry of SOURCE_CLIENTS (:607-618, the
+# opencode row at :615) in the order ahawr-runner, hermes, codex, opencode, deepseek.
+# The flag is pinned by the scenario rather than inherited: features_defaults.json:41-43 ships
+# opencode_engine disabled, so the first step PUTs the stored features anyway (the
+# step provider-cli-fields.yaml:22-25 uses) and the probe answers engine_disabled before it looks
+# at PATH or the template (dashboard.py:739-743); the key stays in the sources anyway
+# (dashboard.py:526-527), which is why the icon still renders with the flag off (contract C4).
+# fixture: empty leaves no runs, so the visible texts are those of the shell itself: the header
+# "AHAWR" (dashboard.html:353), the empty pane "Select a run." (:373), the empty run list
+# "No runs yet." (:684).
+# shortcut: EXPECTATIONS (qa_runner.py:43-52) has no attribute or class check and sourceBadge
+# writes the state only into class, data-src and aria-label/title (dashboard.html:657), so
+# span[data-src="opencode"] with class "off" and the tooltip "OpenCode: not connected:
+# engine disabled" (board_i18n_en.json:58, dashboard.html:652-654) cannot be asserted here; the
+# api_get extract proves the opencode key is in the sources the strip is built from. upgrade when
+# qa_runner reads an attribute, the same limit as provider-opencode-flag-off.yaml:11-14.
+name: the dashboard strip carries the opencode icon with the opencode_engine flag off
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"opencode_engine": {"enabled": false}}'
+  - open: /
+    expect:
+      text_visible: ["AHAWR", "Select a run.", "No runs yet."]
+      request_2xx: [/api/runs]
+      no_horizontal_scroll: true
+      no_console_error: true
+  # the extract raises when a path segment is missing (qa_runner.py:762-764): the probe answer is
+  # in the sources of api/runs whatever the flag says, so #srcstate has a span for it.
+  - api_get:
+      path: /api/runs
+      extract: sources.opencode
+    expect:
+      no_console_error: true

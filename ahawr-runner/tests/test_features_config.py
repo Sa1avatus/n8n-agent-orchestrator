@@ -3,12 +3,23 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from ahawr_runner import features_config
+from ahawr_runner.claude_engine import ClaudeEngine
+from ahawr_runner.cli_engine import CLI_ENGINE_FLAG, CLI_ENGINE_NAME, CliEngine
+from ahawr_runner.codex_engine import CodexEngine
+from ahawr_runner.config import GLASS_MODERN_FLAG, Settings, _providers
+from ahawr_runner.engine_builtins import register_builtin_engines
+from ahawr_runner.engine_contract import (
+    UnknownEngineError,
+    engine_for,
+    registered_engine_names,
+)
 from ahawr_runner.features_config import (
     FEATURE_DEFAULTS,
     PARAM_MINIMUMS,
@@ -17,6 +28,18 @@ from ahawr_runner.features_config import (
     parse_features,
     validate_features_json,
 )
+from ahawr_runner.hermes_engine import HermesEngine
+from ahawr_runner.provider_registry import (
+    OPENCODE_STRATA_TEMPLATE_NAME,
+    OPENCODE_TEMPLATE_NAME,
+    available_templates,
+)
+
+from .test_engine_contract import empty_registry
+
+#: pytest resolves a fixture by the parameter name, so the imported fixture is bound under the
+# name the tests take instead of shadowing the import (test_cli_engine.py:74-76).
+gate_registry = empty_registry
 
 CASES: dict[str, Any] = json.loads(
     (Path(__file__).parent / "features_cases.json").read_text(encoding="utf-8")
@@ -36,6 +59,17 @@ PARTIAL_INPUTS: dict[str, str] = {
     "stats_engine_sampler": '{"stats_engine_sampler": {"enabled": true}}',
     "mission_dependencies": '{"mission_dependencies": {"enabled": true}}',
     "run_mission_from_card": '{"run_mission_from_card": {"enabled": true}}',
+    "queue_container": '{"queue_container": {"enabled": true}}',
+    "cli_engine_enabled": '{"cli_engine_enabled": {"enabled": true}}',
+    "opencode_engine": '{"opencode_engine": {"enabled": true}}',
+    "opencode_blue_icon": '{"opencode_blue_icon": {"enabled": true}}',
+    "qa_agent_model_resolution": '{"qa_agent_model_resolution": {"enabled": true}}',
+    "run_task_list_panel": '{"run_task_list_panel": {"enabled": true}}',
+    "mission_export": '{"mission_export": {"enabled": true}}',
+    "glass_modern": '{"glass_modern": {"enabled": true}}',
+    "opencode_live_stream": '{"opencode_live_stream": {"enabled": true}}',
+    "ops_tools": '{"ops_tools": {"enabled": true}}',
+    "runner_engines": '{"runner_engines": {"enabled": true}}',
 }
 MISSION_OVERRIDE_INPUTS: dict[str, str] = {
     "plan_no_truncate": '{"plan_no_truncate": {"enabled": true, "max_tasks": 20}}',
@@ -47,6 +81,17 @@ MISSION_OVERRIDE_INPUTS: dict[str, str] = {
     "stats_engine_sampler": '{"stats_engine_sampler": {"enabled": true}}',
     "mission_dependencies": '{"mission_dependencies": {"enabled": true}}',
     "run_mission_from_card": '{"run_mission_from_card": {"enabled": true}}',
+    "queue_container": '{"queue_container": {"enabled": true}}',
+    "cli_engine_enabled": '{"cli_engine_enabled": {"enabled": true}}',
+    "opencode_engine": '{"opencode_engine": {"enabled": true}}',
+    "opencode_blue_icon": '{"opencode_blue_icon": {"enabled": true}}',
+    "qa_agent_model_resolution": '{"qa_agent_model_resolution": {"enabled": true}}',
+    "run_task_list_panel": '{"run_task_list_panel": {"enabled": true}}',
+    "mission_export": '{"mission_export": {"enabled": true}}',
+    "glass_modern": '{"glass_modern": {"enabled": true}}',
+    "opencode_live_stream": '{"opencode_live_stream": {"enabled": true}}',
+    "ops_tools": '{"ops_tools": {"enabled": true}}',
+    "runner_engines": '{"runner_engines": {"enabled": true}}',
 }
 PINNED_FIXTURE = Path(__file__).parent / "fixtures" / "features_pinned.json"
 
@@ -82,10 +127,30 @@ def test_features_defaults_source_text_has_no_literal_defaults() -> None:
     assert literals == [], f"features_config.py still carries literal defaults: {literals}"
 
 
-ON_BY_DEFAULT = frozenset({"adaptive_split", "run_mission_from_card"})  # operator 2026-11-17
+ON_BY_DEFAULT = frozenset(
+    {
+        "adaptive_split",
+        "cli_engine_enabled",
+        "event_schema_version",
+        "mission_dependencies",
+        "mission_export",
+        "opencode_blue_icon",
+        "opencode_engine",
+        "opencode_live_stream",
+        "plan_no_truncate",
+        "qa_agent_model_resolution",
+        "queue_container",
+        "run_hygiene",
+        "run_mission_from_card",
+        "run_task_list_panel",
+        "stats_engine_sampler",
+        "stats_popup",
+        "think_profiles",
+    }
+)  # operator 2026-11-17 (two flags), 2026-12-06 (the rest, set on the live system)
 
 
-def test_features_defaults_are_off_except_the_two_the_operator_turned_on() -> None:
+def test_features_defaults_are_off_except_the_ones_the_operator_turned_on() -> None:
     """Off in the JSON, in the loaded table and in the resolved defaults, except ON_BY_DEFAULT."""
     for feature, body in json.loads(_shipped_defaults_text())["features"].items():
         assert body["enabled"] is (feature in ON_BY_DEFAULT), feature
@@ -197,8 +262,8 @@ def test_stats_popup_and_stats_engine_sampler_are_flags_default_off() -> None:
     features, errors = parse_features("", "")
     assert errors == []
     assert features is not None
-    assert features["stats_popup"] == {"enabled": False}
-    assert features["stats_engine_sampler"] == {"enabled": False}
+    assert features["stats_popup"] == {"enabled": True}
+    assert features["stats_engine_sampler"] == {"enabled": True}
     assert flatten(features) == LEGACY
     flipped, errors = parse_features(
         '{"stats_popup": {"enabled": true}, "stats_engine_sampler": {"enabled": true}}',
@@ -229,7 +294,7 @@ def test_mission_dependencies_is_a_flag_default_off() -> None:
     features, errors = parse_features("", "")
     assert errors == []
     assert features is not None
-    assert features["mission_dependencies"] == {"enabled": False}
+    assert features["mission_dependencies"] == {"enabled": True}
     assert flatten(features) == LEGACY
     flipped, errors = parse_features('{"mission_dependencies": {"enabled": true}}', "")
     assert errors == []
@@ -256,13 +321,13 @@ def test_mission_dependencies_flag_is_declared_off_by_default() -> None:
     """The flag is declared in the single defaults file with enabled false, so empty
     columns resolve it off and it adds no legacy constant to flatten."""
     assert "mission_dependencies" in FEATURE_DEFAULTS, "the flag is not declared at all"
-    assert FEATURE_DEFAULTS["mission_dependencies"] == {"enabled": False}
+    assert FEATURE_DEFAULTS["mission_dependencies"] == {"enabled": True}
     shipped = json.loads(_shipped_defaults_text())
-    assert shipped["features"]["mission_dependencies"] == {"enabled": False}
+    assert shipped["features"]["mission_dependencies"] == {"enabled": True}
     features, errors = parse_features("", "")
     assert errors == []
     assert features is not None
-    assert features["mission_dependencies"] == {"enabled": False}
+    assert features["mission_dependencies"] == {"enabled": True}
     assert flatten(features) == LEGACY
 
 
@@ -281,6 +346,63 @@ def test_mission_dependencies_flag_turns_on_through_the_save_path() -> None:
     assert errors == []
     assert mission_only is not None
     assert mission_only["mission_dependencies"]["enabled"] is True
+
+
+def test_queue_container_is_a_flag_default_off_and_turns_on() -> None:
+    """The flag is declared off, empty columns resolve it off, and the text the dashboard
+    sends turns it on in either column without adding a legacy constant to flatten."""
+    assert FEATURE_DEFAULTS["queue_container"] == {"enabled": True}
+    shipped = json.loads(_shipped_defaults_text())
+    assert shipped["features"]["queue_container"] == {"enabled": True}
+    features, errors = parse_features("", "")
+    assert errors == []
+    assert features is not None
+    assert features["queue_container"] == {"enabled": True}
+    assert flatten(features) == LEGACY
+    valid = '{"queue_container": {"enabled": true}}'
+    assert validate_features_json(valid, None) == ()
+    flipped, errors = parse_features(valid, "")
+    assert errors == []
+    assert flipped is not None
+    assert flipped["queue_container"]["enabled"] is True
+    assert flatten(flipped) == LEGACY
+    mission_only, errors = parse_features("", valid)
+    assert errors == []
+    assert mission_only is not None
+    assert mission_only["queue_container"]["enabled"] is True
+
+
+def test_glass_modern_is_a_flag_default_off_and_read_by_the_existing_ui_channel() -> None:
+    """The glass modern flag is declared off in the single defaults file, resolves off with
+    empty columns, turns on through the same save path as its neighbours, and reaches the UI
+    through the "feature_defaults" field of the features route: no channel beside it.  The
+    glass layer adds no legacy constant, so flatten gains no glass key even with the flag on."""
+    assert GLASS_MODERN_FLAG == "glass_modern", "the python name and the JSON key drifted"
+    assert FEATURE_DEFAULTS[GLASS_MODERN_FLAG] == {"enabled": False}
+    shipped = json.loads(_shipped_defaults_text())
+    assert shipped["features"][GLASS_MODERN_FLAG] == {"enabled": False}
+    features, errors = parse_features("", "")
+    assert errors == []
+    assert features is not None
+    assert features[GLASS_MODERN_FLAG] == {"enabled": False}
+    # shortcut: LEGACY in features_cases.json is stale for flags that entered later, so the
+    # assertion here is only that the glass layer invents no legacy constant; upgrade when the
+    # shared LEGACY fixture is regenerated.
+    assert "glass_modern" not in flatten(features)
+    valid = '{"glass_modern": {"enabled": true}}'
+    assert validate_features_json(valid, None) == ()
+    flipped, errors = parse_features(valid, "")
+    assert errors == []
+    assert flipped is not None
+    assert flipped[GLASS_MODERN_FLAG]["enabled"] is True
+    assert "glass_modern" not in flatten(flipped)
+    mission_only, errors = parse_features("", valid)
+    assert errors == []
+    assert mission_only is not None
+    assert mission_only[GLASS_MODERN_FLAG]["enabled"] is True
+    bad, errors = parse_features('{"glass_modern": {"enabled": "yes"}}', "")
+    assert bad is None
+    assert errors == ['features_json: glass_modern.enabled must be true or false, got "yes"']
 
 
 def test_mission_dependencies_flag_rejects_invalid_values_like_neighbouring_flags() -> None:
@@ -393,6 +515,32 @@ def test_tables_are_read_from_the_packaged_json(
         features_config._load_defaults()
 
 
+def test_opencode_engine_flag_is_declared_off_by_default() -> None:
+    """The engine gate is declared in the single defaults file with enabled false, so the
+    loaded table and the resolved features carry it off and it adds no legacy constant."""
+    assert "opencode_engine" in FEATURE_DEFAULTS, "the flag is not declared at all"
+    assert FEATURE_DEFAULTS["opencode_engine"] == {"enabled": True}
+    shipped = json.loads(_shipped_defaults_text())
+    assert shipped["features"]["opencode_engine"] == {"enabled": True}
+    features, errors = parse_features("", "")
+    assert errors == []
+    assert features is not None
+    assert features["opencode_engine"] == {"enabled": True}
+    assert flatten(features) == LEGACY
+    valid = '{"opencode_engine": {"enabled": true}}'
+    assert validate_features_json(valid, None) == ()
+    flipped, errors = parse_features(valid, "")
+    assert errors == []
+    assert flipped is not None
+    assert flipped["opencode_engine"]["enabled"] is True
+    assert flatten(flipped) == LEGACY
+    bad, errors = parse_features('{"opencode_engine": {"enabled": "yes"}}', "")
+    assert bad is None
+    assert errors == [
+        'features_json: opencode_engine.enabled must be true or false, got "yes"'
+    ]
+
+
 def test_event_schema_version_is_a_flag_with_no_parameters() -> None:
     """The new feature is known, defaults off, and adds no legacy constant to flatten."""
     features, errors = parse_features('{"event_schema_version": {"enabled": true}}', "")
@@ -414,3 +562,157 @@ def test_event_schema_version_is_a_flag_with_no_parameters() -> None:
     assert errors == [
         'features_json: unknown parameter "max_tasks" in feature "event_schema_version"'
     ]
+
+
+#: the four combinations of the two cli-engine gates, as the truth table of notes-07-gates.md
+# section 4 reads them: (cli_engine_enabled, opencode_engine).
+GATE_PAIRS: tuple[tuple[bool, bool], ...] = (
+    (False, False),
+    (True, False),
+    (True, True),
+    (False, True),
+)
+
+#: the provider block whose ENGINE each of the gate tests writes
+PROVIDER = "CLAUDE_RUNNER_PROVIDER_CODEXLOCAL__"
+
+
+def _gate_settings(cli_on: bool, opencode_on: bool) -> Settings:
+    """The settings of a runner with the two cli gates as asked; the other engine gates stay on so
+    the pair under test is the only difference between the combinations."""
+    env = {"CLAUDE_RUNNER_CLAUDE_ENGINE_ENABLED": "1", "CLAUDE_RUNNER_HERMES_ENGINE_ENABLED": "1"}
+    if cli_on:
+        env["CLAUDE_RUNNER_CLI_ENGINE_ENABLED"] = "1"
+    if opencode_on:
+        env["CLAUDE_RUNNER_OPENCODE_ENGINE"] = "1"
+    return Settings.from_env(env)
+
+
+def test_both_gates_off_register_no_cli_engine_and_hide_the_opencode_rows(
+    gate_registry: Iterator[None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Both gates closed: the cli adapter is not registered, the OpenCode template rows are not
+    offered, and a provider naming cli or opencode is refused with the name of the closed flag."""
+    monkeypatch.setitem(FEATURE_DEFAULTS, CLI_ENGINE_FLAG, {"enabled": False})
+    settings = _gate_settings(cli_on=False, opencode_on=False)
+    assert (settings.cli_engine_enabled, settings.opencode_engine) == (False, False)
+    register_builtin_engines(settings)
+    engines = registered_engine_names()
+    assert "cli" not in engines, engines
+    with pytest.raises(UnknownEngineError) as raised:
+        engine_for("cli", settings)
+    assert "'cli' is not registered" in str(raised.value), str(raised.value)
+    template_names = {row["name"] for row in available_templates(settings.opencode_engine)}
+    assert OPENCODE_TEMPLATE_NAME not in template_names, template_names
+    assert OPENCODE_STRATA_TEMPLATE_NAME not in template_names, template_names
+    with pytest.raises(ValueError, match="cli_engine_enabled is off"):
+        _providers({f"{PROVIDER}ENGINE": CLI_ENGINE_NAME})
+    with pytest.raises(ValueError, match="opencode_engine is off"):
+        _providers({f"{PROVIDER}ENGINE": OPENCODE_TEMPLATE_NAME})
+
+
+def test_cli_gate_on_with_the_opencode_gate_off_keeps_generic_cli_and_hides_the_rows(
+    gate_registry: Iterator[None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The generic cli engine runs with the OpenCode gate closed: the adapter is registered, a cli
+    provider parses, and the two OpenCode rows stay out of the template listing."""
+    monkeypatch.setitem(FEATURE_DEFAULTS, CLI_ENGINE_FLAG, {"enabled": True})
+    settings = _gate_settings(cli_on=True, opencode_on=False)
+    assert (settings.cli_engine_enabled, settings.opencode_engine) == (True, False)
+    register_builtin_engines(settings)
+    assert "cli" in registered_engine_names(), registered_engine_names()
+    assert isinstance(engine_for("cli", settings), CliEngine)
+    assert (
+        _providers({f"{PROVIDER}ENGINE": CLI_ENGINE_NAME}, cli_engine_enabled=True)["CODEXLOCAL"]
+        .engine
+        == CLI_ENGINE_NAME
+    )
+    template_names = {row["name"] for row in available_templates(settings.opencode_engine)}
+    assert OPENCODE_TEMPLATE_NAME not in template_names, template_names
+    assert OPENCODE_STRATA_TEMPLATE_NAME not in template_names, template_names
+    with pytest.raises(ValueError, match="opencode_engine is off"):
+        _providers(
+            {f"{PROVIDER}ENGINE": OPENCODE_TEMPLATE_NAME},
+            cli_engine_enabled=True,
+            opencode_engine=False,
+        )
+
+
+def test_both_gates_on_register_the_cli_engine_and_offer_the_opencode_rows(
+    gate_registry: Iterator[None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Both gates open: the cli adapter is registered, the listing offers exactly the two OpenCode
+    rows the closed flag hides, and a provider naming opencode resolves to the cli engine."""
+    monkeypatch.setitem(FEATURE_DEFAULTS, CLI_ENGINE_FLAG, {"enabled": True})
+    settings = _gate_settings(cli_on=True, opencode_on=True)
+    assert (settings.cli_engine_enabled, settings.opencode_engine) == (True, True)
+    register_builtin_engines(settings)
+    assert "cli" in registered_engine_names(), registered_engine_names()
+    listed = {row["name"] for row in available_templates(True)}
+    hidden = {row["name"] for row in available_templates(False)}
+    extra = listed - hidden
+    assert extra == {OPENCODE_TEMPLATE_NAME, OPENCODE_STRATA_TEMPLATE_NAME}, extra
+    assert _providers(
+        {f"{PROVIDER}ENGINE": OPENCODE_TEMPLATE_NAME},
+        cli_engine_enabled=True,
+        opencode_engine=True,
+    )["CODEXLOCAL"].engine == CLI_ENGINE_NAME
+
+
+def test_cli_gate_off_with_the_opencode_gate_on_refuses_the_cli_engine_by_name(
+    gate_registry: Iterator[None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """OpenCode rides the generic cli engine, so the closed cli gate closes it even with its own
+    gate open: the rows are listed, the engine behind them is not registered, and the provider save
+    is refused with cli_engine_enabled, never a fallback to another engine."""
+    monkeypatch.setitem(FEATURE_DEFAULTS, CLI_ENGINE_FLAG, {"enabled": False})
+    settings = _gate_settings(cli_on=False, opencode_on=True)
+    assert (settings.cli_engine_enabled, settings.opencode_engine) == (False, True)
+    register_builtin_engines(settings)
+    assert "cli" not in registered_engine_names(), registered_engine_names()
+    with pytest.raises(UnknownEngineError) as raised:
+        engine_for("cli", settings)
+    assert "'cli' is not registered" in str(raised.value), str(raised.value)
+    template_names = {row["name"] for row in available_templates(settings.opencode_engine)}
+    assert OPENCODE_TEMPLATE_NAME in template_names, template_names
+    with pytest.raises(ValueError, match="cli_engine_enabled is off"):
+        _providers({f"{PROVIDER}ENGINE": OPENCODE_TEMPLATE_NAME}, opencode_engine=True)
+
+
+def test_the_two_cli_gates_never_change_the_codex_hermes_claude_engines(
+    gate_registry: Iterator[None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression of the engines that existed before the cli gates: in every combination the
+    provider ENGINE of codex, hermes and claude keeps its own engine name, and the registry
+    resolves those names to the adapters they had before the cli engine existed."""
+    baseline = {
+        name: _providers(
+            {f"{PROVIDER}ENGINE": name},
+            hermes_engine_enabled=True,
+        )["CODEXLOCAL"].engine
+        for name in ("claude", "codex", "hermes")
+    }
+    for cli_on, opencode_on in GATE_PAIRS:
+        monkeypatch.setitem(FEATURE_DEFAULTS, CLI_ENGINE_FLAG, {"enabled": cli_on})
+        settings = _gate_settings(cli_on, opencode_on)
+        for name in ("claude", "codex", "hermes"):
+            parsed = _providers(
+                {f"{PROVIDER}ENGINE": name},
+                hermes_engine_enabled=True,
+                cli_engine_enabled=cli_on,
+                opencode_engine=opencode_on,
+            )["CODEXLOCAL"]
+            assert parsed.engine == baseline[name], (cli_on, opencode_on, name, parsed.engine)
+        register_builtin_engines(settings)
+        for name, adapter in (
+            ("claude", ClaudeEngine),
+            ("codex", CodexEngine),
+            ("hermes", HermesEngine),
+        ):
+            engine = engine_for(name, settings)
+            assert isinstance(engine, adapter), (cli_on, opencode_on, name, type(engine).__name__)

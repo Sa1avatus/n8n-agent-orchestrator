@@ -1,0 +1,42 @@
+# Contract qa/contracts/ahawr-run-task-list-panel/contract.md (item C10):
+# the panel takes its live rows from the dashboard's own run-poll cycle and starts no timer of its
+# own: setInterval(loadRuns, 3000) (dashboard.html:1633) runs render(), which calls
+# window.RunTaskListPanel.syncAfterRender (dashboard.html:1062-1066) and that routes the
+# refresh through refreshOnCycle (board_task_list.js:181-189). The panel's own bound retry is
+# POLL_SECONDS = 3 and MAX_POLLS = 60 (board_task_list.js:12-13), checked before every schedule
+# (schedulePoll, :167-174), and it exits on a final payload (:185, :224), on a closed panel, on a
+# run that is no longer live and when the cycle delivered no new events (:182-187).
+# shortcut: a second /api/runs request is the only cycle request the QA stack can observe, because
+# without a runner no run is selected and the panel never fetches its rows (qa_stack.py:342-348):
+# the panel-side exits and the POLL_SECONDS/MAX_POLLS bound are pinned by
+# tests/run_task_list.test.js:547-585. Upgrade when the QA stack can stage a run.
+name: the dashboard run-poll cycle that the panel rides on re-requests the run list within its bound
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"run_task_list_panel": {"enabled": true}}'
+  - open: /
+    expect:
+      text_visible: ["AHAWR", "Select a run."]
+      request_2xx: [/api/runs, /static/board_task_list.js]
+      no_console_error: true
+  # a step's response window opens after its action (qa_runner.py:858-868), so the /api/runs hit
+  # below can only come from the 3 s cycle, inside STEP_TIMEOUT_MS = 15 s (qa_runner.py:72): the
+  # panel has no second timer to lean on, so this is the cycle it must refresh from.
+  - click: "Theme: Auto"
+    expect:
+      text_visible: ["Theme: Light", "AHAWR"]
+      request_2xx: [/api/runs]
+      no_console_error: true
+  # the counter the live update paints on the Tasks button is the completed_count key
+  # (board_task_list.js:114-116, board_i18n_en.json:162), served by the i18n route.
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.en.run_task_list_completed_count
+    expect:
+      no_console_error: true

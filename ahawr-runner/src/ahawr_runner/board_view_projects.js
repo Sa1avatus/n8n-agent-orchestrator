@@ -16,6 +16,58 @@ const DONE_STATUSES = ["accepted", "accepted_retry"];
 const openKeys = new Set();
 let selectedMission = null;
 
+// T006: collapsed/expanded mission rows. A row is collapsed by default and
+// shows only the name, the mission code and the progress; the state pill and
+// the time move into the hidden .card-details section. The expanded state is
+// an in-memory map keyed by mission id, so it survives a re-render.
+const expandedRows = new Map();
+const rowToggleTimers = new Map();
+// A single click waits this long before it toggles: a double click cancels the
+// pending toggle, so navigation is not preceded by two visible toggles.
+const TOGGLE_DELAY_MS = 250;
+
+function detailsIdOf(missionId) {
+  return "card-details-" + missionId;
+}
+
+// The only place a row changes on toggle: the row class, the aria state and
+// the details visibility. Nothing else is touched, no redraw.
+function setRowExpanded(row, details, missionId, expanded) {
+  if (expanded) expandedRows.set(missionId, true);
+  else expandedRows.delete(missionId);
+  row.classList.toggle("open", expanded);
+  row.setAttribute("aria-expanded", expanded ? "true" : "false");
+  details.hidden = !expanded;
+}
+
+function cancelRowToggle(missionId) {
+  const timer = rowToggleTimers.get(missionId);
+  if (!timer) return;
+  clearTimeout(timer);
+  rowToggleTimers.delete(missionId);
+}
+
+// A click arms the toggle; a second click or a double click cancels it, so a
+// double click navigates without toggling. The timer never holds the node
+// event loop (browser timers have no unref, they simply keep running).
+function scheduleRowToggle(row, details, missionId) {
+  cancelRowToggle(missionId);
+  const timer = setTimeout(() => {
+    rowToggleTimers.delete(missionId);
+    setRowExpanded(row, details, missionId, !expandedRows.has(missionId));
+  }, TOGGLE_DELAY_MS);
+  if (typeof timer.unref === "function") timer.unref();
+  rowToggleTimers.set(missionId, timer);
+}
+
+// Buttons, links and inputs inside the card keep their own clicks: they never
+// reach the toggle.
+function isInteractiveTarget(event) {
+  const target = event && event.target;
+  return Boolean(target && typeof target.closest === "function"
+    && target.closest("button, a, input, select, textarea, label"));
+}
+
 function stateOf(mission) {
   return STATE_OF_GROUP[mission.state_group] || "off";
 }
@@ -53,8 +105,7 @@ function percentDone(mission) {
 function groupByProject(missions) {
   const groups = new Map();
   for (const mission of missions) {
-    const key = mission.project && mission.project.key;
-    if (!key) continue;
+    const key = (mission.project && mission.project.key) || "";
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(mission);
   }
@@ -77,12 +128,39 @@ function missionRow(ctx, mission) {
   const { el, tr } = ctx;
   const state = stateOf(mission);
   const { done, total } = taskCounts(mission);
-  return el("div", { class: "kc", "data-m": mission.mission_id }, [
+  const id = mission.mission_id;
+  const expanded = expandedRows.has(id);
+  const detailsId = detailsIdOf(id);
+  const details = el("div", { class: "card-details", id: detailsId }, [
     el("span", { class: "pill p-" + state, text: tr("st." + state) }),
-    el("b", { text: mission.name || mission.mission_id }),
-    el("span", { class: "mono", text: tr("of", { a: done, b: total }) }),
     el("span", { class: "mono", text: tr("hours", { n: formatHours(mission.hours) }) }),
   ]);
+  const row = el("div", {
+    class: "kc" + (expanded ? " open" : ""),
+    "data-m": id,
+    tabindex: "0",
+    "aria-expanded": expanded ? "true" : "false",
+    "aria-controls": detailsId,
+  }, [
+    el("b", { text: mission.name || id }),
+    el("span", { class: "mono", text: id }),
+    el("div", { class: "bar" }, [
+      el("i", { style: "width:" + (total > 0 ? Math.round(100 * done / total) : 0) + "%" })
+    ]),
+    el("span", { class: "mono", text: tr("of", { a: done, b: total }) }),
+    details,
+  ]);
+  details.hidden = !expanded;
+  row.addEventListener("click", (event) => {
+    if (isInteractiveTarget(event)) return;
+    scheduleRowToggle(row, details, id);
+  });
+  row.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    setRowExpanded(row, details, id, !expandedRows.has(id));
+  });
+  return row;
 }
 
 function wireMissionRows(rows) {
@@ -94,6 +172,9 @@ function wireMissionRows(rows) {
     });
     row.addEventListener("dblclick", (event) => {
       event.stopPropagation();
+      // The double click navigates: the toggle a first click armed must not
+      // fire against the row on the way out.
+      cancelRowToggle(row.dataset.m);
       location.hash = "#board/" + encodeURIComponent(row.dataset.m);
     });
   }
@@ -152,8 +233,12 @@ function projectCard(ctx, project, missions) {
 
 function render(body, ctx) {
   const { el, tr } = ctx;
+  // A new render replaces every row node: a pending single-click toggle of
+  // the old nodes must not fire against them.
+  for (const timer of rowToggleTimers.values()) clearTimeout(timer);
+  rowToggleTimers.clear();
   if (!ctx.data) {
-    body.append(el("p", { class: "bv-note", text: tr("board.offline") }));
+    body.append(el("p", { class: "bv-note", text: tr(ctx.offlineKey || "board.offline") }));
     return;
   }
   const projects = Array.isArray(ctx.projects) ? ctx.projects : [];

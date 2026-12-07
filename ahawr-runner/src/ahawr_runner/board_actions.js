@@ -90,7 +90,7 @@ async function fetchJson(url, options) {
 async function loadBoardData() {
   return Object.assign(
     {},
-    await fetchJson("/api/board/missions"),
+    await fetchJson("/api/board/missions?brief=1"),
     await fetchJson("/api/board/queue"),
   );
 }
@@ -144,11 +144,14 @@ function showState(text, cls) {
 // rendered with renderQueue() (board_queue.js), so the data is not
 // fetched twice; then the dnd and action controls are re-attached.
 async function refreshBoard() {
+  // in a view (Kanban...) the old queue list is hidden: its per-mission requests (two for each of
+  // ~300 missions) would only delay the views, which redraw from the summary
+  const inView = typeof location !== "undefined" && /^#board\/view\//.test(location.hash || "");
   let data;
   try {
     data = await loadBoardData();
     data.cards = {};
-    for (const m of data.missions || []) {
+    for (const m of inView ? [] : data.missions || []) {
       const path = "/api/board/missions/" + encodeURIComponent(m.mission_id);
       const detail = await fetchJson(path);
       data.cards[m.mission_id] = {
@@ -162,14 +165,18 @@ async function refreshBoard() {
     return;
   }
   boardData = data;
-  const box = document.getElementById("boardqueue");
-  if (box && typeof renderQueue === "function") {
-    box.innerHTML = renderQueue(data);
+  if (inView) {
+    if (typeof BoardDnd !== "undefined" && BoardDnd.DndState) BoardDnd.DndState.data = data;
+  } else {
+    const box = document.getElementById("boardqueue");
+    if (box && typeof renderQueue === "function") {
+      box.innerHTML = renderQueue(data);
+    }
+    if (typeof BoardDnd !== "undefined" && typeof BoardDnd.attachDnd === "function") {
+      await BoardDnd.attachDnd();
+    }
+    attachCardActionsTo(data);
   }
-  if (typeof BoardDnd !== "undefined" && typeof BoardDnd.attachDnd === "function") {
-    await BoardDnd.attachDnd();
-  }
-  attachCardActionsTo(data);
   // the views redraw at once (a stop, a reset or an enable moves a card between columns)
   if (typeof document.dispatchEvent === "function" && typeof CustomEvent === "function") {
     document.dispatchEvent(new CustomEvent("board:refresh"));
@@ -352,7 +359,16 @@ async function enableMission(missionId) {
 // confirm parameter.  Pause is the board flag: POST /api/board/flags/queue_paused
 // (the flags route is the only board route that stores a pause marker;
 // there is no dedicated pause endpoint).
+// The columns a card goes to when its button is pressed: the card moves before the server answers.
+const COLUMN_AFTER_ACTION = { disable: "off", stop: "stp" };
+
+function showActionAtOnce(action, missionId) {
+  const kanban = typeof globalThis !== "undefined" ? globalThis.BoardKanban : null;
+  if (kanban && COLUMN_AFTER_ACTION[action]) kanban.moveCardAtOnce(missionId, COLUMN_AFTER_ACTION[action]);
+}
+
 async function doAction(action, missionId) {
+  showActionAtOnce(action, missionId);
   if ((action === "first" || action === "last") && typeof BoardDnd !== "undefined") {
     // a waiting mission without a queue row gets one before it is moved
     try {
@@ -491,7 +507,7 @@ function toggleNewMission() {
       }
     } catch (e) { /* no stored templates: the missions below still work */ }
     try {
-      const missions = (await fetchJson("/api/board/missions")).missions || [];
+      const missions = (await fetchJson("/api/board/missions?brief=1")).missions || [];
       for (const m of missions) {
         const o = document.createElement("option");
         o.value = "mission:" + m.mission_id;

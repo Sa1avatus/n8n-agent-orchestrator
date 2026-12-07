@@ -19,6 +19,12 @@ def test_every_whitelist_action_present_and_nothing_else():
         "set_llama_preset",
         "switch_model_pair",
         "send_test_notification",
+        "start_mission_done_watch",
+        "reset_qa_lock",
+        "ops_archive_scan",
+        "ops_archive_move",
+        "ops_archive_restore",
+        "deploy_containers",
     }
 
 
@@ -35,6 +41,10 @@ def test_dangerous_actions_marked():
         "docker_update_memory",
         "set_llama_preset",
         "switch_model_pair",
+        "reset_qa_lock",
+        "ops_archive_move",
+        "ops_archive_restore",
+        "deploy_containers",
     }
     # the two safe actions are repeatable
     assert ACTIONS["resume"]["repeatable"] is True
@@ -113,3 +123,13 @@ def test_each_entry_carries_the_required_keys():
         # both produce a string even with an empty args dict
         assert isinstance(entry["consequences"]({}), str)
         assert isinstance(entry["command_preview"]({}), str)
+
+
+def test_ops_tools_actions_validate_their_arguments():
+    assert validate_action("ops_archive_scan", {"days": 30}) == []
+    assert validate_action("ops_archive_move", {"group": "old_logs", "days": 14}) == []
+    assert validate_action("ops_archive_move", {"group": "everything", "days": 14}) != []
+    assert validate_action("ops_archive_move", {"group": "old_logs", "days": 7}) != []
+    for name in ("reset_qa_lock", "ops_archive_restore", "deploy_containers"):
+        assert validate_action(name, {}) == []
+        assert validate_action(name, {"x": 1}) != []

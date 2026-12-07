@@ -55,7 +55,7 @@
   --tool: #c56a06; --ok: #16803c; --err: #d03b30; --retry: #b98900; --compact: #0f8f84;
   --model-wait: #cdbcf0; --model-gen: #8a5cd6; --tool-bar: #e0892a; --rag: #0e7490;
   --shadow: rgba(0,0,0,.15);
-  --brand-claude: #d97757; --brand-hermes: #c8961e; --brand-codex: #10a37f; --brand-deepseek: #4d6bfe; --src-off: #9aa1ad;
+  --brand-claude: #d97757; --brand-hermes: #c8961e; --brand-codex: #10a37f; --brand-deepseek: #4d6bfe; --src-off: #9aa1ad; --opencode-blue: #4A9EFF;
   --r-architect: #c27a0e; --r-worker: #dc5f12; --r-reviewer: #8a68e6; --r-qa: #e0456c; --r-retrieval: #1a9d91;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
@@ -71,7 +71,7 @@
     --tool: #f0a24e; --ok: #4cc27a; --err: #f2766b; --retry: #e3b341; --compact: #3cc4b6;
     --model-wait: #4b3c70; --model-gen: #9b72ea; --tool-bar: #d9822a; --rag: #33bfd6;
     --shadow: rgba(0,0,0,.35);
-    --brand-claude: #e8896b; --brand-hermes: #e0b040; --brand-codex: #19c37d; --brand-deepseek: #6b86ff; --src-off: #6f7787;
+    --brand-claude: #e8896b; --brand-hermes: #e0b040; --brand-codex: #19c37d; --brand-deepseek: #6b86ff; --src-off: #6f7787; --opencode-blue: #4A9EFF;
   --r-architect: #ffb454; --r-worker: #ff8a3d; --r-reviewer: #b39bff; --r-qa: #ff6b8a; --r-retrieval: #4fd1c5;
   }
 }
@@ -83,7 +83,7 @@
   --tool: #f0a24e; --ok: #4cc27a; --err: #f2766b; --retry: #e3b341; --compact: #3cc4b6;
   --model-wait: #4b3c70; --model-gen: #9b72ea; --tool-bar: #d9822a; --rag: #33bfd6;
   --shadow: rgba(0,0,0,.35);
-  --brand-claude: #e8896b; --brand-hermes: #e0b040; --brand-codex: #19c37d; --brand-deepseek: #6b86ff; --src-off: #6f7787;
+  --brand-claude: #e8896b; --brand-hermes: #e0b040; --brand-codex: #19c37d; --brand-deepseek: #6b86ff; --src-off: #6f7787; --opencode-blue: #4A9EFF;
   --r-architect: #ffb454; --r-worker: #ff8a3d; --r-reviewer: #b39bff; --r-qa: #ff6b8a; --r-retrieval: #4fd1c5;
 }
 * { box-sizing: border-box; }
@@ -113,6 +113,16 @@ select, input[type=search] { background: var(--panel); border: 1px solid var(--l
 .tag.all:hover { color: var(--err); }
 .tag.back { text-decoration: none; color: var(--accent); }
 .taghint { margin-top: 6px; font-size: 11px; color: var(--faint); line-height: 1.35; }
+.tag.selcount { background: none; border-color: transparent; color: var(--muted); }
+.grouprow { margin-top: 6px; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.grouprow .gbtn { font-size: 11.5px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); cursor: pointer; }
+.grouprow .gbtn:hover { background: var(--hover); }
+.grouprow .gbtn.on { color: var(--ink); border-color: var(--accent); background: var(--sel); }
+.grouprow .gmute { font-size: 11px; color: var(--faint); }
+.mgroup { border-bottom: 1px solid var(--line); }
+.mhead { padding: 7px 14px 3px; font-size: 11.5px; color: var(--muted); display: flex; gap: 6px; align-items: baseline; }
+.mhead b { color: var(--ink); font-weight: 600; }
+.mcount { font-size: 10px; color: var(--faint); }
 #fqrow { margin-top: 6px; display: flex; gap: 6px; align-items: center; }
 #fqrow input[type=search] { flex: 1; min-width: 0; }
 #fqrow .x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0 4px; line-height: 1; }
@@ -132,6 +142,7 @@ mark { background: color-mix(in srgb, var(--accent) 25%, transparent); color: va
 #srcstate .srcicon.ok[data-src="hermes"] { color: var(--brand-hermes); }
 #srcstate .srcicon.ok[data-src="codex"] { color: var(--brand-codex); }
 #srcstate .srcicon.ok[data-src="deepseek"] { color: var(--brand-deepseek); }
+#srcstate .srcicon.ok[data-src="opencode"][data-blue-ok="1"] { color: var(--opencode-blue, #4A9EFF); }
 #srcstate .srcicon.off { color: var(--src-off); }
 #list { overflow-y: auto; flex: 1; border-top: 1px solid var(--line); }
 .item { padding: 8px 14px; border-bottom: 1px solid var(--line); cursor: pointer; }
@@ -148,6 +159,7 @@ mark { background: color-mix(in srgb, var(--accent) 25%, transparent); color: va
 .src.srcmark[data-src="codex"] { color: var(--brand-codex); background: color-mix(in srgb, var(--brand-codex) 14%, transparent); }
 .src.srcmark[data-src="deepseek"] { color: var(--brand-deepseek); background: color-mix(in srgb, var(--brand-deepseek) 14%, transparent); }
 .src.srcmark[data-src="hermes"] { color: var(--brand-hermes); background: color-mix(in srgb, var(--brand-hermes) 14%, transparent); }
+.src.srcmark[data-src="opencode"] { color: var(--opencode-blue); background: color-mix(in srgb, var(--opencode-blue) 14%, transparent); }
 .src.hermes { color: var(--compact); background: color-mix(in srgb, var(--compact) 14%, transparent); }
 .role { font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
 .role.architect { color: var(--r-architect); } .role.worker { color: var(--r-worker); } .role.reviewer { color: var(--r-reviewer); }
@@ -184,6 +196,8 @@ mark { background: color-mix(in srgb, var(--accent) 25%, transparent); color: va
 .exports { display: flex; gap: 6px; align-items: center; margin-left: auto; font-size: 12px; color: var(--muted); }
 .exports a { color: var(--accent); text-decoration: none; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; background: var(--bg); }
 .exports a:hover { border-color: var(--accent); }
+.exports button { font: inherit; font-size: 12px; color: var(--accent); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+.exports button:hover { border-color: var(--accent); }
 html[data-readonly="1"] .stop, html[data-readonly="1"] #tabprov { display: none; }
 .stop { font: inherit; font-size: 12px; font-weight: 600; color: var(--err); background: var(--bg); border: 1px solid color-mix(in srgb, var(--err) 45%, var(--line)); border-radius: 6px; padding: 2px 10px; cursor: pointer; }
 .stop:hover { background: color-mix(in srgb, var(--err) 12%, var(--bg)); }
@@ -195,14 +209,16 @@ table.chunks td, table.chunks th { text-align: left; padding: 4px 6px; border-bo
 table.chunks th { color: var(--muted); font-weight: 600; }
 table.chunks td.mono { overflow-wrap: anywhere; }
 .errline { margin-top: 7px; color: var(--err); font-size: 12.5px; }
-#toolbar { display: flex; gap: 8px; align-items: center; padding: 6px 18px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 12px; color: var(--muted); }
-#toolbar label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
-#toolbar input[type=search] { margin-left: auto; width: 200px; }
+#run-toolbar { display: flex; gap: 8px; align-items: center; padding: 6px 18px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 12px; color: var(--muted); }
+#run-toolbar label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
+#run-toolbar input[type=search] { margin-left: auto; width: 200px; }
+#run-export-full-mission { font: inherit; font-size: 12px; color: var(--accent); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+#run-export-full-mission:hover { border-color: var(--accent); }
 
 /* overview timeline */
-#overview { display: grid; grid-template-columns: 52px 1fr; gap: 3px 8px; padding: 8px 18px 8px 10px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 10.5px; color: var(--faint); }
-#overview .lane { position: relative; height: 10px; }
-#overview .lab { text-align: right; line-height: 10px; }
+#run-timeline { display: grid; grid-template-columns: 52px 1fr; gap: 3px 8px; padding: 8px 18px 8px 10px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 10.5px; color: var(--faint); }
+#run-timeline .lane { position: relative; height: 10px; }
+#run-timeline .lab { text-align: right; line-height: 10px; }
 .span { position: absolute; top: 1px; height: 8px; border-radius: 2px; min-width: 2px; cursor: pointer; }
 .span:hover { outline: 1.5px solid var(--ink); z-index: 2; }
 .span.in { background: var(--user); width: 3px; }
@@ -217,7 +233,7 @@ table.chunks td.mono { overflow-wrap: anywhere; }
 
 /* ledger */
 #body { flex: 1; display: flex; min-height: 0; }
-#ledger { flex: 1; overflow-y: auto; min-width: 0; }
+#run-ledger { flex: 1; overflow-y: auto; min-width: 0; }
 .row { display: grid; grid-template-columns: 58px 50px 58px 84px 1fr; align-items: center; min-height: 28px; border-bottom: 1px solid var(--line); cursor: pointer; }
 .row:hover { background: var(--hover); }
 .row.sel { background: var(--sel); box-shadow: inset 3px 0 var(--accent); }
@@ -250,10 +266,10 @@ table.chunks td.mono { overflow-wrap: anywhere; }
 .pulse { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 6px; animation: pulse 1.2s infinite; }
 
 /* inspector */
-#insp { width: 440px; flex: none; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
-#insp .ih { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
-#insp .ih .where { font: 11px var(--mono); color: var(--muted); }
-#insp .ih button { margin-left: auto; border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 16px; }
+#run-inspector { width: 440px; flex: none; border-left: 1px solid var(--line); background: var(--panel); overflow-y: auto; }
+#run-inspector .ih { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel); }
+#run-inspector .ih .where { font: 11px var(--mono); color: var(--muted); }
+#run-inspector .ih button { margin-left: auto; border: 0; background: none; cursor: pointer; color: var(--muted); font-size: 16px; }
 .tabs { display: flex; gap: 14px; padding: 0 14px; border-bottom: 1px solid var(--line); }
 .tabs button { border: 0; background: none; padding: 8px 0; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; }
 .tabs button.on { color: var(--accent); border-bottom-color: var(--accent); }
@@ -270,14 +286,14 @@ pre { margin: 0; font: 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wr
 /* Inline-style colors moved onto classes so they track the palette per theme */
 .t-mut { color: var(--muted); } .t-acc { color: var(--accent); } .t-err { color: var(--err); }
 .c-acc { background: var(--accent); } .c-ok { background: var(--ok); } .c-retry { background: var(--retry); }
-@media (max-width: 1100px) { #insp { position: fixed; right: 0; top: 0; bottom: 0; box-shadow: -8px 0 24px var(--shadow); z-index: 10; max-width: 100vw; } }
+@media (max-width: 1100px) { #run-inspector { position: fixed; right: 0; top: 0; bottom: 0; box-shadow: -8px 0 24px var(--shadow); z-index: 10; max-width: 100vw; } }
 @media (max-width: 760px) {
   body { flex-direction: column; overflow: auto; }
   #side { width: auto; max-height: 38vh; border-right: 0; border-bottom: 1px solid var(--line); }
   .row { grid-template-columns: 44px 50px 76px 1fr; } .gut { display: none; }
   .steprow { grid-template-columns: 44px 50px 1fr; }
   .steprow .info { gap: 8px; }
-  #toolbar input[type=search] { width: 120px; }
+  #run-toolbar input[type=search] { width: 120px; }
 }
 /* views: the runs tab and the board tab share #content; select() only
    writes into #runview inside #main, so the tab bar and the board pane
@@ -286,7 +302,8 @@ pre { margin: 0; font: 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wr
 #boardpane { flex: 1; min-height: 0; display: flex; }
 #boardframe { flex: 1; width: 100%; border: 0; background: var(--bg); }
 /* guards status strip (above the tab bar; always visible in both tabs) */
-#guardstrip { flex: none; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 5px 14px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 12px; }
+/* geometry only: the strip surface and border come from the glass tokens in board.css */
+#guardstrip { flex: none; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 5px 14px; font-size: 12px; }
 #guardstrip[hidden] { display: none; }
 #guardstrip .gh { color: var(--muted); font-weight: 600; }
 #guardstrip .g { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--line); border-radius: 7px; padding: 3px 9px; background: var(--bg); color: var(--muted); }
@@ -307,20 +324,20 @@ html.view-mobile #list .item { margin: 6px 8px; border: 1px solid var(--line); b
 html.view-mobile #list .item .t, html.view-mobile #head h2 { white-space: normal; overflow-wrap: anywhere; }
 html.view-mobile #head .meta, html.view-mobile .stats, html.view-mobile .exports { flex-direction: column; align-items: flex-start; margin-left: 0; }
 html.view-mobile .kv { grid-template-columns: minmax(0, 1fr); }
-html.view-mobile button, html.view-mobile select, html.view-mobile .exports a, html.view-mobile .meta a, html.view-mobile #toolbar label { min-height: 44px; min-width: 44px; }
+html.view-mobile button, html.view-mobile select, html.view-mobile .exports a, html.view-mobile .meta a, html.view-mobile #run-toolbar label { min-height: 44px; min-width: 44px; }
 html.view-mobile #theme { display: flex; flex-wrap: wrap; gap: 8px; }
 html.view-mobile #theme button { font-size: 15px; }
-html.view-mobile #viewtabs, html.view-mobile #toolbar { flex-wrap: wrap; }
-html.view-mobile #toolbar input[type=search] { width: 100%; margin-left: 0; }
-html.view-mobile .item, html.view-mobile .meta, html.view-mobile .stat, html.view-mobile .kv, html.view-mobile .prose, html.view-mobile .steprow, html.view-mobile .tabs button, html.view-mobile #toolbar, html.view-mobile #guardstrip { font-size: 15px; }
+html.view-mobile #viewtabs, html.view-mobile #run-toolbar { flex-wrap: wrap; }
+html.view-mobile #run-toolbar input[type=search] { width: 100%; margin-left: 0; }
+html.view-mobile .item, html.view-mobile .meta, html.view-mobile .stat, html.view-mobile .kv, html.view-mobile .prose, html.view-mobile .steprow, html.view-mobile .tabs button, html.view-mobile #run-toolbar, html.view-mobile #guardstrip { font-size: 15px; }
 html.view-mobile pre, html.view-mobile code, html.view-mobile .liverow .txt, html.view-mobile .sect { max-width: 100%; overflow-x: auto; }
 html.view-mobile table.chunks { display: block; overflow-x: auto; }
-html.view-mobile #insp { position: fixed; inset: 0; width: auto; max-width: 100%; z-index: 10; }
-html.view-mobile #insp .ih button { font-size: 22px; color: var(--ink); }
+html.view-mobile #run-inspector { position: fixed; inset: 0; width: auto; max-width: 100%; z-index: 10; }
+html.view-mobile #run-inspector .ih button { font-size: 22px; color: var(--ink); }
 html.view-mobile .ov-open { display: block; margin: 6px 14px; }
-html.view-mobile #overview:not(.mpanel-open) { display: none; }
-html.view-mobile #overview.mpanel-open { position: fixed; inset: 0; overflow-y: auto; z-index: 10; background: var(--panel); }
-html.view-mobile #overview.mpanel-open + .ov-back { display: block; position: fixed; right: 12px; bottom: 12px; z-index: 11; font-size: 15px; }
+html.view-mobile #run-timeline:not(.mpanel-open) { display: none; }
+html.view-mobile #run-timeline.mpanel-open { position: fixed; inset: 0; overflow-y: auto; z-index: 10; background: var(--panel); }
+html.view-mobile #run-timeline.mpanel-open + .ov-back { display: block; position: fixed; right: 12px; bottom: 12px; z-index: 11; font-size: 15px; }
 @media (max-width: 430px), (pointer: coarse) and (max-width: 1100px) {
   html:not(.view-desktop) body { font-size: 15px; flex-direction: column; overflow-x: hidden; overflow-y: auto; }
   html:not(.view-desktop) #side { width: 100%; max-width: 100%; }
@@ -329,23 +346,113 @@ html.view-mobile #overview.mpanel-open + .ov-back { display: block; position: fi
   html:not(.view-desktop) #list .item .t, html:not(.view-desktop) #head h2 { white-space: normal; overflow-wrap: anywhere; }
   html:not(.view-desktop) #head .meta, html:not(.view-desktop) .stats, html:not(.view-desktop) .exports { flex-direction: column; align-items: flex-start; margin-left: 0; }
   html:not(.view-desktop) .kv { grid-template-columns: minmax(0, 1fr); }
-  html:not(.view-desktop) button, html:not(.view-desktop) select, html:not(.view-desktop) .exports a, html:not(.view-desktop) .meta a, html:not(.view-desktop) #toolbar label { min-height: 44px; min-width: 44px; }
+  html:not(.view-desktop) button, html:not(.view-desktop) select, html:not(.view-desktop) .exports a, html:not(.view-desktop) .meta a, html:not(.view-desktop) #run-toolbar label { min-height: 44px; min-width: 44px; }
   html:not(.view-desktop) #theme { display: flex; flex-wrap: wrap; gap: 8px; }
   html:not(.view-desktop) #theme button { font-size: 15px; }
-  html:not(.view-desktop) #viewtabs, html:not(.view-desktop) #toolbar { flex-wrap: wrap; }
-  html:not(.view-desktop) #toolbar input[type=search] { width: 100%; margin-left: 0; }
-  html:not(.view-desktop) .item, html:not(.view-desktop) .meta, html:not(.view-desktop) .stat, html:not(.view-desktop) .kv, html:not(.view-desktop) .prose, html:not(.view-desktop) .steprow, html:not(.view-desktop) .tabs button, html:not(.view-desktop) #toolbar, html:not(.view-desktop) #guardstrip { font-size: 15px; }
-  html:not(.view-desktop) .item .m, html:not(.view-desktop) .role, html:not(.view-desktop) .tag, html:not(.view-desktop) .tag.all, html:not(.view-desktop) .taghint, html:not(.view-desktop) .sg, html:not(.view-desktop) .sres .snip, html:not(.view-desktop) #srcstate, html:not(.view-desktop) .errline, html:not(.view-desktop) .stop, html:not(.view-desktop) #overview { font-size: 14px; }
+  html:not(.view-desktop) #viewtabs, html:not(.view-desktop) #run-toolbar { flex-wrap: wrap; }
+  html:not(.view-desktop) #run-toolbar input[type=search] { width: 100%; margin-left: 0; }
+  html:not(.view-desktop) .item, html:not(.view-desktop) .meta, html:not(.view-desktop) .stat, html:not(.view-desktop) .kv, html:not(.view-desktop) .prose, html:not(.view-desktop) .steprow, html:not(.view-desktop) .tabs button, html:not(.view-desktop) #run-toolbar, html:not(.view-desktop) #guardstrip { font-size: 15px; }
+  html:not(.view-desktop) .item .m, html:not(.view-desktop) .role, html:not(.view-desktop) .tag, html:not(.view-desktop) .tag.all, html:not(.view-desktop) .taghint, html:not(.view-desktop) .sg, html:not(.view-desktop) .sres .snip, html:not(.view-desktop) #srcstate, html:not(.view-desktop) .errline, html:not(.view-desktop) .stop, html:not(.view-desktop) #run-timeline { font-size: 14px; }
   html:not(.view-desktop) pre, html:not(.view-desktop) code, html:not(.view-desktop) .liverow .txt, html:not(.view-desktop) .sect { max-width: 100%; overflow-x: auto; }
   html:not(.view-desktop) table.chunks { display: block; overflow-x: auto; }
-  html:not(.view-desktop) #insp { position: fixed; inset: 0; width: auto; max-width: 100%; z-index: 10; }
-  html:not(.view-desktop) #insp .ih button { font-size: 22px; color: var(--ink); }
+  html:not(.view-desktop) #run-inspector { position: fixed; inset: 0; width: auto; max-width: 100%; z-index: 10; }
+  html:not(.view-desktop) #run-inspector .ih button { font-size: 22px; color: var(--ink); }
   html:not(.view-desktop) .ov-open { display: block; margin: 6px 14px; }
-  html:not(.view-desktop) #overview:not(.mpanel-open) { display: none; }
-  html:not(.view-desktop) #overview.mpanel-open { position: fixed; inset: 0; overflow-y: auto; z-index: 10; background: var(--panel); }
-  html:not(.view-desktop) #overview.mpanel-open + .ov-back { display: block; position: fixed; right: 12px; bottom: 12px; z-index: 11; font-size: 15px; }
+  html:not(.view-desktop) #run-timeline:not(.mpanel-open) { display: none; }
+  html:not(.view-desktop) #run-timeline.mpanel-open { position: fixed; inset: 0; overflow-y: auto; z-index: 10; background: var(--panel); }
+  html:not(.view-desktop) #run-timeline.mpanel-open + .ov-back { display: block; position: fixed; right: 12px; bottom: 12px; z-index: 11; font-size: 15px; }
 }
 </style>
+<!--run-task-list-panel-->
+<style>
+/* the floating panel shell over the run view: gated by run_task_list_panel
+   (docs/task-list-panel.md, section 6). The panel floats top-right over the current run; the
+   persistent Tasks button lives in #run-toolbar so it can reopen the panel after any close path. */
+.run-task-list-shell { position: fixed; top: 12px; right: 12px; z-index: 8; max-width: 320px; }
+.item .mtag { font-size: 11px; color: var(--accent); opacity: .85; margin: 1px 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-task-list-shell .tl-head { cursor: grab; user-select: none; touch-action: none; }
+.run-task-list-shell.tl-dragging { user-select: none; opacity: .92; }
+.run-task-list-shell.tl-dragging, .run-task-list-shell.tl-dragging .tl-head { cursor: grabbing; }
+#run-task-list { margin-top: 8px; border: 1px solid var(--glass-border, var(--line)); border-radius: var(--glass-radius, 7px); background: var(--glass-surface, var(--bg)); padding: 8px 10px; font-size: 12px; color: var(--glass-muted, var(--muted)); }
+#run-task-list-toggle { border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); padding: 3px 9px; font: inherit; font-size: 12px; cursor: pointer; }
+#run-task-list-toggle[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+/* see-through until the operator works in the panel (tl-active: a press or focus inside it) */
+.run-task-list-shell #run-task-list { background: color-mix(in srgb, var(--bg) 45%, transparent); backdrop-filter: blur(4px); transition: background-color .15s; }
+.run-task-list-shell.tl-active #run-task-list { background: var(--bg); backdrop-filter: none; }
+/* the shell lives on <body> (board_task_list.js adoptShell), so it is hidden with the run view */
+body:has(#tabruns:not(.on)) > .run-task-list-shell { display: none; }
+/* compact panel, internal scroll for long lists, keyboard focus, bottom sheet on narrow
+   viewports: the rules mirror .run-task-list-panel in board.css (theme tokens only) */
+.run-task-list-panel { max-height: 240px; overflow-y: auto; }
+.run-task-list-panel ul { list-style: none; margin: 0; padding: 0; }
+.run-task-list-panel li { padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.run-task-list-panel li:last-child { border-bottom: 0; }
+.run-task-list-panel :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* collapsed state mirrors board.css: the fold button keeps the panel open, the rows and the
+   provenance line fold away, the totals line and the progress bar stay readable */
+.run-task-list-panel.collapsed { max-height: none; }
+.run-task-list-panel.collapsed ul, .run-task-list-panel.collapsed .tl-provenance { display: none; }
+/* the head line of the panel (T036, mockup .task-head-row): the "Task list" title at the left,
+   the sync word and the fold and close controls at the right; the --glass-* tokens come from
+   board.css, the fallbacks are the page tokens this style already defines */
+.run-task-list-panel .tl-head { display: flex; align-items: center; justify-content: space-between; gap: var(--glass-gap, 10px); margin-bottom: 4px; }
+.run-task-list-panel .tl-panel-title { margin: 0; font-size: var(--glass-text-md, 12.5px); font-weight: 600; color: var(--glass-ink, var(--ink)); }
+.run-task-list-panel .tl-tools { display: flex; align-items: center; gap: 4px; }
+.run-task-list-panel .tl-sync { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--glass-muted, var(--muted)); white-space: nowrap; }
+.run-task-list-panel .tl-sync-dot { width: 6px; height: 6px; border-radius: 99px; background: var(--muted); }
+.run-task-list-panel .tl-sync-ready .tl-sync-dot, .run-task-list-panel .tl-sync-empty .tl-sync-dot { background: var(--ok); }
+.run-task-list-panel .tl-sync-loading { color: var(--retry); }
+.run-task-list-panel .tl-sync-loading .tl-sync-dot { background: var(--retry); }
+.run-task-list-panel .tl-sync-unsupported { color: var(--dis, #7c4dc4); }
+.run-task-list-panel .tl-sync-unsupported .tl-sync-dot { background: var(--dis, #7c4dc4); }
+.run-task-list-panel .tl-sync-error { color: var(--err); }
+.run-task-list-panel .tl-sync-error .tl-sync-dot { background: var(--err); }
+@media (max-width: 760px) {
+  /* narrow viewports: the whole shell moves to the bottom edge, so the panel floats above it */
+  .run-task-list-shell { top: auto; bottom: 8px; left: 8px; right: 8px; max-width: none; }
+  .run-task-list-panel { max-height: 40vh; border-radius: 10px; box-shadow: 0 -6px 16px var(--shadow); }
+}
+/* chips on the task rows: canonical status as a chip, the provider's word as muted text; only
+   tokens this page defines (--hover, --ok, --retry, --muted) so the themes resolve from :root */
+.run-task-list-panel .tl-status { display: inline-block; border-radius: 4px; padding: 1px 6px; background: var(--hover); color: var(--ink); font-size: 11px; }
+.run-task-list-panel .tl-status.completed { color: var(--ok); }
+.run-task-list-panel .tl-status.in_progress { color: var(--accent); }
+.run-task-list-panel .tl-status.blocked, .run-task-list-panel .tl-status.pending { color: var(--retry); }
+.run-task-list-panel .tl-raw, .run-task-list-panel .tl-deps, .run-task-list-panel .tl-owner, .run-task-list-panel .tl-desc { color: var(--muted); font-size: 11px; }
+/* the row ordinal, the provider task id, the completed marker and the header progress bar: the
+   strike is scoped to data-status="completed" and the tl-completed class, both emitted only for
+   status "completed", so a struck title is never a pending, blocked, unknown or cancelled row;
+   mirrors the same rules in board.css (theme tokens only) */
+.run-task-list-panel .tl-ordinal { font: 600 11px var(--mono); color: var(--muted); }
+.run-task-list-panel .tl-id { font: 11px var(--mono); color: var(--muted); }
+.run-task-list-panel .tl-mark { color: var(--ok); font-size: 12px; }
+.run-task-list-panel li.tl-completed[data-status="completed"] { color: var(--muted); }
+.run-task-list-panel li.tl-completed[data-status="completed"] .tl-title { text-decoration: line-through; text-decoration-color: var(--muted); }
+.run-task-list-panel .tl-progress { appearance: none; width: 100%; height: 5px; margin: 4px 0 6px; border: 0; border-radius: 99px; background: var(--hover); }
+.run-task-list-panel .tl-progress::-webkit-progress-bar { background: transparent; }
+.run-task-list-panel .tl-progress::-webkit-progress-value { background: var(--accent); border-radius: 99px; }
+.run-task-list-panel .tl-progress::-moz-progress-bar { background: var(--accent); border-radius: 99px; }
+/* each unavailable state gets its own line: waiting (--retry), zero rows (--muted), no task
+   source (--dis/--disbg, the board tokens this page does not define, hence the fallbacks),
+   read failure (--err); mirrors the state rules in board.css, which this page does not load */
+.run-task-list-panel .tl-state { margin: 0; padding: 8px 10px; font-size: 12px; }
+.run-task-list-panel .tl-loading { color: var(--retry); }
+.run-task-list-panel .tl-empty { color: var(--muted); }
+.run-task-list-panel .tl-unsupported { color: var(--dis, #7c4dc4); background: var(--disbg, #efe9fa); }
+.run-task-list-panel .tl-error { color: var(--err); }
+.run-task-list-panel .tl-provenance { margin: 0; font-size: 11px; color: var(--muted); }
+.run-task-list-panel .run-task-list-close, .run-task-list-panel .run-task-list-collapse { font: inherit; font-size: 11px; color: var(--ink); background: var(--hover); border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+.run-task-list-panel code { font-family: var(--mono); }
+</style>
+<script src="/static/board_task_list.js"></script>
+<!--/run-task-list-panel-->
+<script src="/static/board_filters.js"></script>
+<link rel="stylesheet" href="/static/board.css">
+<!-- glass token layer (glass.css) loads after board.css: the base tokens stay, the new --glass-* steps are added -->
+<link rel="stylesheet" href="/static/glass.css?v=1.5.000">
+<!-- Glass Modern look: matches only while glass_flag.js sets data-glass="modern" from the glass_modern flag -->
+<link rel="stylesheet" href="/static/glass_modern.css?v=1.5.000">
+<script src="/static/glass_flag.js"></script>
 </head>
 <body>
 <aside id="side">
@@ -359,11 +466,25 @@ html.view-mobile #overview.mpanel-open + .ov-back { display: block; position: fi
       <input type="search" id="fq" placeholder="Search events (2+ chars)" aria-label="Search run events" title="Full-text search over run events; Esc or × clears">
       <button id="fqx" type="button" class="x" title="Clear search" aria-label="Clear search">✕</button>
     </div>
+    <div id="grouprow" class="grouprow" hidden></div>
+    <button id="filtertoggle" type="button" class="filtertoggle" aria-controls="filterpanel" aria-expanded="false"></button>
   </header>
+  <!-- filter panel (T022): the .filter-panel plate board_filters.js paints into when it is
+       mounted; every label is a filter.* i18n key carried as data-i18n, no literal text or
+       inline handler. shortcut: the skeleton has no label text until the mount paints it;
+       give the plate static text if dashboard.html grows a shared i18n applier. -->
+  <aside id="filterpanel" class="filter-panel" hidden>
+    <div class="filter-head"><h2 class="filter-title" id="filtertitle" data-i18n="filter.title"></h2><span class="filter-count" id="filtercount" hidden></span></div>
+    <input type="search" id="filtersearch" class="filter-search" data-i18n-placeholder="filter.search" autocomplete="off">
+    <p class="filter-hint" id="filterhint" hidden></p>
+    <div class="filter-chips" id="filterchips" hidden></div>
+    <div class="filter-fields" id="filterfields"></div>
+    <button type="button" class="filter-clear" id="filterclear" hidden></button>
+  </aside>
   <nav id="list"></nav>
 </aside>
 <div id="content">
-<div id="guardstrip"></div>
+<div id="guardstrip" class="glass-strong"></div>
 <nav class="tabs" id="viewtabs"><button id="tabruns" class="on" type="button">Runs</button><button id="tabboard" type="button">Missions</button><button id="tabprov" type="button">Providers</button></nav>
 <div id="boardpane" hidden>
   <iframe id="boardframe" title="Missions" hidden></iframe>
@@ -442,29 +563,64 @@ html.view-mobile #overview.mpanel-open + .ov-back { display: block; position: fi
 const $ = (s, r = document) => r.querySelector(s);
 const S = { runs: [], sel: null, run: null, entries: [], next: 0, live: null, pick: null, tab: "summary",
   session: "", known: null, timer: 0, fq: "", fres: null, goto: null, fqTimer: 0,
-  show: { thinking: true, system: true }, q: "", model: null, filter: {} };
+  show: { thinking: true, system: true }, q: "", model: null, filter: {},
+  group: "recent", missionOf: {}, missionAt: 0, missionErr: "" };
 
 // === pure filter functions (no DOM) ===
 // A filter is a plain object mapping a field name to the list of selected values.
 // These helpers are pure: they read and write only the filter object passed in,
 // so they can be unit-tested in node without a browser.
+//
+// Контракт состояния фильтра: значение каждого поля фильтра — массив непустых строк,
+// ["worker", "reviewer"]. normalizeFilterValue — единственное место, где значение поля
+// приводится к этому виду; этот же вид используется разметкой тегов, фильтрацией списка
+// и сериализацией в URL.
+//   старая форма (одна строка)   "worker"                  → ["worker"]
+//   нынешняя форма (массив)      ["worker", "", "reviewer"]→ ["worker", "reviewer"]
+//   пустое состояние, null, undefined, пустые записи внутри массива → [] (отбрасываются)
+//   любой другой тип (число, объект)                       → TypeError с указанием
+//     причины, а не "[object Object]" в URL и в разметке.
+// Флага здесь нет: путь один для тегов, фильтрации и URL, и выключенный флаг оставил бы
+// старую сломанную ветку достижимой.
+function normalizeFilterValue(value, field = "filter") {
+  if (value === null || value === undefined) return [];
+  if (Array.isArray(value)) {
+    const out = [];
+    for (const v of value) {
+      if (v === null || v === undefined) continue;  // an empty entry carries no value
+      if (typeof v !== "string") {
+        throw new TypeError(`filter ${field}: unexpected value type ${typeof v}, expected string or array of strings`);
+      }
+      const s = v.trim();
+      if (s && !out.includes(s)) out.push(s);  // the normalized state has no duplicates
+    }
+    return out;
+  }
+  if (typeof value === "string") {
+    const s = value.trim();
+    return s ? [s] : [];
+  }
+  throw new TypeError(`filter ${field}: unexpected value type ${typeof value}, expected string or array of strings`);
+}
 function toggleValue(filter, field, value) {
-  const v = String(value ?? "").trim();
-  if (!v) return filter;
-  const list = (filter[field] ||= []);
-  const i = list.indexOf(v);
-  if (i < 0) list.push(v);
-  else list.splice(i, 1);
-  if (!list.length) delete filter[field];
+  const values = normalizeFilterValue(value, field);
+  if (!values.length) return filter;
+  const list = normalizeFilterValue(filter[field], field);  // the existing field values take the same path
+  for (const v of values) {
+    const i = list.indexOf(v);
+    if (i < 0) list.push(v);
+    else list.splice(i, 1);
+  }
+  if (list.length) filter[field] = list;
+  else delete filter[field];
   return filter;
 }
 function removeValue(filter, field, value) {
-  const v = String(value ?? "").trim();
-  const list = filter[field];
-  if (list) {
-    const i = list.indexOf(v);
-    if (i >= 0) list.splice(i, 1);
-    if (!list.length) delete filter[field];
+  const values = normalizeFilterValue(value, field);
+  if (values.length) {
+    const kept = normalizeFilterValue(filter[field], field).filter((v) => !values.includes(v));
+    if (kept.length) filter[field] = kept;
+    else delete filter[field];
   }
   return filter;
 }
@@ -475,8 +631,9 @@ function clearFilter(filter) {
 // AND across fields, OR within a field; a missing field counts as ""
 function runMatches(filter, run) {
   for (const [field, values] of Object.entries(filter)) {
-    if (!values || !values.length) continue;
-    if (!values.includes(String(run[field] ?? ""))) return false;
+    const wanted = normalizeFilterValue(values, field);
+    if (!wanted.length) continue;
+    if (!wanted.includes(String(run[field] ?? ""))) return false;
   }
   return true;
 }
@@ -484,10 +641,15 @@ function runMatches(filter, run) {
 function filterToQuery(filter) {
   const q = [];
   for (const [field, values] of Object.entries(filter))
-    for (const v of values || [])
-      if (String(v ?? "").trim()) q.push(field + "=" + encodeURIComponent(String(v)));
+    for (const v of normalizeFilterValue(values, field))
+      q.push(field + "=" + encodeURIComponent(v));
   return q.join("&");
 }
+// The canonical key of the session filter field is "session_id" (the name the server
+// accepts on /api/runs and /api/search). This is the one documented alias mapping,
+// legacy name -> canonical key, applied when a hash is parsed; nowhere else accepts
+// a "session" parameter, so the filter never has two parallel session fields.
+const FILTER_FIELD_ALIASES = { session: "session_id" };
 // the inverse of filterToQuery; tolerates a search string, a "#hash" fragment,
 // a "?query" string, and garbage (returns an empty filter for no values)
 function parseFilter(str) {
@@ -502,20 +664,69 @@ function parseFilter(str) {
     let field, value;
     try { field = decodeURIComponent(part.slice(0, i)); value = decodeURIComponent(part.slice(i + 1)); } catch (e) { continue; }
     if (!field || !value) continue;
+    if (Object.hasOwn(FILTER_FIELD_ALIASES, field)) field = FILTER_FIELD_ALIASES[field];
     (filter[field] ||= []).push(value);
   }
+  // normalize the parsed fields (trim, drop empty and duplicate entries) so that
+  // parse -> serialize -> parse returns byte-for-byte the same state
+  for (const field of Object.keys(filter)) filter[field] = normalizeFilterValue(filter[field], field);
   return filter;
 }
-// the runs hash is "#field=value&...&from=board/<...>#run=<id>": "from" is the board
-// view the page was opened from (its back link), not a run filter
+// the grouping modes of the run list: "recent" is the flat newest-first list, "mission"
+// groups the runs under the mission each of them belongs to; anything else is recent
+const GROUP_MODES = ["recent", "mission"];
+function normalizeGroup(mode) {
+  const m = String(mode ?? "").trim().toLowerCase();
+  return GROUP_MODES.includes(m) ? m : "recent";
+}
+// how many (field, value) pairs the filter carries: the number the tag row prints as
+// "N selected"; the count of the values the AND/OR rule of one field combines with OR
+function selectedCount(filter) {
+  let n = 0;
+  for (const [field, values] of Object.entries(filter)) n += normalizeFilterValue(values, field).length;
+  return n;
+}
+// the runs split by mission: `missionOf` maps a run id to { mission_id, name }; a run with
+// no entry is an orphan and lands in the group labelled `unassigned`. Mission groups keep
+// the order of the runs (newest first); the orphan group is always last
+function groupRunsByMission(runs, missionOf, unassigned) {
+  const groups = new Map();
+  for (const run of runs) {
+    const mission = missionOf[run.run_id];
+    const key = mission ? String(mission.mission_id) : "";
+    let group = groups.get(key);
+    if (!group) {
+      group = { key, label: mission ? (mission.name || mission.mission_id) : unassigned, runs: [] };
+      groups.set(key, group);
+    }
+    group.runs.push(run);
+  }
+  const known = [...groups.values()].filter((g) => g.key);
+  const orphan = [...groups.values()].filter((g) => !g.key);
+  return known.concat(orphan);
+}
+// the runs hash is "#field=value&...&group=<mode>&from=board/<...>#run=<id>": "from" is the
+// board view the page was opened from (its back link), "run" the deep-linked run and "group"
+// the grouping mode; none of them is a run filter, so all are taken out of the parsed filter
 function parseRunsHash(hash) {
   const h = String(hash ?? "");
-  if (h.startsWith("#board")) return { filter: {}, from: "" };  // the board tab owns this hash
+  if (h.startsWith("#board")) return { filter: {}, from: "", run: "", group: "recent" };  // the board tab owns this hash
   const i = h.indexOf("#run=");
   const filter = parseFilter(i >= 0 ? h.slice(0, i) : h.slice(1));
   const from = (filter.from || [])[0] || "";
   delete filter.from;
-  return { filter, from: /^board(\/|$)/.test(from) ? from : "" };
+  // the grouping mode travels in the hash too, never as a run filter
+  const group = normalizeGroup((filter.group || [])[0] || "");
+  delete filter.group;
+  // the older "#...&run=<id>" spelling in the query chain is the deep link too, never a filter field
+  const runInQuery = (filter.run || [])[0] || "";
+  delete filter.run;
+  let run = "";
+  if (i >= 0) {
+    try { run = decodeURIComponent(h.slice(i + 5)); } catch (e) { run = ""; }  // a malformed % sequence carries no run
+  }
+  if (!run) run = runInQuery;
+  return { filter, from: /^board(\/|$)/.test(from) ? from : "", run, group };
 }
 // === end pure filter functions ===
 
@@ -560,12 +771,13 @@ function ago(iso) {
 function setHTML(el, html) { if (el._html !== html) { el.innerHTML = html; el._html = html; } }
 const oneLine = (s, n = 400) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const isActive = (r) => r && (r.status === "running" || r.status === "queued");
-async function getJSON(url) {
+async function getJSON(url, options) {
   // a request that never answers must not stop the polling loop for good: give up after 25 s
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 25000);
   try {
-    const res = await fetch(url, { cache: "no-store", signal: ctl.signal });
+    // options merges over the defaults: the task-list panel passes its dashboard header through it
+    const res = await fetch(url, Object.assign({ cache: "no-store", signal: ctl.signal }, options || {}));
     const body = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(body.error || res.status);
     return body;
@@ -596,20 +808,29 @@ let BACK = "";  // the board hash this page was opened from (the back link)
 function writeUrl(filter) {
   if (typeof TAB !== "undefined" && TAB === "board") return;  // the board tab owns the hash
   if (location.hash === "#guards") return;  // so does the Guards tab (it may still be loading)
+  if (location.hash === "#control") return;  // and the Control tab: a selected run must not rewrite its hash
   try {
     const parts = [filterToQuery(filter)];
+    // the grouping mode travels only when it is not the default, so a plain filter hash stays as it was
+    const group = normalizeGroup(S.group);
+    if (group !== "recent") parts.push("group=" + group);
     if (BACK) parts.push("from=" + encodeURIComponent(BACK));
-    const runHash = S.sel ? "#run=" + encodeURIComponent(S.sel) : "";
-    history.replaceState(null, "", "#" + parts.filter(Boolean).join("&") + runHash);
+    const query = parts.filter(Boolean).join("&");
+    const newHash = (query ? "#" + query : "") + (S.sel ? "#run=" + encodeURIComponent(S.sel) : "");
+    if (newHash === location.hash) return;  // guard: a re-render must not rewrite the same hash
+    history.replaceState(null, "", newHash);
   } catch (e) { /* a failing history API must never throw */ }
 }
 // the source state as the client's own mark: brand colour when "ok", grey otherwise (the state text stays in the tooltip)
 const SOURCE_CLIENTS = [
-  // marks: Claude, OpenAI and DeepSeek are the simple-icons paths; Hermes is a drawn winged staff (no official mark found)
+  // marks: Claude, OpenAI, OpenCode and DeepSeek are the simple-icons paths; Hermes is a drawn winged staff (no official mark found)
   { key: "ahawr-runner", run: "claude-code", label: "Claude", svg: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg>` },
   { key: "hermes", run: "hermes", label: "Hermes", follows: "ahawr-runner", svg: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11 3h2v18h-2z"/><path d="M10.4 8.2C8.4 5.6 5.2 5.2 2.5 6.4c1.9.4 3.3 1.3 4.1 2.6-1.4-.4-2.8-.2-4.1.5 1.8.2 3.1.9 3.9 2-1-.1-2-.1-2.9.4 2.4.6 5.1.2 7-2.3z"/><path d="M13.6 8.2c2-2.6 5.2-3 7.9-1.8-1.9.4-3.3 1.3-4.1 2.6 1.4-.4 2.8-.2 4.1.5-1.8.2-3.1.9-3.9 2 1-.1 2 .1 2.9.4-2.4.6-5.1.2-7-2.3z"/></svg>` },
   // Hermes (since the move into the runner container) and Codex run inside the runner, so they follow the runner's state; a Hermes source (HERMES_API_URL) still wins when it is configured
   { key: "codex", run: "codex", label: "Codex", follows: "ahawr-runner", svg: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></svg>` },
+  // OpenCode has no source to follow: the probe answers "ok" only when the flag is on, the binary is
+  // installed and its provider is configured; every other reason is drawn grey
+  { key: "opencode", run: "opencode", label: "OpenCode", svg: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M22 24H2V0h20zM17 4.8H7v14.4h10z"/></svg>` },
   // no source exists for DeepSeek yet: grey until one named "deepseek" reports ok
   { key: "deepseek", run: "deepseek", label: "DeepSeek", svg: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M23.748 4.651c-.254-.124-.364.113-.512.233-.051.04-.094.09-.137.137-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.155-.708-.311-.955-.65-.172-.24-.219-.509-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.094.172.187.129.323-.082.28-.18.553-.266.833-.055.179-.137.218-.328.14a5.5 5.5 0 0 1-1.737-1.179c-.857-.828-1.631-1.743-2.597-2.46a12 12 0 0 0-.689-.47c-.985-.957.13-1.743.387-1.836.27-.098.094-.433-.778-.428-.872.003-1.67.295-2.687.685a3 3 0 0 1-.465.136 9.6 9.6 0 0 0-2.883-.101c-1.885.21-3.39 1.1-4.497 2.622C.082 8.776-.231 10.854.152 13.02c.403 2.284 1.568 4.175 3.36 5.653 1.857 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.132-.284 4.994-1.86.47.234.962.328 1.78.398.629.058 1.235-.031 1.705-.129.735-.155.684-.836.418-.961-2.155-1.004-1.682-.595-2.112-.926 1.095-1.295 2.768-3.598 3.284-6.733.05-.346.115-.834.108-1.114-.004-.171.035-.238.23-.257a4.2 4.2 0 0 0 1.545-.475c1.397-.763 1.96-2.016 2.093-3.517.02-.23-.004-.467-.247-.588M11.58 18.168c-2.088-1.642-3.101-2.183-3.52-2.16-.39.024-.32.472-.234.763.09.288.207.487.371.74.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.168-1.361-.801-2.5-1.86-3.301-3.306-.775-1.393-1.225-2.888-1.299-4.482-.02-.385.094-.522.477-.592a4.7 4.7 0 0 1 1.53-.038c2.131.311 3.946 1.264 5.467 2.774.868.86 1.525 1.887 2.202 2.89.72 1.066 1.494 2.082 2.48 2.915.348.291.626.513.892.677-.802.09-2.14.109-3.055-.615zm1.001-6.44a.306.306 0 0 1 .415-.287.3.3 0 0 1 .113.074.3.3 0 0 1 .086.214c0 .17-.136.307-.308.307a.303.303 0 0 1-.306-.307m3.11 1.596c-.2.081-.4.151-.591.16a1.25 1.25 0 0 1-.798-.254c-.274-.23-.47-.358-.551-.758a1.7 1.7 0 0 1 .015-.588c.07-.327-.007-.537-.238-.727-.188-.156-.426-.199-.689-.199a.6.6 0 0 1-.254-.078.253.253 0 0 1-.114-.358 1 1 0 0 1 .192-.21c.356-.202.767-.136 1.146.016.352.144.618.408 1.001.782.392.451.462.576.685.915.176.264.336.536.446.848.066.194-.02.353-.25.45"/></svg>` },
 ];
@@ -634,10 +855,23 @@ function statusMark(status, extra) {
   const icon = STATUS_ICONS[name] || STATUS_UNKNOWN_ICON;
   return `<span class="stmark ${esc(name)}" role="img" aria-label="${esc(name)}" title="${esc(name)}"${extra || ""}><svg viewBox="0 0 24 24">${icon}</svg></span>`;
 }
+// the tooltip wording of a srcstate icon comes from the board i18n keys dashboard.srcstate.<key>.ok
+// and .off (guardStrings is filled from GET /api/board/i18n below); the client name is the English fallback
+function L(key, fallback) {
+  const lang = shellLang();
+  return ((guardStrings && guardStrings[lang]) || {})[key] || fallback;
+}
 function sourceBadge(client, state) {
   const ok = state === "ok";
-  const label = `${client.label}: ${state}`;
-  return `<span class="srcicon ${ok ? "ok" : "off"}" data-src="${esc(client.key)}" role="img" aria-label="${esc(label)}" title="${esc(label)}">${client.svg}</span>`;
+  // the tooltip wording comes from the board i18n key dashboard.srcstate.<key>.ok / .off; the
+  // fallback keeps the "Label: ok" / "Label: not connected" text so an untranslated client renders as before
+  const base = L(`dashboard.srcstate.${client.key}.${ok ? "ok" : "off"}`, `${client.label}: ${ok ? "ok" : "not connected"}`);
+  // the reason of an off answer is the wording of dashboard.srcstate.<key>.reason.<code>, whose values
+  // name the reason alone; the raw code is the fallback for a client that ships no reason keys
+  const reason = ok || state === "not connected" ? "" : `: ${L(`dashboard.srcstate.${client.key}.reason.${state}`, state)}`;
+  // T003's CSS colours only the OpenCode mark, and it needs the data-blue-ok marker on the ok span
+  const blueOk = client.key === "opencode" && ok ? " data-blue-ok='1'" : "";
+  return `<span class="srcicon ${ok ? "ok" : "off"}" data-src="${esc(client.key)}" role="img" aria-label="${esc(base)}" title="${esc(base + reason)}"${blueOk}>${client.svg}</span>`;
 }
 function sourceStates(sources) {
   const known = new Set(SOURCE_CLIENTS.map((c) => c.key));
@@ -654,7 +888,7 @@ async function loadRuns() {
   const ids = new Set(data.runs.map((r) => r.run_id));
   // never auto-select a fresh run when the filter holds a session; otherwise only follow a
   // run that just started when it matches the filter (runMatches)
-  if (S.known && !S.filter.session) {
+  if (S.known && !S.filter.session_id) {
     const fresh = data.runs.find((r) => !S.known.has(r.run_id) && runMatches(S.filter, r));
     if (fresh && (!S.run || !isActive(S.run))) select(fresh.run_id, TAB !== "runs");
   }
@@ -663,16 +897,72 @@ async function loadRuns() {
   renderListOrSearch();
 }
 function renderList() {
-  $("#list").innerHTML = S.runs.length ? S.runs.map((r) => `
+  const box = $("#list");
+  loadMissionMap();  // the mission tag of a row; asked at most once per MISSION_MAP_TTL_MS
+  if (!S.runs.length) {
+    setHTML(box, '<div class="item" style="cursor:default" class="t-mut">No runs yet.</div>');
+    return;
+  }
+  // one run row: the title line plus the status, source, role, model and time line
+  const row = (r) => `
     <div class="item ${r.run_id === S.sel ? "sel" : ""}" data-id="${esc(r.run_id)}">
       <div class="t">${esc(r.kind === "compact" ? "/compact" : r.title || r.run_id)}</div>
+      ${S.missionOf[r.run_id] ? `<div class="mtag" title="${esc(S.missionOf[r.run_id].name || "")}">${esc(S.missionOf[r.run_id].mission_id)}</div>` : ""}
       <div class="m">${statusMark(r.status)}
         ${runSourceMark(r.source || "claude-code")}
         ${roleMark(r.role)}
         <span>${esc(r.model || "")}</span>${r.provider && r.provider !== "hermes" ? `<span>${esc(r.provider)}</span>` : ""}
         <span>${esc(ago(r.updated_at || r.created_at))}</span></div>
-    </div>`).join("") : '<div class="item" style="cursor:default" class="t-mut">No runs yet.</div>';
+    </div>`;
+  if (normalizeGroup(S.group) !== "mission") { setHTML(box, S.runs.map(row).join("")); return; }
+  // the mission groups: each mission's runs under its own name, the runs no live state
+  // names under "Unassigned" (groupRunsByMission puts that group last)
+  setHTML(box, groupRunsByMission(S.runs, S.missionOf, L("dashboard.group.unassigned", "Unassigned")).map((g) =>
+    `<section class="mgroup"><div class="mhead"><b>${esc(g.label)}</b><span class="mcount">${g.runs.length}</span></div>${g.runs.map(row).join("")}</section>`
+  ).join(""));
 }
+// the grouping of the run list: the mode is page state, written to the hash by writeUrl
+// ("group=mission"), so the choice survives a reload and a shared link
+const groupLabel = (mode) => L("dashboard.group." + mode, mode === "mission" ? "Mission" : "Recent");
+function renderGroupRow() {
+  const box = $("#grouprow");
+  if (!box) return;
+  const mode = normalizeGroup(S.group);
+  const buttons = GROUP_MODES.map((m) =>
+    `<button type="button" class="gbtn${m === mode ? " on" : ""}" data-group="${m}" aria-pressed="${m === mode}">${esc(groupLabel(m))}</button>`
+  ).join("");
+  setHTML(box, buttons + (S.missionErr ? `<span class="gmute" title="${esc(S.missionErr)}">mission map unavailable</span>` : ""));
+  box.hidden = false;
+}
+// the mission of each run: api/board/run-missions names the mission of every run the live states
+// and the event log know, so a finished mission's runs keep their tag too
+const MISSION_MAP_TTL_MS = 60000;  // ms between the two board reads of the run-to-mission map
+async function loadMissionMap(force = false) {
+  if (!force && S.missionAt && Date.now() - S.missionAt < MISSION_MAP_TTL_MS) return;
+  S.missionAt = Date.now();
+  try {
+    const answer = await getJSON("api/board/run-missions");
+    S.missionOf = answer.runs || {};
+    S.missionErr = "";
+  } catch (e) {
+    // the board store can be offline: the map painted so far stays, the reason is shown
+    S.missionErr = e.message;
+    // keeps the TTL stamp: a failing board is asked again after MISSION_MAP_TTL_MS, not on every redraw
+  }
+  renderGroupRow();
+  renderListOrSearch();
+}
+$("#grouprow").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-group]");
+  if (!btn) return;
+  const mode = normalizeGroup(btn.dataset.group);
+  if (mode === normalizeGroup(S.group)) return;
+  S.group = mode;
+  renderGroupRow();
+  renderListOrSearch();
+  writeUrl(S.filter);
+  if (mode === "mission") loadMissionMap();
+});
 // ---------------------------------------------------------------- full-text search (sidebar)
 // The query is debounced (~300 ms), needs at least 2 characters, and is sent to
 // api/search with the active filter tags (filterToQuery fields) as extra params.
@@ -682,8 +972,7 @@ function searchUrl(q) {
   const p = new URLSearchParams();
   p.set("q", q);
   for (const [field, values] of Object.entries(S.filter))
-    for (const v of values || [])
-      if (String(v ?? "").trim()) p.append(field, v);
+    for (const v of normalizeFilterValue(values, field)) p.append(field, v);
   return "api/search?" + p.toString();
 }
 function highlight(snippet, q) {
@@ -767,18 +1056,26 @@ $("#list").addEventListener("click", (e) => {
   if (S.fq) S.goto = { run: it.dataset.id, seq: it.dataset.seq ? Number(it.dataset.seq) : null };
   select(it.dataset.id);
 });
-// tag row: one chip per (field, value), a session chip, and 'clear all'
+// tag row: one chip per (field, value), and 'clear all'
+// the field label comes from the i18n dictionary with the field name as the English
+// fallback: the session field reads "Session", every other field keeps its own name
+const fieldLabel = (field) => L("dashboard.filter." + field, field);
 function renderTags() {
   const chips = [];
-  const sf = S.filter.session;
-  if (sf) {
-    const v = sf.split(":").pop();
-    chips.push(`<span class="tag" title="${esc(sf)}">session <b>${esc(String(v).slice(0, 12))}</b><button class="x" title="Remove session" data-field="session" data-value="${esc(sf)}">✕</button></span>`);
+  // the count of selected values first, so the chips of each field keep their own order
+  const selected = selectedCount(S.filter);
+  if (selected) {
+    chips.push(`<span class="tag selcount" title="Values of one field are combined with OR, fields with AND">${esc(String(selected))} ${esc(L("dashboard.filter.selected", "selected"))}</span>`);
   }
   for (const [field, values] of Object.entries(S.filter)) {
-    if (field === "session") continue;
-    for (const v of values || []) if (String(v ?? "").trim())
-      chips.push(`<span class="tag"><b>${esc(field)}</b>: ${esc(v)}<button class="x" title="Remove ${esc(field)}: ${esc(v)}" data-field="${esc(field)}" data-value="${esc(v)}">✕</button></span>`);
+    const label = fieldLabel(field);
+    for (const v of normalizeFilterValue(values, field)) {
+      // shortcut: a session id is 36+ characters, so the chip shows its tail and the
+      // title keeps the whole value; upgrade when short session ids are guaranteed
+      const shown = field === "session_id" ? v.split(":").pop().slice(0, 12) : v;
+      const tail = field === "session_id" ? ` title="${esc(v)}"` : "";
+      chips.push(`<span class="tag"${tail}><b>${esc(label)}</b>: ${esc(shown)}<button class="x" title="Remove ${esc(label)}: ${esc(v)}" data-field="${esc(field)}" data-value="${esc(v)}">✕</button></span>`);
+    }
   }
   if (chips.length) chips.push(`<button class="tag all" title="Clear all filters">clear all</button>`);
   if (BACK) chips.push(`<a class="tag back" href="#${esc(BACK)}">← back to board</a>`);
@@ -786,6 +1083,7 @@ function renderTags() {
   setHTML(box, chips.join(""));
   box.hidden = !chips.length;
   $("#taghint").hidden = !chips.length;
+  if (typeof repaintFilterPanel === "function") repaintFilterPanel();
 }
 $("#tags").addEventListener("click", (e) => {
   const x = e.target.closest(".tag .x");
@@ -824,7 +1122,7 @@ function applyGoto() {
   S.pick = "e" + target.seq;
   S.goto = null;
   render();
-  const row = $(`#ledger [data-key="e${target.seq}"]`);
+  const row = $(`#run-ledger [data-key="e${target.seq}"]`);
   if (row) row.scrollIntoView({ block: "center" });
 }
 // keepTab: the run follows the live work in the list without leaving the tab the reader is on
@@ -834,32 +1132,29 @@ function select(id, keepTab) {
   if (!keepTab) setTab("runs"); // a click or a run deep link opens the Прогоны tab
   writeUrl(S.filter);
   $("#runview").innerHTML = `<section id="head"></section>
-    <div id="toolbar"><label><input type="checkbox" id="o-think" ${S.show.thinking ? "checked" : ""}> thinking</label>
+    <div id="run-toolbar" class="glass" role="toolbar"><label><input type="checkbox" id="o-think" ${S.show.thinking ? "checked" : ""}> thinking</label>
       <label><input type="checkbox" id="o-sys" ${S.show.system ? "checked" : ""}> system rows</label>
+      <!--run-task-list-panel-->${window.RunTaskListPanel ? `<button type="button" id="run-task-list-toggle" aria-controls="run-task-list" aria-expanded="false">${esc(L("run_task_list_button_label", "Tasks"))}</button>` : ""}<!--/run-task-list-panel-->
+      ${missionExportOn ? `<button type="button" id="run-export-full-mission" aria-label="${esc(L("run_full_mission_export_label", "Full Mission Export"))}">${esc(L("run_full_mission_export_label", "Full Mission Export"))}</button>` : ""}
       <input type="search" id="o-q" placeholder="Search" value="${esc(S.q)}"></div>
     <button class="ov-open" type="button">Timeline</button>
-    <section id="overview"></section>
+    <section id="run-timeline" class="glass"></section>
     <button class="ov-back" type="button">Back</button>
-    <div id="body"><div id="ledger"></div><aside id="insp" hidden></aside></div>`;
+    <div id="body"><div id="run-ledger" class="glass"></div><aside id="run-inspector" class="glass" hidden></aside></div>`;
   $("#o-think").onchange = (e) => { S.show.thinking = e.target.checked; render(); };
   $("#o-sys").onchange = (e) => { S.show.system = e.target.checked; render(); };
   $("#o-q").oninput = (e) => { S.q = e.target.value; render(); };
-  $("#ledger").addEventListener("click", onLedgerClick);
-  $("#overview").addEventListener("click", onLedgerClick);
-  $(".ov-open").onclick = () => { $("#overview").classList.add("mpanel-open"); syncMobileHistory(); };
-  $(".ov-back").onclick = () => { $("#overview").classList.remove("mpanel-open"); syncMobileHistory(); };
+  if (missionExportOn) $("#run-export-full-mission").onclick = () => exportMissionFull(S.sel);
+  $("#run-ledger").addEventListener("click", onLedgerClick);
+  $("#run-timeline").addEventListener("click", onLedgerClick);
+  $(".ov-open").onclick = () => { $("#run-timeline").classList.add("mpanel-open"); syncMobileHistory(); };
+  $(".ov-back").onclick = () => { $("#run-timeline").classList.remove("mpanel-open"); syncMobileHistory(); };
   $("#head").addEventListener("click", (e) => {
     const b = e.target.closest("[data-stop]");
     if (b) { stopRun(b.dataset.stop); return; }
-    const it = e.target.closest(".item[data-id]");
-    const a = e.target.closest("[data-session]");
-    if (!a) { onValueClick(e); return; }
-    toggleValue(S.filter, "session", a.dataset.session);
-    S.known = null;
-    renderTags();
-    writeUrl(S.filter);
-    loadRuns();
-    if (S.fq) doSearch(); // a tag change re-runs an active search
+    const btn = e.target.closest("[data-export-mission]");
+    if (btn) { exportMission(btn.dataset.exportMission); return; }
+    onValueClick(e); // the session link is a plain data-field value: one generic path toggles, tags, URL and reload
   });
   renderListOrSearch();
   clearTimeout(S.timer);
@@ -869,7 +1164,7 @@ function select(id, keepTab) {
 const MPANEL_KEY = "mpanel";
 function isMobileView() { return document.documentElement.classList.contains("view-mobile"); }
 function mobilePanelOpen() {
-  const ov = $("#overview"), insp = $("#insp");
+  const ov = $("#run-timeline"), insp = $("#run-inspector");
   return isMobileView() && ((ov && ov.classList.contains("mpanel-open")) || (insp && !insp.hidden));
 }
 function syncMobileHistory() {
@@ -881,21 +1176,109 @@ function syncMobileHistory() {
 }
 window.addEventListener("popstate", () => {
   if (!isMobileView()) return;
-  const ov = $("#overview");
+  const ov = $("#run-timeline");
   if (ov) ov.classList.remove("mpanel-open");
   if (S.pick) { S.pick = null; render(); }
 });
 async function stopRun(id) {
-  if (!confirm("Stop this run? The Claude Code process and every tool it started are killed. The n8n workflow is not stopped by this.")) return;
+  // a 'hermes:' id carries the session id: the gateway refuses it with a reason and alternatives,
+  // which the alert below shows as the explanation (dashboard.py HERMES_STOP_ALTERNATIVES)
+  if (!confirm(id.startsWith("hermes:")
+    ? "Stop this Hermes run? The gateway stops the session it tracks. The n8n workflow is not stopped by this."
+    : "Stop this run? The Claude Code process and every tool it started are killed. The n8n workflow is not stopped by this.")) return;
   S.stopping = id; render();
   try {
     const res = await fetch(`api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST", headers: { "X-AHAWR-Dashboard": "1" } });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.error || res.status);
+    if (!res.ok) {
+      const alt = (body.alternatives || []).join("; ");
+      throw new Error(alt ? `${body.error}. Instead: ${alt}` : body.error || res.status);
+    }
   } catch (e) { alert("Stop failed: " + e.message); }
   S.stopping = null;
   if (id === S.sel) { clearTimeout(S.timer); poll(); }
   loadRuns();
+}
+// The safe download of a fetched document: a blob, an <a download> click, the URL revoked after.
+function saveDownload(name, text, mime) {
+  const objectUrl = URL.createObjectURL(new Blob([text], { type: mime }));
+  const a = document.createElement("a");
+  a.href = objectUrl;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+// Export the whole mission through the Dashboard's mounted board route.
+// The board endpoint is keyed by mission_id (not run_id); resolve the current run
+// through its run record first, then refresh the live-state map as a fallback.
+async function exportMission(runId) {
+  try {
+    let missionId = S.run && S.run.run_id === runId
+      ? String(S.run.mission_id || "").trim()
+      : "";
+    if (!missionId) {
+      await loadMissionMap(true);
+      missionId = String((S.missionOf[runId] && S.missionOf[runId].mission_id) || "").trim();
+    }
+    if (!missionId) {
+      throw new Error("Не удалось определить mission_id для этого запуска. Запуск не сопоставлен с миссией в live-states.");
+    }
+
+    const url = `api/board/missions/${encodeURIComponent(missionId)}/export`;
+    const res = await fetch(url, { headers: { "X-AHAWR-Dashboard": "1" } });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      const detail = body && (body.error || body.detail);
+      if (res.status === 404) {
+        throw new Error(detail || "404: маршрут экспорта недоступен или функция mission_export выключена для этой миссии.");
+      }
+      throw new Error(detail || res.status);
+    }
+
+    const name = String((body && body.mission_root && body.mission_root.name) || missionId)
+      .replace(/[^A-Za-z0-9]+/g, "-").slice(0, 60) || "mission";
+    saveDownload(`ahawr-mission-${name}-${missionId.slice(-8)}.json`, JSON.stringify(body, null, 2), "application/json");
+  } catch (e) { alert("Mission export failed: " + e.message); }
+}
+// Flag gate for the toolbar control (T017): the board feature flags are read once at page
+// boot. When mission_export is off the run-keyed export routes answer 404, so the button is
+// not painted and its wiring is skipped. shortcut: the board-level flag only, a per-mission
+// override is not consulted; upgrade when the mission row carries its own features_json.
+let missionExportOn = false;
+async function loadMissionExportFlag() {
+  try {
+    const res = await fetch("/api/board/features", { cache: "no-store" });
+    if (!res.ok) return;
+    const body = await res.json();
+    const saved = JSON.parse(String(body.features_json || "{}"));
+    const flag = saved.mission_export || (body.feature_defaults || {}).mission_export || {};
+    missionExportOn = Boolean(flag.enabled);
+  } catch (e) {
+    missionExportOn = false;  // flags unreadable: the control stays hidden
+  }
+}
+// The toolbar action: the run-keyed mission export routes (api.py mounts both for any run of
+// the graph, so an architect, worker or reviewer run all reach the same mission row), saved
+// as JSON and as Markdown through the same download helper.
+async function exportMissionFull(runId) {
+  try {
+    const dashHeaders = { "X-AHAWR-Dashboard": "1" };
+    const res = await fetch(`api/export/mission/${encodeURIComponent(runId)}`, { headers: dashHeaders });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error((body && (body.error || body.detail)) || res.status);
+    }
+    const name = String((body && body.mission_root && body.mission_root.name) || runId)
+      .replace(/[^A-Za-z0-9]+/g, "-").slice(0, 60) || "mission";
+    saveDownload(`ahawr-mission-${name}-${runId.slice(-8)}-full.json`, JSON.stringify(body, null, 2), "application/json");
+    const mdRes = await fetch(`api/export/mission/${encodeURIComponent(runId)}/markdown`, { headers: dashHeaders });
+    if (!mdRes.ok) {
+      throw new Error(mdRes.status === 404 ? "404: the Markdown route is not mounted (mission_export flag off)." : mdRes.status);
+    }
+    saveDownload(`ahawr-mission-${name}-${runId.slice(-8)}-full.md`, await mdRes.text(), "text/markdown");
+  } catch (e) { alert("Full mission export failed: " + e.message); }
 }
 async function poll() {
   const id = S.sel;
@@ -978,12 +1361,14 @@ function searchText(e, tools) {
   return (e.text || "") + " " + (e.error || "");
 }
 function totals(m) {
-  const t = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, gen: 0, genOut: 0, steps: 0 };
+  const t = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, gen: 0, genOut: 0, steps: 0, approxTps: false };
   for (const s of Object.values(m.steps)) {
     t.steps++; t.input += s.input_tokens || 0; t.cacheRead += s.cache_read_tokens || 0; t.cacheWrite += s.cache_write_tokens || 0; t.output += s.output_tokens || 0;
     const g = s.generation_ms ?? (s.approximate ? null : null);
-    if (g && s.output_tokens) { t.gen += g; t.genOut += s.output_tokens; }
-    else if (s.tokens_per_s && s.output_tokens) { t.gen += (s.output_tokens / s.tokens_per_s) * 1000; t.genOut += s.output_tokens; }
+    // the step speed counts reasoning tokens too (the step has no field for them): take the
+    // generated tokens from it, so the total is not out-only tokens over the whole generation time
+    if (g && s.output_tokens) { t.gen += g; t.genOut += s.tokens_per_s ? s.tokens_per_s * g / 1000 : s.output_tokens; }
+    else if (s.tokens_per_s && s.output_tokens) { t.gen += (s.output_tokens / s.tokens_per_s) * 1000; t.genOut += s.output_tokens; if (s.approximate) t.approxTps = true; }
   }
   // one run can end several turns (background-task notifications resume the process): each result
   // reports its own tokens and time, so the totals add them up
@@ -1010,6 +1395,11 @@ function render() {
   renderLedger(m);
   renderInspector(m);
   syncMobileHistory();
+  // renderHead recreated #head, so an open task-list panel needs its content back; the hook
+  // is a no-op when the panel is closed or the flag stripped the markup (board_task_list.js).
+  // Live task data arrives through the same hook: refreshOnCycle re-reads the payload only
+  // when this cycle delivered new events, so the panel never gets a poller of its own.
+  if (window.RunTaskListPanel) window.RunTaskListPanel.syncAfterRender();
 }
 function renderHead(m) {
   const r = S.run, t = totals(m);
@@ -1017,34 +1407,43 @@ function renderHead(m) {
   const totalIn = t.input + t.cacheRead + t.cacheWrite;
   const hit = totalIn ? Math.round((t.cacheRead / totalIn) * 100) : null;
   const tps = t.gen ? t.genOut / (t.gen / 1000) : null;
+  // Hermes names the values it derives from the usage counters in r.approximate_fields; the "≈"
+  // mark and its tooltip appear only for those, so a Claude run (no flags) renders exactly as before
+  const approx = (field) => (r.approximate_fields || []).includes(field) ? "≈" : "";
   const end = epoch(r.finished_at) || (isActive(r) ? Date.now() / 1000 : epoch(r.updated_at));
   const wall = t.durationMs || (r.started_at && end ? (end - epoch(r.started_at)) * 1000 : null);
   setHTML($("#head"), `
     <h2>${esc(r.kind === "compact" ? "/compact" : r.title || r.run_id)}</h2>
     <div class="meta"><span>${statusMark(r.status, ' data-field="status" data-value="' + esc(r.status) + '"').replace('class="stmark', 'class="fv stmark')}</span>
-      ${isActive(r) && r.source !== "hermes" ? `<button class="stop" data-stop="${esc(r.run_id)}" title="Stop the Claude Code process and its tools (cancelling the n8n execution does not)"${S.stopping === r.run_id ? " disabled" : ""}>${S.stopping === r.run_id ? "stopping…" : "■ Stop"}</button>` : ""}
+      ${isActive(r) ? `<button id="run-stop" class="stop glass" data-stop="${esc(r.run_id)}" title="${r.source === "hermes" ? "Stop the run in the Hermes gateway (the n8n execution is not stopped)" : "Stop the Claude Code process and its tools (cancelling the n8n execution does not)"}"${S.stopping === r.run_id ? " disabled" : ""}>${S.stopping === r.run_id ? "stopping…" : "■ Stop"}</button>` : ""}
       ${runSourceMark(r.source || "claude-code", ' data-field="source" data-value="' + esc(r.source) + '"').replace('class="src srcmark', 'class="src fv srcmark').replace(/title="[^"]*"/, 'title="Filter by source"')}
       ${roleMark(r.role, ' data-field="role" data-value="' + esc(r.role) + '"').replace(/class="(role|rolemark)/, 'class="fv $1')}
       <span>model ${r.model ? `<b class="fv" data-field="model" data-value="${esc(r.model)}" title="Filter by model">${esc(r.model)}</b>` : `<b>default</b>`}</span>${r.provider ? `<span>provider <b class="fv" data-field="provider" data-value="${esc(r.provider)}" title="Filter by provider">${esc(r.provider)}</b></span>` : ""}
-      <span>session <a class="fv" data-session="${esc(sessionKey)}" title="Filter by session">${esc(String(r.session_id).slice(0, 12))}</a></span>
+      <span>${esc(fieldLabel("session_id"))} <a class="fv" data-field="session_id" data-value="${esc(sessionKey)}" title="Filter by session">${esc(String(r.session_id).slice(0, 12))}</a></span>
       ${r.cwd ? `<span>cwd <b class="fv" data-field="cwd" data-value="${esc(r.cwd)}" title="Filter by cwd">${esc(r.cwd)}</b></span>` : ""}<span>started <b>${esc(r.started_at ? new Date(r.started_at).toLocaleString() : "queued")}</b></span></div>
-    <div class="stats">
+    <!--run-task-list-panel-->
+    <div class="run-task-list-shell">
+      <div class="run-task-list-panel" id="run-task-list" role="dialog" aria-label="${esc(L("run_task_list_panel_label", "Run task list"))}" hidden></div>
+    </div>
+    <!--/run-task-list-panel-->
+    <div class="stats glass">
       <span class="stat"><b>${m.turns}</b> turns · <b>${t.steps}</b> steps</span>
       ${wall ? `<span class="stat">wall <b>${ms(wall)}</b>${t.apiMs ? ` · api <b>${ms(t.apiMs)}</b>` : ""}</span>` : ""}
       <span class="stat">in <b>${tok(totalIn)}</b> · out <b>${tok(t.output)}</b>${t.reasoning ? ` · reasoning <b>${tok(t.reasoning)}</b>` : ""}</span>
       ${hit != null ? `<span class="stat">cache hit <b>${hit}%</b></span>` : ""}
-      ${tps ? `<span class="stat"><b>${tps.toFixed(1)}</b> tok/s</span>` : ""}
-      ${t.cost ? `<span class="stat">cost <b>$${Number(t.cost).toFixed(4)}</b></span>` : ""}
-      ${r.context_tokens ? `<span class="stat">context <b>${tok(r.context_tokens)}</b></span>` : ""}
+      ${tps ? `<span class="stat"${t.approxTps ? ' title="end to end for the request: prompt processing included"' : ""}>${t.approxTps ? "≈" : ""}<b>${tps.toFixed(1)}</b> tok/s</span>` : ""}
+      ${t.cost ? `<span class="stat"${approx("cost_usd") ? ' title="estimated from the usage counters, Hermes reports no billed price"' : ""}>cost ${approx("cost_usd")}<b>$${Number(t.cost).toFixed(4)}</b></span>` : ""}
+      ${r.context_tokens ? `<span class="stat"${approx("context_tokens") ? ' title="derived from the session usage counters, not one request"' : ""}>context ${approx("context_tokens")}<b>${tok(r.context_tokens)}</b></span>` : ""}
       <span class="stat">tools <b>${Object.keys(m.tools).length}</b></span>
       ${ragStat(m, r)}
-      <span class="exports">export run <a href="api/runs/${encodeURIComponent(r.run_id)}/export?format=md" download>.md</a><a href="api/runs/${encodeURIComponent(r.run_id)}/export?format=json" download>.json</a>
-        · session <a href="api/sessions/${encodeURIComponent(sessionKey)}/export?format=md" download>.md</a><a href="api/sessions/${encodeURIComponent(sessionKey)}/export?format=json" download>.json</a></span>
+      <span id="run-export" class="exports glass">${esc(L("run_export_run_label", "Export this run"))} <a href="api/runs/${encodeURIComponent(r.run_id)}/export?format=md" download>.md</a><a href="api/runs/${encodeURIComponent(r.run_id)}/export?format=json" download>.json</a>
+        · session <a href="api/sessions/${encodeURIComponent(sessionKey)}/export?format=md" download>.md</a><a href="api/sessions/${encodeURIComponent(sessionKey)}/export?format=json" download>.json</a>
+        <button type="button" id="run-export-mission" data-export-mission="${esc(r.run_id)}">${esc(L("run_export_mission_label", "Export full mission"))}</button></span>
     </div>
     ${r.error ? `<div class="errline">${esc(r.error.code)}: ${esc(r.error.message)}</div>` : ""}`);
 }
 function renderOverview(m) {
-  const box = $("#overview");
+  const box = $("#run-timeline");
   if (!m.t0) { box.innerHTML = ""; return; }
   const now = Date.now() / 1000, t1 = Math.max(m.t1, isActive(S.run) ? now : m.t1, m.t0 + 0.5);
   const span = t1 - m.t0, pos = (t) => ((t - m.t0) / span) * 100;
@@ -1056,7 +1455,7 @@ function renderOverview(m) {
   for (const s of Object.values(m.steps)) {
     if (!s.started) continue;
     const dur = (s.duration_ms || 0) / 1000, wait = s.ttft_ms != null ? s.ttft_ms / 1000 : 0;
-    const tip = `step ${s.step} · ${ms(s.duration_ms)}${s.ttft_ms != null ? " · TTFT " + ms(s.ttft_ms) : ""} · out ${tok(s.output_tokens)}${s.tokens_per_s ? " · " + s.tokens_per_s + " tok/s" : ""}`;
+    const tip = `step ${s.step} · ${s.approximate ? "≈" : ""}${ms(s.duration_ms)}${s.ttft_ms != null ? " · TTFT " + ms(s.ttft_ms) : ""} · out ${tok(s.output_tokens)}${s.tokens_per_s ? " · " + (s.approximate ? "≈" : "") + s.tokens_per_s + " tok/s" : ""}`;
     const sel = S.pick === "s" + s.step ? " sel" : "";
     if (wait) model.push(`<i class="span wait${sel}" style="left:${pos(s.started)}%;width:${(wait / span) * 100}%" data-key="s${s.step}" title="${esc(tip)}"></i>`);
     model.push(`<i class="span gen${sel}" style="left:${pos(s.started + wait)}%;width:${(Math.max(dur - wait, 0) / span) * 100}%" data-key="s${s.step}" title="${esc(tip)}"></i>`);
@@ -1073,11 +1472,22 @@ function renderOverview(m) {
     <div id="axis"><span>${clock(m.t0).slice(0, 8)}</span><span>${ms(span * 500)}</span><span>${ms(span * 1000)}</span></div>`);
 }
 function ragStat(m, r) {
-  const blocks = Object.values(m.rags || {});
-  const chunks = blocks.reduce((n, b) => n + b.chunks.length, 0);
-  if (chunks) return `<span class="stat rag" title="retrieval context found in the prompt">RAG <b>${chunks}</b> chunks</span>`;
-  if (r.role === "worker" || r.role === "reviewer") return `<span class="stat none" title="no ahawr-retrieval context in this run's prompt(s): retrieval disabled in hermes_config, no corpus, or the request failed">RAG none</span>`;
-  return "";
+  const uiChunks = Object.values(m.rags || {}).reduce((n, b) => n + b.chunks.length, 0);
+  // Hermes counts come from the backend, over the stored message: this page sees only the first
+  // MAX_TEXT characters of a prompt, so a block deeper in the text is invisible here
+  const backendChunks = r.source === "hermes" ? (r.rag_chunks || 0) : 0;
+  const chunks = Math.max(uiChunks, backendChunks);
+  if (chunks) {
+    const clipped = backendChunks > uiChunks ? "; the block sits past the text this page shows" : "";
+    return `<span class="stat rag" title="retrieval context found in the prompt${clipped}">RAG <b>${chunks}</b> chunks</span>`;
+  }
+  if (r.role !== "worker" && r.role !== "reviewer") return "";
+  if (r.source === "hermes") {
+    if (r.search_calls) return `<span class="stat rag" title="no retrieved block in the prompt: the run searched ahawr-retrieval ${r.search_calls} time(s) through tools">RAG <b>${r.search_calls}</b> searches</span>`;
+    if (r.messages_truncated) return `<span class="stat none" title="no retrieved block or search call in the messages the dashboard read; the session was longer than it fetched">RAG not detected</span>`;
+    return `<span class="stat none" title="no retrieved block in any message of this Hermes run: the workflow chain attaches retrieval, the Hermes session does not">RAG none</span>`;
+  }
+  return `<span class="stat none" title="no ahawr-retrieval context in this run's prompt(s): retrieval disabled in hermes_config, no corpus, or the request failed">RAG none</span>`;
 }
 function badgeFor(e, tools) {
   switch (e.kind) {
@@ -1126,7 +1536,7 @@ function summaryHTML(e, tools) {
 }
 function durClass(v) { return v > 60000 ? "vslow" : v > 10000 ? "slow" : ""; }
 function renderLedger(m) {
-  const box = $("#ledger");
+  const box = $("#run-ledger");
   const near = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   const now = Date.now() / 1000;
   const html = [];
@@ -1183,15 +1593,15 @@ function onLedgerClick(e) {
   S.pick = S.pick === el.dataset.key ? null : el.dataset.key;
   S.tab = "summary";
   render();
-  if (S.pick && e.currentTarget.id === "overview") {
-    const row = $(`#ledger [data-key="${S.pick}"]`);
+  if (S.pick && e.currentTarget.id === "run-timeline") {
+    const row = $(`#run-ledger [data-key="${S.pick}"]`);
     if (row) row.scrollIntoView({ block: "center" });
   }
 }
 
 // ---------------------------------------------------------------- inspector
 function renderInspector(m) {
-  const box = $("#insp");
+  const box = $("#run-inspector");
   if (!S.pick) { box.hidden = true; return; }
   box.hidden = false;
   let head = "", tabs = [], body = "";
@@ -1474,7 +1884,7 @@ function setTab(name) {
 }
 function syncTab() {
   const h = location.hash || "";
-  setTab(h.startsWith("#board") ? "board" : h === "#guards" && guardsTabOn ? "guards" : "runs");
+  setTab(h.startsWith("#board") ? "board" : h === "#guards" && guardsTabOn ? "guards" : h === "#control" ? "control" : "runs");
 }
 // The Guards tab exists only when /api/guards says the tab flag is on (DASHBOARD_GUARDS_TAB): the
 // button, the pane, the script and the stylesheet are created then, so with the flag off the page is unchanged.
@@ -1517,7 +1927,11 @@ async function enableGuardsTab() {
   document.getElementById("viewtabs").appendChild(btn);
   const pane = document.createElement("div");
   pane.id = "guardspane";
+  pane.className = "glass";
   pane.hidden = true;
+  // loading state: the pane shows the i18n empty marker (guards.none) on the glass surface until
+  // the first /api/guards answer arrives, instead of staying blank
+  setHTML(pane, `<div class="gt-head gt-loading">${esc(guardT("none", "—"))}</div>`);
   document.getElementById("boardpane").insertAdjacentElement("afterend", pane);
   btn.addEventListener("click", () => { location.hash = "#guards"; syncTab(); });
   try {
@@ -1554,19 +1968,89 @@ window.addEventListener("message", (ev) => {
 window.addEventListener("hashchange", syncTab);
 // later hash changes are forwarded into the iframe; the board script re-routes
 // from its own location.hash when the document reloads
+// loop guard of the forward: HASH_FORWARD_GUARD_LIMIT bounds how many times one identical
+// hash is pushed into the frame, and the re-entry flag drops a forward the handler is
+// already running, so a forwarded hash cannot bounce the handler forever.
+const HASH_FORWARD_GUARD_LIMIT = 3;   // forwards of one identical hash before the chain is cut
+let forwarding = false;               // re-entry flag of the forward handler
+let forwardedHash = "";
+let forwardAttempts = 0;
 window.addEventListener("hashchange", () => {
   const doc = boardframe && boardframe.contentDocument;
-  if (doc && doc.defaultView) doc.defaultView.location.hash = location.hash;
+  const view = doc && doc.defaultView;
+  if (!view || forwarding) return;    // guard: no re-entry while a forward is running
+  forwarding = true;
+  try {
+    if (location.hash !== forwardedHash) { forwardedHash = location.hash; forwardAttempts = 0; }
+    if (forwardAttempts >= HASH_FORWARD_GUARD_LIMIT) return;   // the chain is bounded, not looped
+    // guard: writing the hash into a frame that already holds it fires its own hashchange again
+    if (view.location.hash !== location.hash) {
+      forwardAttempts += 1;
+      view.location.hash = location.hash;
+    }
+  } finally {
+    forwarding = false;
+  }
 });
-function fromHash() { const m = location.hash.match(/run=([^&]+)/); if (m) select(decodeURIComponent(m[1])); }
+function fromHash() {
+  // "#...&run=<id>" and "#run=<id>" both name the deep-linked run, parsed the same way as writeUrl writes it
+  const r = parseRunsHash(location.hash);
+  // guard: the run the state already holds needs no select, so a re-render cannot repeat the render
+  if (!r.run || r.run === S.sel) return;
+  select(r.run);
+}
 window.addEventListener("hashchange", fromHash);
+// The filter panel (board_filters.js) paints Source, Provider, Role and Status options into #filterpanel
+// from /api/board/filter-options; a change goes through the same path as a click on a tag value.
+// The option list costs one read of the recent runs, so the panel is mounted on its first opening
+// and always starts closed.
+let filterPanelState = null;
+let filterPanelMounted = false;
+function syncFilterToggle() {
+  const toggle = $("#filtertoggle");
+  const count = selectedCount(S.filter);
+  toggle.textContent = count ? L("filter.title", "Filters") + " · " + count : L("filter.title", "Filters");
+  toggle.setAttribute("aria-expanded", String(!$("#filterpanel").hidden));
+  toggle.classList.toggle("on", count > 0);
+}
+function repaintFilterPanel() {
+  if (filterPanelState) BoardFilters.repaint(filterPanelState);
+  syncFilterToggle();
+}
+function onFilterPanelChange() {
+  S.known = null;
+  renderTags();
+  writeUrl(S.filter);
+  loadRuns();
+  if (S.fq) doSearch();
+  syncFilterToggle();
+}
+function mountFilterPanel() {
+  const panel = $("#filterpanel");
+  if (!globalThis.BoardFilters || !panel) return;
+  $("#filtertoggle").addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden && !filterPanelMounted) {
+      filterPanelMounted = true;
+      BoardFilters.mount(panel, S.filter, null, onFilterPanelChange).then((state) => { filterPanelState = state; });
+    }
+    syncFilterToggle();
+  });
+  syncFilterToggle();
+}
 (async () => {
   const r = parseRunsHash(location.hash);
   BACK = r.from;
-  if (Object.keys(r.filter).length) S.filter = r.filter;
+  // the filter object is changed in place: the mounted filter panel holds a reference to it
+  Object.assign(S.filter, r.filter);
+  S.group = normalizeGroup(r.group);
+  renderGroupRow();
   syncTab();  // before loadRuns/select rewrite the hash: a #board link opens the board
   renderTags();
+  mountFilterPanel();
   await loadRuns();
+  if (S.group === "mission") await loadMissionMap();
+  await loadMissionExportFlag();  // read the flag before the first select() paints the toolbar
   fromHash();
   if (!S.sel && S.runs[0]) select(S.runs[0].run_id, TAB !== "runs");
   setInterval(loadRuns, 3000);

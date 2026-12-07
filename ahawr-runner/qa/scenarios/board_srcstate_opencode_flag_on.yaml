@@ -1,0 +1,46 @@
+# Contract qa/contracts/ahawr-dashboard-opencode-icon/contract.md (items C1, C2, C3, C6): with the
+# flag on, the command on PATH and the bundled template carrying model and base_url_from
+# (provider_templates.json:58-76) the probe answers "ok" in that check order (dashboard.py:739-755),
+# api/runs carries sources.opencode "ok" (dashboard.py:526-527), and the span for opencode
+# (dashboard.html:615, drawn by sourceBadge at :649-650) sits between codex and deepseek with
+# class srcicon ok. The tooltip text comes from board_i18n_en.json:58 ("OpenCode: ok") and
+# sourceBadge appends a reason only for a non-ok state (dashboard.html:653), so the live page
+# reads "OpenCode: ok", the doubled suffix item C3 of the contract warns against.
+# operator prerequisite (CLAUDE.md: inputs that live in a container are not readable by a Worker):
+# the probe locates the command with shutil.which (dashboard.py:743), so "ok" needs an executable
+# literally named opencode on PATH. The stack dashboard inherits the operator environment, PATH
+# included (qa_stack.py:339), so run this scenario with --stack inprocess after staging the
+# repository shim: cp tests/fixtures/opencode/fake_opencode.py /d/n8n/qa-staged/opencode
+# (operator copy at /d/n8n/qa-staged), chmod +x it, then put that folder on PATH. The recorded
+# version.txt of the real CLI, staged at tests/fixtures/opencode (data-tables/ops/
+# create_engine_missions.py:78-81), is not in that folder yet; without the shim the probe answers
+# not_installed, and the ok side of item C3 is not proven.
+# shortcut: EXPECTATIONS (qa_runner.py:43-52) has no attribute or class check, and sourceBadge
+# writes the state only into class, data-src and aria-label/title (dashboard.html:650), so
+# span[data-src="opencode"] with class "ok" and the label "OpenCode: ok" cannot be asserted here:
+# the byte-for-byte form of the span is pinned by tests/dashboard_srcstate_opencode.test.js:80,
+# and the step screenshot is kept by qa_runner (_keep_screenshot, qa_runner.py:875-880). upgrade
+# when qa_runner reads an attribute, the same limit as provider-opencode-flag-on.yaml:10-16.
+name: the dashboard strip shows the opencode icon as ready when the opencode_engine flag is on
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"opencode_engine": {"enabled": true}}'
+  - open: /
+    expect:
+      text_visible: ["AHAWR", "Select a run.", "No runs yet."]
+      request_2xx: [/api/runs]
+      no_horizontal_scroll: true
+      no_console_error: true
+  # the extract raises when a path segment is missing (qa_runner.py:762-764): the sources of
+  # api/runs always carry the opencode key (dashboard.py:526-527), so the strip has its span.
+  - api_get:
+      path: /api/runs
+      extract: sources.opencode
+    expect:
+      no_console_error: true

@@ -177,7 +177,7 @@ async function openSection() {
 test("rows from absent data show the defaults and an empty global JSON", async () => {
   const { section } = await openSection();
   assert.equal(featInput(section, "plan_no_truncate.max_tasks").value, 15);
-  assert.equal(featInput(section, "plan_no_truncate.enabled").checked, false);
+  assert.equal(featInput(section, "plan_no_truncate.enabled").checked, true);  // on by default since 2026-12-06
   assert.equal(featTextarea(section).value, "");
 });
 

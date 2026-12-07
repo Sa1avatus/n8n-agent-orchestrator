@@ -25,6 +25,11 @@ MAX_STEPS = 10
 DOM_SELECTOR = "body"
 # A page that fills itself from a request after a click needs a moment before it is photographed.
 SETTLE_MS = 1_500
+# A named tab is looked up by role and then by its exact text; the bound of the try loop.
+TAB_ROLE = "tab"
+MAX_TAB_LOCATOR_TRIES = 2
+# The quotes a tab name may be wrapped in in a contract step; they are not part of the name.
+TAB_NAME_QUOTE_CHARS = "\"'"
 
 
 class CaptureError(ValueError):
@@ -85,9 +90,8 @@ def _run_steps(page: Any, name: str, steps: list[str]) -> str:
         log.warning("%s", error)
         steps = steps[:MAX_STEPS]
     for step in steps:
-        selector = _step_selector(step)
         try:
-            page.click(selector, timeout=SCREEN_TIMEOUT_MS)
+            _click_step(page, step)
             page.wait_for_load_state("networkidle", timeout=SCREEN_TIMEOUT_MS)
         except Exception as step_error:  # the step did not run; record and stop this screen
             if not error:
@@ -97,12 +101,53 @@ def _run_steps(page: Any, name: str, steps: list[str]) -> str:
     return error
 
 
-def _step_selector(step: str) -> str:
-    """The selector of a step: "click text=Connection" clicks text=Connection."""
+def _step_locators(step: str) -> list[tuple[str, str]]:
+    """The locators of a step, in the order they are tried. A named tab (tab "Name") is
+    looked up by role and then by its exact text, so the name never lands in a selector
+    string; every other step is one explicit selector."""
     step = step.strip()
     if step.startswith("click "):
-        return step[len("click "):]
-    return step
+        step = step[len("click "):]
+    tab_name = _tab_name(step)
+    if tab_name:
+        return [("role", tab_name), ("text", tab_name)][:MAX_TAB_LOCATOR_TRIES]
+    return [("selector", step)]
+
+
+def _tab_name(step: str) -> str:
+    """The accessible name of a tab "Name" step; "" when the step is not a named tab."""
+    if not step.startswith(f"{TAB_ROLE} "):
+        return ""
+    name = step[len(TAB_ROLE) + 1:].strip()
+    if len(name) >= 2 and name[0] == name[-1] and name[0] in TAB_NAME_QUOTE_CHARS:
+        name = name[1:-1]
+    return name
+
+
+def _click_step(page: Any, step: str) -> None:
+    """Click one step: a tab is found by role, then by its exact text; an explicit selector
+    goes to page.locator. When no tab locator matches the step is reported as a missing tab,
+    so the manifest names the tab instead of a selector syntax error."""
+    locators = _step_locators(step)[:MAX_TAB_LOCATOR_TRIES]
+    tab_name = _tab_name(step)
+    last_error: Exception | None = None
+    for kind, value in locators:
+        if kind == "role":
+            locator = page.get_by_role(TAB_ROLE, value, exact=True)
+        elif kind == "text":
+            locator = page.get_by_text(value, exact=True)
+        else:
+            locator = page.locator(value)
+        try:
+            locator.first.click(timeout=SCREEN_TIMEOUT_MS)
+            return
+        except Exception as lookup_error:  # this locator matched nothing; try the next one
+            last_error = lookup_error
+            log.debug("step %r locator %s %r: %s", step, kind, value, _reason(lookup_error))
+    if tab_name:
+        raise RuntimeError(f"tab not found: {tab_name}")
+    if last_error is not None:
+        raise last_error
 
 
 def _route_and_steps(base_url: str, route_or_steps: str) -> tuple[str, list[str]]:

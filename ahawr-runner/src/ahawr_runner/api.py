@@ -13,17 +13,35 @@ from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any, Literal, TypeVar
+from typing import Annotated, Any, Literal, TypeVar
 
 from fastapi import Depends, FastAPI, Header, Query, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from . import board_ready, qa_run_record
-from .board_api import LiveProviderStore, add_board_routes
+from . import board_stats, export, mission_export, qa_run_record
+from .board import BoardStore, Mission, now
+from .board_api import (
+    EXPORT_EVENT_PAGES_DEFAULT,
+    EXPORT_RUNS_DEFAULT,
+    EXPORT_RUNS_MAX,
+    MISSION_EXPORT_FLAG,
+    LiveProviderStore,
+    _export_event_fetcher,
+    _export_plan,
+    _feature_enabled,
+    _flag_off_answer,
+    _live_plan,
+    _require_dashboard_header,
+    _store_guard,
+    add_board_routes,
+)
 from .board_ops_redact import scrub
 from .claude_cli import child_env
-from .config import Settings
+from .cli_engine_spec import opencode_gate_open
+from .config import OPENCODE_TEMPLATE_NAMES, Settings
+from .engine_builtins import register_builtin_engines
+from .engine_contract import registered_engine_names
 from .features_config import parse_features
 from .guards import Notifier
 from .handoff import session_digest
@@ -42,7 +60,7 @@ from .provider_registry import ProviderRegistry, env_provider_row
 from .provider_secrets import ProviderSecrets
 from .qa_requests import QA_AGENT_LAYER, QaRequestStore, QaTransitionError, qa_agent_enabled
 from .report_facts import build_pack, collect_repo_facts, parse_digest
-from .roles_config import QA_LAYERS, resolve
+from .roles_config import QA_LAYERS, qa_agent_config
 from .run_views import build_router, source_of
 from .runs import RunManager, RunnerError, StartRequest
 from .search import DEFAULT_LIMIT, MAX_LIMIT
@@ -59,6 +77,19 @@ QaVerdict = Literal["pass", "fail", "skipped", "blocked"]
 QA_VERDICT_TEXT_MAX_CHARS = 2000
 QA_VERDICTS_MAX = 100
 CLI_VERSION_TIMEOUT_SECONDS = 30  # the claude --version probe
+# The id cap of one POST /v1/runs/batch call: bodies above it are refused, never truncated.
+BATCH_ROUTE_IDS_MAX = 200
+
+# Mission export (T040): the size bounds are the board's own constants (EXPORT_RUNS_DEFAULT
+# and EXPORT_RUNS_MAX cap the runs one answer carries, a longer graph is continued with a
+# cursor; EXPORT_EVENT_PAGES_DEFAULT caps the pages of one run's event stream, bounded
+# hard by mission_export.MAX_EVENT_PAGES).  EXPORT_EVENT_PAGE_DELAY_SECONDS is the wait
+# between the pages of one stream, the time bound of the walk.
+EXPORT_EVENT_PAGE_DELAY_SECONDS = 0.0  # shortcut: the pages come from the runner's own
+# in-process log; upgrade to mission_export.EVENT_PAGE_DELAY_SECONDS when the stream is
+# served by a remote source
+EXPORT_FOREIGN_MISSIONS_LISTED = 5  # how many foreign mission ids a 403 message names
+EXPORT_CURSOR_DESCRIPTION = "created_at|run_id of the last run of the page before it"
 
 
 QaLayer = Literal["regression", "api", "ui", "agent"]
@@ -125,6 +156,15 @@ class HostActionOperatorBody(BaseModel):
     approved: bool
 
 
+class BatchRunBody(BaseModel):
+    """One chunk of run ids for POST /v1/runs/batch: a non-empty list, never more than
+    BATCH_ROUTE_IDS_MAX of them, every entry a non-blank id."""
+
+    run_ids: list[Annotated[str, Field(min_length=1, pattern=r"\S")]] = Field(
+        min_length=1, max_length=BATCH_ROUTE_IDS_MAX
+    )
+
+
 @contextmanager
 def _qa_refusals(request_id: str) -> Iterator[None]:
     try:
@@ -175,6 +215,16 @@ class RunBody(BaseModel):
     # the thinking profile the task asks for, gated by the think_profiles feature
     think_profile: str = ""
     features_json: str = ""
+    # mission lineage of the run: absent when the dispatch carries no lineage
+    mission_id: str | None = None
+    task_id: str | None = None
+    attempt: int | None = None
+    parent_run: str | None = None
+    architect_run: str | None = None
+    # canonical execution identity of the mission run: the dispatch's execution id and the
+    # task's 0-based position in the plan (absent when the dispatch carries no identity)
+    execution_id: str | None = None
+    task_index: int | None = None
 
 
 class CompactBody(BaseModel):
@@ -237,18 +287,21 @@ async def _send_confirm_notice(notifier: Notifier, created: HostActionRequest) -
         logger.warning("host action %s: confirm notice not delivered", created.id)
 
 
-def _qa_agent_fallbacks(store: Any) -> list[str]:
-    """``options.fallback`` of the qa_agent role as a list of ``provider/model``; empty
-    when the board config is missing or has no such option."""
+def _qa_agent_role_answer(store: Any, mission_id: str | None) -> dict[str, Any]:
+    """The qa_agent role of one mission resolved through the roles resolver: provider, model
+    name, the full ``provider/model`` string and ``options.fallback`` of that same role; empty
+    values when the board config is missing, invalid or has no qa_agent model."""
     try:
-        roles = board_ready.effective_roles(store, "")
-        value = resolve(roles, "qa_agent", 1, {}).options.get("fallback")
+        config = qa_agent_config(store, mission_id)
     except (ValueError, RuntimeError) as exc:
         logger.warning("qa_agent fallbacks: %s", exc)
-        return []
-    if isinstance(value, str):
-        return [value] if value else []
-    return [str(item) for item in value] if isinstance(value, list) else []
+        return {"provider": "", "model": "", "model_spec": "", "fallbacks": []}
+    return {
+        "provider": config.provider,
+        "model": config.model,
+        "model_spec": config.model_spec,
+        "fallbacks": config.fallbacks,
+    }
 
 
 def _event_schema_enabled(store: Any) -> bool:
@@ -270,8 +323,148 @@ def _event_schema_enabled(store: Any) -> bool:
     return bool(features["event_schema_version"]["enabled"])
 
 
+def _mission_of_run(request: Request, run_id: str) -> tuple[BoardStore, RunManager, Mission]:
+    """The board row the mission lineage of ``run_id`` names.
+
+    A run id with no run row, no mission lineage or no board row is a 404: there is no
+    such graph in this runner.  The run row is read before the bearer check because the
+    mission's own flag decides whether the path is mounted at all."""
+    store = _store_guard(request)
+    manager = getattr(request.app.state, "manager", None)
+    if manager is None or getattr(manager, "store", None) is None:
+        raise RunnerError("unavailable", "no run manager is attached to the runner", 503)
+    run = manager.store.get_run(run_id)
+    if run is None:
+        raise RunnerError("not_found", f"run {run_id!r} is not known to the runner.", 404)
+    mission_id = str(run.get("mission_id") or "").strip()
+    if not mission_id:
+        raise RunnerError("not_found", f"run {run_id!r} carries no mission lineage.", 404)
+    mission = store.get_mission(mission_id)
+    if mission is None:
+        raise RunnerError("not_found", f"mission {mission_id!r} is not on the board.", 404)
+    return store, manager, mission
+
+
+def _graph_run_rows(manager: RunManager, run_ids: list[str]) -> list[dict[str, Any]]:
+    """The run rows of one mission's graph: an id the board carried with no run row is
+    skipped.  The loop is bounded by ``run_ids``, the ids ``_mission_run_ids`` names."""
+    return [run for run in (manager.store.get_run(run_id) for run_id in run_ids) if run]
+
+
+def _foreign_missions(runs: list[dict[str, Any]], mission_id: str) -> list[str]:
+    """The mission ids the graph's runs name besides ``mission_id``.
+
+    A run row with no mission lineage names nothing foreign: the graph reaches only the
+    missions its runs actually name."""
+    return sorted(
+        {
+            other
+            for run in runs
+            if (other := str(run.get("mission_id") or "").strip()) and other != mission_id
+        }
+    )
+
+
+def _readable_mission_graph(
+    store: BoardStore, manager: RunManager, mission: Mission
+) -> list[dict[str, Any]]:
+    """The run rows of the mission's graph, refused with a 403 when the actor may not
+    see all of them.
+
+    The rule reads the stored data, never a reason text: a disabled board row is not
+    readable, and a graph whose runs belong to another mission reaches runs this actor
+    has no claim on.  A run row with no mission lineage adds nothing foreign."""
+    if not mission.enabled:
+        raise RunnerError("forbidden", f"mission {mission.mission_id!r} is not enabled.", 403)
+    run_ids = board_stats._mission_run_ids(store, mission.state_namespace)
+    runs = _graph_run_rows(manager, run_ids)
+    foreign = _foreign_missions(runs, mission.mission_id)
+    if foreign:
+        listed = ", ".join(foreign[:EXPORT_FOREIGN_MISSIONS_LISTED])
+        more = f" ({len(foreign)} in all)" if len(foreign) > EXPORT_FOREIGN_MISSIONS_LISTED else ""
+        raise RunnerError(
+            "forbidden",
+            f"the graph of mission {mission.mission_id!r} reaches runs of {listed}{more}: "
+            "the actor may not see every run of the graph.",
+            403,
+        )
+    return runs
+
+
+def _mission_export_page(
+    store: BoardStore,
+    manager: RunManager,
+    mission: Mission,
+    cursor: str,
+    max_runs: int,
+    max_event_pages: int,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """One run page of the document and the continuation that reads the rest of the graph.
+
+    A malformed cursor raises ``ValueError`` (``run_page`` names the bad value), which
+    the app answers as 400: the page is never replaced by the first page in silence.  The
+    event stream of one run is bounded by ``max_event_pages``, whose truncation the
+    manifest itself reports."""
+    runs = _readable_mission_graph(store, manager, mission)
+    page = mission_export.run_page(runs, max_runs, cursor)
+    document = mission_export.build_mission_export(
+        mission.model_dump(),
+        _export_plan(_live_plan(store, mission.state_namespace)),
+        page["runs"],
+        generated_at=now(),
+        fetch_page=_export_event_fetcher(manager) if max_event_pages else None,
+        max_event_pages=max_event_pages,
+        event_delay_seconds=EXPORT_EVENT_PAGE_DELAY_SECONDS,
+    )
+    continuation = {
+        "cursor": cursor or None,
+        "next_cursor": page["next_cursor"],
+        "runs_in_page": page["page_runs"],
+        "runs_total": page["total_runs"],
+        "runs_omitted": page["omitted_runs"],
+        "max_runs": max_runs,
+        "max_event_pages": max_event_pages,
+    }
+    return document, continuation
+
+
+def _continuation_note(continuation: dict[str, Any]) -> str:
+    """The Markdown tail naming the runs a page left out and the cursor that reads them:
+    nothing in the graph is dropped without saying so."""
+    if not continuation["runs_omitted"]:
+        return ""
+    return (
+        "\n\n## Continuation\n\n"
+        f"{continuation['runs_omitted']} older runs are not on this page; "
+        f"ask for the next page with cursor={continuation['next_cursor']}.\n"
+    )
+
+
+def _export_download_name(mission: Mission, run_id: str, suffix: str) -> str:
+    """The file name of one download: the board's own run-name helper, fed the mission
+    name and the run id the route was asked for."""
+    return export.filename({"title": mission.name, "role": "mission", "run_id": run_id}, suffix)
+
+
+def _offerable_engines(settings: Settings) -> list[str]:
+    """The engine names this runner can offer: the registry, with the OpenCode gate applied.
+
+    engine_builtins.py registers the OpenCode names as soon as the cli adapter they ride on is
+    registered, while a closed ``opencode_engine`` flag still refuses their runs
+    (cli_engine_spec.require_engine_gate), so the answer lists them only while the gate is
+    open (docs/opencode-cli.md, "The two gates and their truth table"). The registry stays
+    the only source of engine names; the board reads this answer (board_providers_api.py)."""
+    names = sorted(registered_engine_names())
+    if opencode_gate_open(settings):
+        return names
+    return [name for name in names if name not in OPENCODE_TEMPLATE_NAMES]
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
+    # the engine registry the provider save and the run dispatch read: the builtins skip the
+    # adapters their gate in settings disables (engine_builtins.register_builtin_engines)
+    register_builtin_engines(settings)
     host_actions_on = host_actions_enabled()
 
     @asynccontextmanager
@@ -373,7 +566,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app.state.provider_poll_stop.set()
             await manager.shutdown()
 
-    app = FastAPI(title="ahawr-runner", version="1.4.600", lifespan=lifespan)
+    app = FastAPI(title="ahawr-runner", version="1.5.000", lifespan=lifespan)
 
     def authorize(authorization: str = Header(default="")) -> None:
         if not settings.api_key:
@@ -482,6 +675,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 think_profile=body.think_profile,
                 features_json=body.features_json,
                 thinking_json=body.thinking_json,
+                mission_id=body.mission_id,
+                task_id=body.task_id,
+                attempt=body.attempt,
+                parent_run=body.parent_run,
+                architect_run=body.architect_run,
+                execution_id=body.execution_id,
+                task_index=body.task_index,
             )
         )
 
@@ -515,10 +715,81 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def cancel_run(run_id: str, request: Request) -> dict[str, Any]:
         return await manager(request).cancel(run_id)
 
+    # Mission export, keyed by any run id of the graph (T040).  Both routes sit behind
+    # the board's own ``mission_export`` flag: with the flag off they answer exactly as
+    # a path nothing mounted (a 404), and the dashboard's single-run export route
+    # (``GET /api/runs/{run_id}/export``) keeps its URL and its response shape.
+    @app.get("/api/export/mission/{run_id}", response_model=None)
+    async def mission_export_json(
+        request: Request,
+        run_id: str,
+        authorization: str = Header(default=""),
+        cursor: str = Query("", description=EXPORT_CURSOR_DESCRIPTION),
+        max_runs: int = Query(EXPORT_RUNS_DEFAULT, ge=1, le=EXPORT_RUNS_MAX),
+        max_event_pages: int = Query(
+            EXPORT_EVENT_PAGES_DEFAULT, ge=0, le=mission_export.MAX_EVENT_PAGES
+        ),
+    ) -> dict[str, Any]:
+        """One mission as JSON: the board row, the live plan, the run page the cursor
+        points at, and the cursor that continues it.  A graph longer than ``max_runs`` is
+        continued, never cut: the answer names the runs it left out and the cursor that
+        reads them."""
+        store, manager, mission = _mission_of_run(request, run_id)
+        if not _feature_enabled(store, mission.mission_id, MISSION_EXPORT_FLAG):
+            raise _flag_off_answer()  # flag off: the answer of a path nothing mounted
+        authorize(authorization)
+        _require_dashboard_header(request)
+        document, continuation = _mission_export_page(
+            store, manager, mission, cursor, max_runs, max_event_pages
+        )
+        return {**document, "continuation": continuation}
+
+    @app.get("/api/export/mission/{run_id}/markdown")
+    async def mission_export_markdown(
+        request: Request,
+        run_id: str,
+        authorization: str = Header(default=""),
+        cursor: str = Query("", description=EXPORT_CURSOR_DESCRIPTION),
+        max_runs: int = Query(EXPORT_RUNS_DEFAULT, ge=1, le=EXPORT_RUNS_MAX),
+        max_event_pages: int = Query(
+            EXPORT_EVENT_PAGES_DEFAULT, ge=0, le=mission_export.MAX_EVENT_PAGES
+        ),
+    ) -> Response:
+        """The same page as Markdown, with the runs the page left out named at the end."""
+        store, manager, mission = _mission_of_run(request, run_id)
+        if not _feature_enabled(store, mission.mission_id, MISSION_EXPORT_FLAG):
+            raise _flag_off_answer()  # flag off: the answer of a path nothing mounted
+        authorize(authorization)
+        _require_dashboard_header(request)
+        document, continuation = _mission_export_page(
+            store, manager, mission, cursor, max_runs, max_event_pages
+        )
+        markdown = mission_export.render_mission_markdown(document) + _continuation_note(
+            continuation
+        )
+        name = _export_download_name(mission, run_id, "md")
+        return Response(
+            content=markdown,
+            media_type="text/markdown",
+            headers={"Content-Disposition": f"attachment; filename={name}"},
+        )
+
+    if settings.run_stats_batch:  # no route mounted at all while the flag is off
+        @app.post("/v1/runs/batch", dependencies=[Depends(authorize)])
+        async def batch_runs(body: BatchRunBody, request: Request) -> dict[str, Any]:
+            """A chunk of run ids answered at once: the records that exist, the ids with no row,
+            and the compaction runs of the sessions those ids belong to."""
+            return manager(request).load_runs_by_ids(body.run_ids)
+
     @app.get("/v1/providers", dependencies=[Depends(authorize)])
     async def list_providers(request: Request) -> dict[str, Any]:
+        """The provider views and the engine names this runner offers: the board's provider
+        save resolves the engine the form names through this answer (board_providers_api.py)."""
         registry: ProviderRegistry = request.app.state.provider_registry
-        return {"providers": list(registry.views().values())}
+        return {
+            "providers": list(registry.views().values()),
+            "engines": _offerable_engines(settings),
+        }
 
     @app.get("/v1/providers/env-proposals", dependencies=[Depends(authorize)])
     async def env_provider_proposals(request: Request) -> dict[str, Any]:
@@ -530,7 +801,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def reload_providers(request: Request) -> dict[str, Any]:
         registry: ProviderRegistry = request.app.state.provider_registry
         registry.reload()
-        return {"providers": list(registry.views().values())}
+        return {
+            "providers": list(registry.views().values()),
+            "engines": _offerable_engines(settings),
+        }
 
     @app.get("/v1/processes", dependencies=[Depends(authorize)])
     async def list_processes(request: Request) -> list[dict[str, Any]]:
@@ -632,8 +906,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return qa_store(request).request_dict(created)
 
     @app.get("/v1/qa/agent-fallbacks", dependencies=[Depends(authorize)])
-    def qa_agent_fallbacks(request: Request) -> dict[str, list[str]]:
-        return {"fallbacks": _qa_agent_fallbacks(request.app.state.board_store)}
+    def qa_agent_fallbacks(
+        request: Request, mission_id: str | None = None
+    ) -> dict[str, Any]:
+        return _qa_agent_role_answer(request.app.state.board_store, mission_id)
 
     @app.get("/v1/qa/requests", dependencies=[Depends(authorize)])
     def list_qa_requests(request: Request, status: QaStatus | None = None) -> list[dict[str, Any]]:

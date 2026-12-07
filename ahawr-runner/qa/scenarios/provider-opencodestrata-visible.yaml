@@ -1,0 +1,57 @@
+# Browser criterion C1 of qa/contracts/ahawr-engine-opencode-live/contract.md: the
+# opencodestrata row of the OpenCode templates is visible in the provider view.
+# The chips are not a hand-list: GET /api/board/providers/templates (board_providers_api.py:523-530)
+# answers available_templates (provider_registry.py:94-102) and board_providers_view.js:237-239
+# builds one button per row (`const chip = el("button", { type: "button", textContent: template.name }, []);`
+# and `chip.addEventListener("click", () => openForm("", template.name));`) under the heading
+# "From a template" (board_providers_view.js:246, L("prov.templates_title", "From a template"))
+# next to "Blank provider" (board_providers_view.js:242, L("prov.blank", "Blank provider")).
+# The row is provider_templates.json:78-95 ("name": "opencodestrata", "engine": "cli"), dropped
+# while the flag is off through OPENCODE_STRATA_TEMPLATE_NAME (provider_registry.py:47) and
+# OPENCODE_TEMPLATE_NAMES (:48). The flag itself comes from the stored board features, which the
+# first step writes (the api_put step provider-cli-fields.yaml:22-25 uses).
+# fixture: empty keeps no form open, so emptyDetail is the chip list
+# (board_providers_view.js:234-250); open() auto-opens the first provider of the default fixture
+# (board_providers_view.js:297), so the empty fixture is the one where the chips are reachable.
+# NOT RUN: no app is launched by the Worker for this mission; qa/projects.yaml has no ui block for
+# ahawr-runner and the scenarios of this folder run with no app handle (qa.py:407-413). The stack
+# starts the page with (qa_stack.py:348-354, QA_LOOPBACK_HOST "127.0.0.1" at :29):
+#   python -c "import sys; from ahawr_runner.dashboard import main; sys.exit(main(sys.argv[1:]))" --host 127.0.0.1 --port <port>
+# and readiness is the GET /healthz probe of _dashboard_healthy (qa_stack.py:523-530).
+# shortcut: EXPECTATIONS (qa_runner.py:43-53) has no attribute key, so
+# data-template="opencodestrata" (board_providers_form.js:561) is pinned by the chip text and the
+# applied hint, never by the attribute; upgrade when qa_runner reads an attribute, the same limit
+# as provider-opencode-flag-off.yaml:11-14.
+name: the providers page offers the opencodestrata chip when the opencode_engine flag is on
+tags: [ui, settings]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"opencode_engine": {"enabled": true}}'
+  - open: /static/board.html#board/providers
+    expect:
+      text_visible:
+        - "Providers"
+        - "No providers yet."
+        - "From a template"
+        - "Blank provider"
+        - "opencodestrata"
+      request_2xx: [/api/board/providers, /api/board/providers/templates]
+      no_console_error: true
+  # the chip of board_providers_view.js:239 calls openForm("", "opencodestrata"), so ui.template is
+  # set and templateRow applies it on open (board_providers_form.js:569-571): engine cli
+  # (provider_templates.json:82) shows the cli spec panel, whose labels come from
+  # CLI_SPEC_FIELDS (board_providers.js:90-91) and whose note is prov.cli.note
+  # (board_i18n_en.json:56), rendered at board_providers_form.js:192-194.
+  - click: "opencodestrata"
+    expect:
+      text_visible:
+        - "Add from template"
+        - "Engine"
+        - "The cli engine runs the command of the engine itself, built from the argv template here."
+        - "argv template"
+      no_console_error: true

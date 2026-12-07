@@ -14,6 +14,12 @@ import logging
 from typing import Any
 
 from .engine_events import CONTEXT_OVERFLOW, OTHER, PERMANENT, TRANSIENT, _count, _text_of
+from .task_list import _ID_KEYS, _STATUS_KEYS, _pick
+from .task_list_adapters import (
+    _HERMES_TASK_EVENT_NAMES,
+    _HERMES_TOOL_ARGS_KEYS,
+    _hermes_task_records,
+)
 
 log = logging.getLogger(__name__)
 
@@ -94,9 +100,13 @@ def classify_failure(payload: dict[str, Any], http_status: int | None) -> tuple[
 
 
 def _error_text(payload: dict[str, Any]) -> str:
+    """The text one payload states as its outcome, "" when it states none.
+
+    A boolean flag says the call failed, not what failed, so it carries no text. shortcut: the
+    outcome key names are the ones the fixtures carry; a fresh gateway capture decides them."""
     for key in ("error", "message", "details", "detail"):
         value = payload.get(key)
-        if value:
+        if value and not isinstance(value, bool):
             return _text_of(value)
     return ""
 
@@ -161,27 +171,95 @@ def usage_step(
     return step
 
 
+def _structured_tool_args(event: dict[str, Any]) -> dict[str, Any] | None:
+    """The tool call's structured arguments, or None when the gateway event carries none.
+
+    Only a mapping under one of the gateway argument names counts; the ``preview`` command
+    string is display text and is never read as arguments."""
+    for key in _HERMES_TOOL_ARGS_KEYS:
+        value = event.get(key)
+        if isinstance(value, dict) and value:
+            return value
+    return None
+
+
+def _task_entity_text(event: dict[str, Any], records: list[dict[str, Any]]) -> str:
+    """The run-log line a gateway task event states about the tasks it names."""
+    event_name = str(event.get("event") or event.get("type") or "task event")
+    parts = []
+    for record in records:
+        task_id = str(_pick(record, _ID_KEYS) or "")
+        status = str(_pick(record, _STATUS_KEYS) or "")
+        parts.append(f"{event_name} {task_id}" + (f" ({status})" if status else ""))
+    return ", ".join(parts)
+
+
+def _task_entity_entry(event: dict[str, Any]) -> dict[str, Any] | None:
+    """The notice entry of a gateway task event, or None when it names no task entity.
+
+    The entry carries the records under ``tasks`` with the provider task id each record came
+    with, so the panel merges a ``task.updated`` onto the row ``task.created`` made instead of
+    adding a second one. A record with no provider id is no entity: nothing can key a later
+    update to it, so it is logged and dropped. A payload that looks like JSON but does not
+    parse is truncated: the event is dropped whole, so the rows the run already knows stay
+    as they are (docs/task-list-panel.md sections 1 and 3, the fold keyed on the task id)."""
+    event_name = str(event.get("event") or event.get("type") or "")
+    try:
+        confirmed, records = _hermes_task_records(event)
+    except ValueError as exc:
+        log.warning("Hermes task event %r carries an unreadable task payload: %s", event_name, exc)
+        return None
+    if not confirmed:
+        log.debug("gateway event %r carries no task record; skipped", event_name)
+        return None
+    keyed = [record for record in records if _pick(record, _ID_KEYS) is not None]
+    if not keyed:
+        log.debug(
+            "gateway task event %r carries records with no provider task id; skipped", event_name
+        )
+        return None
+    return {
+        "kind": FALLBACK_KIND,
+        "text": _task_entity_text(event, keyed),
+        "event": event_name,
+        "tasks": keyed,
+    }
+
+
 def live_entry(event: dict[str, Any], tool_count: int) -> dict[str, Any] | None:
-    """The runner entry of a gateway tool event (``tool.started`` / ``tool.completed``);
-    other events have none. ``tool_count`` pairs a result with its call."""
-    name = event.get("event")
+    """The runner entry of one gateway live event: a tool call, its result, reasoning, or a
+    task entity (``task.created`` and the other names of _HERMES_TASK_EVENT_NAMES). Other
+    events have no entry.
+
+    ``tool_count`` pairs a result with its call. ``input`` holds the tool's structured
+    arguments only when the gateway event carries them: the ``preview`` command string stays
+    display text, so it becomes no task record."""
+    name = str(event.get("event") or "")
     if name == "tool.started":
-        return {
+        entry: dict[str, Any] = {
             "kind": "tool_use",
             "id": f"hermes-{tool_count}",
             "name": str(event.get("tool") or ""),
-            "input": {"preview": _text_of(event.get("preview"))},
         }
+        args = _structured_tool_args(event)
+        if args is not None:
+            entry["input"] = args
+        preview = _text_of(event.get("preview"))
+        if preview:
+            entry["preview"] = preview  # display only: no arguments come from it
+        return entry
     if name == "tool.completed":
         return {
             "kind": "tool_result",
             "id": f"hermes-{tool_count}",
             "is_error": bool(event.get("error")),
-            "text": "",
+            "text": _error_text(event),
         }
     if name == "reasoning.available":
         text = _text_of(event.get("text"))
         return {"kind": "thinking", "text": text} if text else None
+    if name in _HERMES_TASK_EVENT_NAMES:
+        return _task_entity_entry(event)
     return None
 
 

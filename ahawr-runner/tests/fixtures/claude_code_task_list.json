@@ -1,0 +1,367 @@
+{
+  "purpose": "Claude Code task records for the task-list panel tests: a created task with raw status and provenance, a status update, a completed task with a dependency, a blocked task, an unknown status word, a record with missing fields, a cancelled task the provider kept in its list with its dependency, a task list with one malformed entry, and an event of an event kind no adapter reads. The truncated_record_events list stages the tool call whose answer is cut off mid-JSON. None of the malformed records produces a completed task, and a truncated record raises instead of answering with no rows.",
+  "events": [
+    {
+      "seq": 1,
+      "timestamp": "2026-11-26T09:00:00.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "tu1",
+            "name": "TaskCreate",
+            "input": {
+              "subject": "create the fixture rows",
+              "description": "one task record per status path"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 2,
+      "timestamp": "2026-11-26T09:00:01.000Z",
+      "type": "user",
+      "message": {
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "tu1",
+            "content": {
+              "task": {
+                "id": "T1",
+                "subject": "create the fixture rows",
+                "raw_status": "pending",
+                "owner": "worker-1",
+                "created_at": 1761508800,
+                "updated_at": 1761508801,
+                "source_kind": "artifact",
+                "source_reference": "projects/-d-n8n/00000000-0000-0000-0000-000000000000.jsonl"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 3,
+      "timestamp": "2026-11-26T09:00:02.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "tu2",
+            "name": "TaskCreate",
+            "input": {"subject": "fold the status update in"}
+          }
+        ]
+      }
+    },
+    {
+      "seq": 4,
+      "timestamp": "2026-11-26T09:00:03.000Z",
+      "type": "user",
+      "message": {
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "tu2",
+            "content": {
+              "task": {
+                "id": "T2",
+                "subject": "fold the status update in",
+                "raw_status": "pending",
+                "created_at": 1761508810
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 5,
+      "timestamp": "2026-11-26T09:00:04.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "tu3",
+            "name": "TaskUpdate",
+            "input": {"taskId": "T2", "status": "in_progress"}
+          }
+        ]
+      }
+    },
+    {
+      "seq": 6,
+      "timestamp": "2026-11-26T09:00:05.000Z",
+      "type": "user",
+      "message": {
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "tu3",
+            "content": {
+              "task": {
+                "id": "T2",
+                "raw_status": "in_progress",
+                "updated_at": 1761508820
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 7,
+      "timestamp": "2026-11-26T09:00:06.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "tu4",
+            "name": "TaskList",
+            "input": {}
+          }
+        ]
+      }
+    },
+    {
+      "seq": 8,
+      "timestamp": "2026-11-26T09:00:07.000Z",
+      "type": "user",
+      "message": {
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "tu4",
+            "content": {
+              "tasks": [
+                {
+                  "id": "T3",
+                  "title": "read the completed task",
+                  "raw_status": "completed",
+                  "dependencies": ["T2"],
+                  "updated_at": 1761508830
+                },
+                "no task object in this list entry"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 9,
+      "timestamp": "2026-11-26T09:00:08.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "tu5",
+            "name": "TaskGet",
+            "input": {"taskId": "T4"}
+          }
+        ]
+      }
+    },
+    {
+      "seq": 10,
+      "timestamp": "2026-11-26T09:00:09.000Z",
+      "type": "user",
+      "message": {
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "tu5",
+            "content": {
+              "task": {
+                "id": "T4",
+                "subject": "waiting on a dependency",
+                "raw_status": "blocked",
+                "blockedBy": ["T3"],
+                "owner": "reviewer-1"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 11,
+      "timestamp": "2026-11-26T09:00:10.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "tu6",
+            "name": "TaskUpdate",
+            "input": {"taskId": "T5", "status": "archived"}
+          }
+        ]
+      }
+    },
+    {
+      "seq": 12,
+      "timestamp": "2026-11-26T09:00:11.000Z",
+      "type": "user",
+      "message": {
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "tu6",
+            "content": {
+              "task": {
+                "id": "T5",
+                "subject": "a status word the table has no entry for",
+                "raw_status": "archived"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 13,
+      "timestamp": "2026-11-26T09:00:12.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "tu7",
+            "name": "TaskUpdate",
+            "input": {}
+          }
+        ]
+      }
+    },
+    {
+      "seq": 14,
+      "timestamp": "2026-11-26T09:00:13.000Z",
+      "type": "user",
+      "message": {
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "tu7",
+            "content": {
+              "task": {"subject": "record missing its id and status"}
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 15,
+      "timestamp": "2026-11-26T09:00:14.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "tu8",
+            "name": "TaskUpdate",
+            "input": {"taskId": "T6"}
+          }
+        ]
+      }
+    },
+    {
+      "seq": 16,
+      "timestamp": "2026-11-26T09:00:15.000Z",
+      "type": "user",
+      "message": {
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "tu8",
+            "content": {
+              "task": {"id": "T6", "subject": "the update sent no status field"}
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 17,
+      "timestamp": "2026-11-26T09:00:16.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "tu9",
+            "name": "TaskUpdate",
+            "input": {"taskId": "T7", "status": "cancelled"}
+          }
+        ]
+      }
+    },
+    {
+      "seq": 18,
+      "timestamp": "2026-11-26T09:00:17.000Z",
+      "type": "user",
+      "message": {
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "tu9",
+            "content": {
+              "task": {
+                "id": "T7",
+                "subject": "cancelled by the operator",
+                "status": "cancelled",
+                "blockedBy": ["T1"],
+                "owner": "reviewer-2"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 19,
+      "timestamp": "2026-11-26T09:00:18.000Z",
+      "type": "system",
+      "text": "a run-log line of an event kind the adapter does not read"
+    }
+  ],
+  "truncated_record_events": [
+    {
+      "seq": 20,
+      "timestamp": "2026-11-26T09:00:19.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "tu10",
+            "name": "TaskUpdate",
+            "input": {"taskId": "T8"}
+          }
+        ]
+      }
+    },
+    {
+      "seq": 21,
+      "timestamp": "2026-11-26T09:00:20.000Z",
+      "type": "user",
+      "message": {
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "tu10",
+            "content": "{\"task\": {\"id\": \"T8\", \"subject\": \"truncated record\", \"status\": \"completed\""
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -10,12 +10,15 @@ from typing import Any
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 
+from .config import CLI_ENGINE_NAME
 from .mission_stats import stats_for_runs
 from .runs import RunManager, RunnerError
 from .titles import title_of
 
 EDIT_TOOLS = ("Edit", "Write")
 MAX_FILES_CHANGED = 40
+#: the run-view name of the OpenCode engine (the dashboard mark of SOURCE_CLIENTS)
+OPENCODE_SOURCE = "opencode"
 
 
 def _relative(path: str, cwd: str) -> str:
@@ -51,9 +54,12 @@ def _change_stats(entries: list[dict[str, Any]], cwd: str) -> dict[str, Any]:
 
 
 def source_of(provider_name: object, manager: RunManager) -> str:
-    """The engine of the provider (``codex``, ``hermes``), else ``claude-code``."""
+    """The engine of the provider (``codex``, ``hermes``; the cli engine is OpenCode, the only
+    binary shipped as a cli row), else ``claude-code``."""
     provider = manager.provider_profile(str(provider_name or "").strip())
     engine = provider.engine if provider is not None else ""
+    if engine == CLI_ENGINE_NAME:
+        return OPENCODE_SOURCE
     return engine if engine in ("codex", "hermes") else "claude-code"
 
 

@@ -1,0 +1,41 @@
+# Contract qa/contracts/ahawr-dashboard-filter-regression-v1/contract.md (item C3):
+# a chip's ✕ (renderTags, dashboard.html:912) reaches removeValue through the tag row listener
+# (dashboard.html:922-932); removeValue (dashboard.html:554-562) keeps the other values of the same
+# field and deletes the field only when none are left (559). The session chip shows the tail of the
+# id (dashboard.html:910-911) and its label is the i18n key dashboard.filter.session_id = "Session"
+# (board_i18n_en.json:58, board_i18n_ru.json:58); every other field label falls back to the field
+# name (fieldLabel, dashboard.html:902).
+# target: dashboard, not app: qa_runner accepts both (qa_runner.py:58-60), but an app handle comes
+# only from a profile with a ui block (qa/projects.yaml:51-75, mi-find-tracker), so target: app in
+# this folder is blocked "target app: no app handle was given" (qa_runner.py:482-484).
+# Pinned by the node tests tests/dashboard_hash.test.js:458 and :221 (removing one value keeps the
+# rest of the field).
+name: removing one value of a field keeps the other values and re-queries the list
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+reload_persistence: true
+steps:
+  - open: "/#/session=hermes:qa-one&session=hermes:qa-two&role=worker"
+    expect:
+      text_visible:
+        - "Session: qa-one"
+        - "Session: qa-two"
+        - "role: worker"
+        - "clear all"
+        - "Fields are combined with AND; values of one field are combined with OR."
+      # the "session" hash field is the one documented alias of session_id (FILTER_FIELD_ALIASES,
+      # dashboard.html:588, applied in parseFilter at 603), and filterToQuery writes the canonical
+      # name with the values in hash order (dashboard.html:577-583).
+      request_2xx: ["/api/runs?limit=150&session_id=hermes%3Aqa-one&session_id=hermes%3Aqa-two&role=worker"]
+      no_console_error: true
+  - click: "✕"
+    expect:
+      # the first visible element whose whole text is "✕" is the button of the first chip, the
+      # qa-one session value (#tags at dashboard.html:413 precedes the search ✕ #fqx at
+      # dashboard.html:418 in the DOM).
+      text_absent: ["Session: qa-one✕"]
+      text_visible: ["Session: qa-two", "role: worker", "clear all", "No runs yet."]
+      request_2xx: ["/api/runs?limit=150&session_id=hermes%3Aqa-two&role=worker"]
+      no_console_error: true

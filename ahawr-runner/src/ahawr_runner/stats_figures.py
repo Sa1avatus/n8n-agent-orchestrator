@@ -26,7 +26,7 @@ from .board_stats import (
     _task_events,
     _task_run_ids,
 )
-from .mission_stats import _run_ids_with_compactions, stats_for_runs, token_totals
+from .mission_stats import StatsSnapshot, stats_for_runs, token_totals
 from .runs import RunManager
 
 # input, output, cache read, cache write rates in USD per 1M tokens, used only when the
@@ -68,15 +68,15 @@ def _reviews_by_task(
     return by_task
 
 
-def _worker_step_totals(manager: RunManager, run_ids: list[str]) -> tuple[int, int, int]:
-    """Worker steps, their output tokens and their generation time in ms, read from the
-    run activity log (the same ``kind == "step"`` entries the run views show)."""
+def _worker_step_totals(snapshot: StatsSnapshot) -> tuple[int, int, int]:
+    """Worker steps, their output tokens and their generation time in ms, taken from
+    the events the snapshot already loaded (the same ``kind == "step"`` entries the
+    run views show)."""
     steps = output_tokens = generation_ms = 0
-    for run in _run_ids_with_compactions(manager, run_ids):
+    for run in snapshot.expanded_runs:
         if (run.get("role") or "") != "worker":
             continue
-        entries, _ = manager.events.read(run["run_id"], 0)
-        for entry in entries:
+        for entry in snapshot.events[run["run_id"]]:
             if entry.get("kind") != "step":
                 continue
             steps += 1
@@ -85,16 +85,49 @@ def _worker_step_totals(manager: RunManager, run_ids: list[str]) -> tuple[int, i
     return steps, output_tokens, generation_ms
 
 
+def _snapshot_view(snapshot: StatsSnapshot, run_ids: list[str]) -> StatsSnapshot:
+    """A ``StatsSnapshot`` view of a subset of the runs a parent snapshot already
+    loaded: the run records and event lists are reused, nothing is re-read. The
+    compaction runs of the subset's sessions are kept, as ``StatsSnapshot`` does.
+
+    shortcut: the run ids must be a subset of the parent's run ids (the attempts of
+    one task); a run missing from the parent is dropped. Upgrade to a direct fetch
+    if a view ever needs runs the parent never loaded."""
+    wanted = set(run_ids)
+    sessions = {
+        run["session_id"]
+        for run in snapshot.expanded_runs
+        if run["run_id"] in wanted and run.get("session_id")
+    }
+    runs = [
+        run
+        for run in snapshot.expanded_runs
+        if run["run_id"] in wanted
+        or (run.get("kind") == "compact" and run.get("session_id") in sessions)
+    ]
+    view = StatsSnapshot.__new__(StatsSnapshot)
+    view.expanded_runs = runs
+    view.runs = [run for run in runs if run["run_id"] in wanted]
+    view.events = {run["run_id"]: snapshot.events[run["run_id"]] for run in runs}
+    return view
+
+
 def run_figures(
     manager: RunManager,
     run_ids: list[str],
     reviews: list[dict[str, Any]],
     planned_tasks: int | None = None,
+    snapshot: StatsSnapshot | None = None,
 ) -> dict[str, Any]:
-    """Every run-based bench metric for the given runs and Reviewer rows."""
-    stats = stats_for_runs(manager, run_ids)
-    tokens = token_totals(manager, run_ids)
-    steps, output_tokens, generation_ms = _worker_step_totals(manager, run_ids)
+    """Every run-based bench metric for the given runs and Reviewer rows.
+
+    ``snapshot`` is the already fetched runs and events of those run ids; without one
+    it is built here, so the time, token and Worker-step aggregates share a single
+    fetch instead of re-reading each run."""
+    snap = snapshot if snapshot is not None else StatsSnapshot(manager, run_ids)
+    stats = stats_for_runs(manager, run_ids, snapshot=snap)
+    tokens = token_totals(manager, run_ids, snapshot=snap)
+    steps, output_tokens, generation_ms = _worker_step_totals(snap)
     generation_seconds = generation_ms / 1000
     by_task = _reviews_by_task(reviews)
     task_count = len(by_task)
@@ -198,11 +231,17 @@ def _task_rows(reviews: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def mission_figures(manager: RunManager, board: BoardStore, state_key: str) -> dict[str, Any]:
-    """The bench figures of one mission, with the per-task rows of its reviewed tasks."""
+    """The bench figures of one mission, with the per-task rows of its reviewed tasks.
+
+    One ``StatsSnapshot`` of the mission's runs feeds every run-derived figure: the
+    run records and their events are fetched once and shared by the time, token and
+    Worker-step aggregates instead of each re-reading them."""
     reviews = mission_reviews(board, state_key)
     live = board.get_live_state(state_key)
     planned_tasks = len(live.plan["tasks"]) if live is not None and live.plan else None
-    figures = run_figures(manager, _mission_run_ids(board, state_key), reviews, planned_tasks)
+    run_ids = _mission_run_ids(board, state_key)
+    snapshot = StatsSnapshot(manager, run_ids)
+    figures = run_figures(manager, run_ids, reviews, planned_tasks, snapshot=snapshot)
     figures["tasks"] = _task_rows(reviews)
     return figures
 
@@ -230,6 +269,9 @@ def project_figures(
 ) -> dict[str, Any]:
     """The bench figures of a project: the same metrics as ``run_figures`` over every
     run of every mission of the project, plus the per-mission breakdown.
+
+    One ``StatsSnapshot`` of the project's runs feeds the project figures; the
+    breakdown reuses the per-mission figures kept in the existing figures cache.
 
     The grouping is the rule the Projects view and the store already use, not a new
     one: ``_mission_project`` (board_stats.py:57-70) matches the mission's working
@@ -277,7 +319,8 @@ def project_figures(
     # "hours=s["worker_hours"], tok_s=s["tok_per_s"], steps=w.get("steps", 0),
     # cost=s["cost_estimate_usd"]" -- every figure off the mission's own runs. The
     # reference has no project rows, so there is nothing there to average.
-    figures = run_figures(manager, run_ids, reviews, planned_tasks)
+    snapshot = StatsSnapshot(manager, run_ids)
+    figures = run_figures(manager, run_ids, reviews, planned_tasks, snapshot=snapshot)
     figures["missions"] = breakdown
     return figures
 
@@ -285,13 +328,20 @@ def project_figures(
 def task_figures(
     manager: RunManager, board: BoardStore, state_key: str, task_id: str
 ) -> dict[str, Any]:
-    """The bench figures of one task, with one row per attempt of that task."""
-    reviews = [row for row in mission_reviews(board, state_key) if row.get("task_id") == task_id]
-    figures = run_figures(manager, _task_run_ids(board, state_key, task_id), reviews, 1)
+    """The bench figures of one task, with one row per attempt of that task.
+
+    One ``StatsSnapshot`` of the task's runs feeds the task figures and every attempt
+    row: an attempt's runs are a subset of the task's, so its figures use a view of
+    the runs and events the snapshot already loaded instead of fetching again."""
+    task_events = _task_events(board, state_key, task_id)
+    reviews = [row for row in task_events if row.get("event_type") == "review_parsed"]
+    run_ids = _task_run_ids(board, state_key, task_id, task_events)
+    snapshot = StatsSnapshot(manager, run_ids)
+    figures = run_figures(manager, run_ids, reviews, 1, snapshot=snapshot)
     attempts = sorted(
         {
             int(float(row["task_attempt"]))
-            for row in _task_events(board, state_key, task_id)
+            for row in task_events
             if row.get("task_attempt") is not None
         }
     )
@@ -304,10 +354,12 @@ def task_figures(
                 attempt_run_ids,
                 [row for row in reviews if int(float(row.get("task_attempt") or 0)) == attempt],
                 1,
+                snapshot=_snapshot_view(snapshot, attempt_run_ids),
             ),
         }
         for attempt, attempt_run_ids in (
-            (attempt, _attempt_runs(board, state_key, task_id, attempt)) for attempt in attempts
+            (attempt, _attempt_runs(board, state_key, task_id, attempt, task_events))
+            for attempt in attempts
         )
     ]
     return figures

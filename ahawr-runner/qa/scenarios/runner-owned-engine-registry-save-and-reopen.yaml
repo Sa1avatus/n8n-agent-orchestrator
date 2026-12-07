@@ -1,0 +1,58 @@
+# Save and reopen of a provider created on the screen: saveProvider posts a new row and reopens
+# it (board_providers_form.js:245-247: `ui.write("POST", "/api/board/providers", ...)` then
+# `ui.notify(saved); return ui.edit(name)`), so the saved notice "Provider qa-reopen saved."
+# (prov.form.saved, board_i18n_en.json:56) and the edit heading "Provider qa-reopen"
+# (prov.form.edit, board_i18n_en.json:56) appear in one step. The engine is validated and then
+# dropped before the write: _without_engine (board_providers_api.py:596-619) checks it against the
+# registry and returns the fields without it, because the providers row has no engine column
+# (board.py _PROVIDER_FIELDS) — the shortcut comment at board_providers_form.js:226-229 names that
+# limit. An empty engine skips the registry check (board_providers_api.py:609), so this save
+# needs no runner: the engine select of the reopened form still lists nothing.
+name: a provider saved from the blank form is reopened with its name and an empty engine select
+tags: [ui, settings]
+target: dashboard
+preconditions:
+  fixture: empty
+steps:
+  - open: /static/board.html#board/providers
+    expect:
+      text_visible: ["Providers", "No providers yet.", "Blank provider"]
+      request_2xx: [/api/board/providers]
+      no_console_error: true
+  - click: "Blank provider"
+    expect:
+      text_visible: ["Name", "Engine", "Base URL", "Save"]
+      no_console_error: true
+  # The name must match PROVIDER_NAME_RE ^[a-z0-9][a-z0-9_-]{0,63}$ (board_providers.js:134),
+  # checked by validateProviderForm (board_providers.js:258-260) before any write.
+  - type:
+      into: Name
+      text: qa-reopen
+    expect:
+      no_console_error: true
+  - type:
+      into: Base URL
+      text: https://qa-reopen.invalid/v1
+    expect:
+      no_console_error: true
+  - click: "Save"
+    expect:
+      text_visible: ["Provider qa-reopen saved.", "Provider qa-reopen"]
+      request_2xx: [/api/board/providers]
+      no_console_error: true
+  - click: "Close"
+    expect:
+      text_visible: ["qa-reopen", "no key", "Blank provider"]
+      no_console_error: true
+  - open: /static/board.html?reload=1#board/providers
+    expect:
+      text_visible: ["qa-reopen"]
+      request_2xx: [/api/board/providers]
+      no_console_error: true
+  # Reopening the row draws the edit form (openForm(provider.name), board_providers_view.js:144):
+  # the engine the save dropped is gone, so the select has no runner options and no engine value.
+  - click: "qa-reopen"
+    expect:
+      text_visible: ["Provider qa-reopen", "Engine", "Base URL", "Enabled", "Save", "Close"]
+      text_absent: [claude, hermes, codex, cli]
+      no_console_error: true

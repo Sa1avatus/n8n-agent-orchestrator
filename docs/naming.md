@@ -47,6 +47,10 @@ Use these words, and only these, for these ideas. A new word for an old idea is 
 - **review** - the Reviewer's verdict: `review_status` (`pass`/`needs_changes`), `review_score` (0-100),
   `review_reason`, `review_next_task`. **score** alone is never used.
 - **queue** - the ordered list of missions to run (`board.queue`); **position** is a place in it.
+- **task status** - the normalized status of a row in the provider task-list panel (`pending`,
+  `in_progress`, `completed`, `blocked`, `cancelled`, `deleted`, `unknown`;
+  `ahawr-runner/docs/task-list-panel.md`). It is not the board card status (`review_status`) and never
+  borrows its words.
 - **flag** - an on/off setting; **setting** - any configurable value; **option** - a setting that belongs to a role.
 - **guard** - a watcher that acts or notices (`guards.py`); **notice** - a message to the operator.
 - **board** - the mission board UI; **view** - one of its pages (Projects, Kanban, Lanes, Sprint, Grid).

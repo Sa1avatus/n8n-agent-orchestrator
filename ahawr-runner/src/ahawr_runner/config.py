@@ -15,6 +15,7 @@ import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Any
 
 from ahawr_runner import settings_defaults
 from ahawr_runner.local_pricing import parse_rates
@@ -60,6 +61,26 @@ State the next step.
 
 
 _READ_ONLY_DENY = ["Edit", "Write", "NotebookEdit"]
+
+# The features_defaults.json key gating the task-list panel (docs/task-list-panel.md section 6):
+# the panel rows come from the task tool events of the run, so the flag gates the tools too.
+RUN_TASK_LIST_PANEL_FLAG = "run_task_list_panel"
+
+# The features_defaults.json key gating the glass modern panels of the dashboard page: the UI
+# reads it through the "feature_defaults" field of the features route (board_features.js), so
+# the flag has no channel beside this name.
+GLASS_MODERN_FLAG = "glass_modern"
+
+# The environment key of the batch run-stats flag (Settings.run_stats_batch): one name, so the
+# Settings field and the helper below cannot drift apart.
+RUN_STATS_BATCH_ENV = "CLAUDE_RUNNER_RUN_STATS_BATCH"
+
+_TASK_TRACKING_TOOLS = (
+    "TaskCreate",
+    "TaskGet",
+    "TaskList",
+    "TaskUpdate",
+)
 # Env files with real values. Named instead of `.env.*`, which would also hide `.env.example`
 # (Claude Code applies deny rules before allow rules, so it cannot be re-allowed).
 _SECRET_ENV_FILES = [
@@ -153,6 +174,37 @@ class RoleProfile:
     add_dirs: list[str] = field(default_factory=list)
 
 
+def neutral_profile(role: str, profile: RoleProfile) -> dict[str, Any]:
+    """Return the RoleProfile in the executor-neutral shape of docs/executor-role-profile.md.
+
+    Pure: nothing reads it yet, the format is only defined by that doc. `permission_mode` is
+    not a field there — it is carried by the allow/deny lists and `read_only`, so
+    `read_only` is derived from the write-tool deny rules. The fields RoleProfile does not
+    carry yet (budget, workdir) keep the format's defaults (0.0, "").
+    shortcut: budget/workdir are provider-wide settings, not per-role ones; fill them from
+    Settings when a real executor consumes this dict.
+    """
+    deny_rules = list(profile.disallowed_tools)
+    secret_denylist = [
+        rule.removeprefix("Read(")[:-1]
+        for rule in deny_rules
+        if rule.startswith("Read(") and rule.endswith(")")
+    ]
+    return {
+        "role": role,
+        "allowed_tools": list(profile.allowed_tools),
+        "disallowed_tools": deny_rules,
+        "toolset": profile.tools.split(",") if profile.tools else "",
+        "extra_instructions": profile.append_system_prompt,
+        "max_turns": profile.max_turns,
+        "budget": 0.0,
+        "workdir": "",
+        "extra_dirs": list(profile.add_dirs),
+        "secret_denylist": secret_denylist,
+        "read_only": all(tool in deny_rules for tool in _READ_ONLY_DENY),
+    }
+
+
 # Model-access variables. A provider that sets its own endpoint gets only its own credentials,
 # so e.g. a local Worker never sees the Anthropic subscription token.
 CREDENTIAL_VARS = (
@@ -199,6 +251,15 @@ PROVIDER_RUNNER_KEYS = {
 }
 ENGINES = ("claude", "codex")
 DEFAULT_ENGINE = "claude"
+#: the engine the cli adapter registers (cli_engine.py CLI_ENGINE_NAME), gated by the feature flag
+# `cli_engine_enabled`: while the flag is off the engine is not registered and no provider block
+# may name it (docs/opencode-engine.md, "Flags")
+CLI_ENGINE_NAME = "cli"
+CLI_ENGINE_FLAG = "cli_engine_enabled"
+#: the provider template rows of provider_templates.json that `opencode_engine` gates; OpenCode
+# rides the cli engine, so these are template names, not engines of their own
+OPENCODE_ENGINE_FLAG = "opencode_engine"
+OPENCODE_TEMPLATE_NAMES = ("opencode", "opencodestrata")
 DEFAULT_CODEX_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_CODEX_API_KEY_VAR = "OPENAI_API_KEY"
 CODEX_AUTH_MODES = ("api_key", "chatgpt")
@@ -371,9 +432,41 @@ def _opt_bool(name: str, raw: str, key: str) -> bool | None:
     raise ValueError(f"provider {name}: {key} must be true or false, got {raw!r}")
 
 
-def _engine(name: str, raw: str, hermes_engine_enabled: bool) -> str:
+def _engine(
+    name: str,
+    raw: str,
+    hermes_engine_enabled: bool,
+    cli_engine_enabled: bool = False,
+    opencode_engine: bool = False,
+) -> str:
+    """The ENGINE of a provider block, refused when it names an engine whose gate is closed.
+
+    `cli_engine_enabled` gates the generic cli engine, `opencode_engine` the OpenCode templates
+    that run through it (docs/opencode-engine.md, "Flags"). A closed gate names the flag."""
     engine = raw.strip() or DEFAULT_ENGINE
-    accepted = (*ENGINES, "hermes") if hermes_engine_enabled else ENGINES
+    accepted = list(ENGINES)
+    if hermes_engine_enabled:
+        accepted.append("hermes")
+    if cli_engine_enabled:
+        accepted.append(CLI_ENGINE_NAME)
+    if engine == CLI_ENGINE_NAME and not cli_engine_enabled:
+        raise ValueError(
+            f"provider {name}: the {CLI_ENGINE_NAME} engine is disabled while "
+            f"{CLI_ENGINE_FLAG} is off; ENGINE must be one of {', '.join(accepted)}"
+        )
+    if engine in OPENCODE_TEMPLATE_NAMES:
+        if not opencode_engine:
+            raise ValueError(
+                f"provider {name}: the {engine} engine is disabled while "
+                f"{OPENCODE_ENGINE_FLAG} is off; ENGINE must be one of {', '.join(accepted)}"
+            )
+        if not cli_engine_enabled:
+            raise ValueError(
+                f"provider {name}: the {engine} engine is disabled while {CLI_ENGINE_FLAG} is "
+                f"off, the engine the OpenCode templates run through; ENGINE must be one of "
+                f"{', '.join(accepted)}"
+            )
+        return CLI_ENGINE_NAME
     if engine not in accepted:
         raise ValueError(
             f"provider {name}: ENGINE must be one of {', '.join(accepted)}, got {raw!r}"
@@ -473,7 +566,10 @@ def _validate_compaction_limits(name: str, block: dict[str, str]) -> None:
 
 
 def _providers(
-    env: dict[str, str], hermes_engine_enabled: bool = False
+    env: dict[str, str],
+    hermes_engine_enabled: bool = False,
+    cli_engine_enabled: bool = False,
+    opencode_engine: bool = False,
 ) -> dict[str, ProviderProfile]:
     """``CLAUDE_RUNNER_PROVIDER_<NAME>__<VAR>=value`` (double underscore) → providers."""
     blocks: dict[str, dict[str, str]] = {}
@@ -514,7 +610,13 @@ def _providers(
             retry_fresh_session=_opt_bool(
                 name, block.get("RETRY_FRESH_SESSION", ""), "RETRY_FRESH_SESSION"
             ),
-            engine=_engine(name, block.get("ENGINE", ""), hermes_engine_enabled),
+            engine=_engine(
+                name,
+                block.get("ENGINE", ""),
+                hermes_engine_enabled,
+                cli_engine_enabled,
+                opencode_engine,
+            ),
             codex_base_url=_codex_base_url(name, block.get("CODEX_BASE_URL", "")),
             codex_api_key_var=_env_var_name(
                 name, "CODEX_API_KEY_VAR", block.get("CODEX_API_KEY_VAR", DEFAULT_CODEX_API_KEY_VAR)
@@ -622,6 +724,15 @@ def _bool(env: dict[str, str], name: str, default: bool) -> bool:
     if not raw:
         return default
     return raw in {"1", "true", "yes", "on"}
+
+
+def run_stats_batch_enabled(env: dict[str, str] | None = None) -> bool:
+    """The ``run_stats_batch`` gate without building all of ``Settings``.
+
+    The runner reads the gate from its own Settings (``Settings.run_stats_batch``); the
+    dashboard's ``RemoteRunManager`` carries no Settings, so there the gate comes from the
+    environment of the process asking for the stats. Off unless the key is set."""
+    return _bool(dict(os.environ) if env is None else env, RUN_STATS_BATCH_ENV, False)
 
 
 def _path_map(raw: str) -> list[tuple[str, str]]:
@@ -777,6 +888,13 @@ class Settings:
     # until the operator enables them; then they are injected only on the local Worker,
     # per the values measured in docs/cold-prefill.md (Part B, section 3).
     local_tool_output_limits: bool = False
+    # The task-list panel (docs/task-list-panel.md section 6): off by default; with the flag off
+    # the --tools string is exactly what the role or provider writes, so the run reports no task
+    # rows and the panel has nothing to fetch.
+    run_task_list_panel: bool = False
+    # POST /v1/runs/batch (reports/ahawr-runner-stats-optimization-p2-baseline/batch-design.md):
+    # off by default, so with the flag off the runner has no batch route and answers as before.
+    run_stats_batch: bool = False
     # local runs: no billing-header hash and no auto-memory path at the start of the prompt
     local_shared_prefix: bool = True
     # Cloud (Anthropic) runs: apply the local thinking policy per attempt (cloud_think.py);
@@ -785,6 +903,15 @@ class Settings:
     # Hermes engine (docs/hermes-engine.md): off by default; with the flag off the accepted
     # ENGINE values and their error messages stay as today until the engine module lands.
     hermes_engine_enabled: bool = False
+    # Claude Code engine adapter (claude_engine.py, docs/engine-contract.md "Flags"): off by
+    # default; with the flag off the runs keep the inline branch of runs.py, as they do today.
+    claude_engine_enabled: bool = False
+    # The generic cli engine (cli_engine_spec.py, docs/opencode-engine.md "Flags"): off by
+    # default; with the flag off the engine is not registered and no provider names it.
+    cli_engine_enabled: bool = False
+    # The OpenCode provider templates (provider_registry.py available_templates): off by default;
+    # the flag hides the opencode rows and refuses a provider naming them.
+    opencode_engine: bool = False
     # Codex runs through `codex app-server` (codex_appserver.py): reasoning, per-request tokens and
     # cache straight from the client. Off by default: the runs use `codex exec --json` as before.
     codex_app_server: bool = False
@@ -859,6 +986,9 @@ class Settings:
         else:
             compact_instructions = DEFAULT_COMPACT_INSTRUCTIONS
         hermes_engine_enabled = _bool(env, "CLAUDE_RUNNER_HERMES_ENGINE_ENABLED", False)
+        claude_engine_enabled = _bool(env, "CLAUDE_RUNNER_CLAUDE_ENGINE_ENABLED", False)
+        cli_engine_enabled = _bool(env, "CLAUDE_RUNNER_CLI_ENGINE_ENABLED", False)
+        opencode_engine = _bool(env, "CLAUDE_RUNNER_OPENCODE_ENGINE", False)
         hermes_gateway_enabled = _bool(env, "CLAUDE_RUNNER_HERMES_GATEWAY", False)
         return cls(
             codex_app_server=_bool(env, "CLAUDE_RUNNER_CODEX_APP_SERVER", False),
@@ -930,7 +1060,9 @@ class Settings:
             flat_price_profiles=_name_pairs(env.get("CLAUDE_RUNNER_FLAT_PRICE_PROFILES", "")),
             profiles=profiles,
             tools=env.get("CLAUDE_RUNNER_TOOLS", "").strip(),
-            providers=_providers(env, hermes_engine_enabled),
+            providers=_providers(
+                env, hermes_engine_enabled, cli_engine_enabled, opencode_engine
+            ),
             live_tokens=_bool(env, "CLAUDE_RUNNER_LIVE_TOKENS", True),
             event_retention_days=_int(
                 env, "CLAUDE_RUNNER_EVENT_RETENTION_DAYS", DEFAULT_EVENT_RETENTION_DAYS
@@ -946,9 +1078,14 @@ class Settings:
                 env, "CLAUDE_RUNNER_RETRY_INPUT_CHARS", DEFAULT_RETRY_INPUT_CHARS, minimum=1
             ),
             local_tool_output_limits=_bool(env, "CLAUDE_RUNNER_LOCAL_TOOL_OUTPUT_LIMITS", False),
+            run_task_list_panel=_bool(env, "CLAUDE_RUNNER_RUN_TASK_LIST_PANEL", False),
+            run_stats_batch=_bool(env, RUN_STATS_BATCH_ENV, False),
             local_shared_prefix=_bool(env, "CLAUDE_RUNNER_LOCAL_SHARED_PREFIX", True),
             cloud_think=_bool(env, "CLAUDE_RUNNER_CLOUD_THINK", False),
             hermes_engine_enabled=hermes_engine_enabled,
+            claude_engine_enabled=claude_engine_enabled,
+            cli_engine_enabled=cli_engine_enabled,
+            opencode_engine=opencode_engine,
             hermes_gateway_enabled=hermes_gateway_enabled,
             hermes_gateway_bin=env.get("CLAUDE_RUNNER_HERMES_GATEWAY_BIN", "").strip()
             or "/opt/hermes/venv/bin/hermes",
@@ -1014,4 +1151,18 @@ class Settings:
         )
 
     def tools_for(self, profile: RoleProfile, provider: ProviderProfile | None) -> str:
-        return profile.tools or (provider.tools if provider else "") or self.tools
+        configured = profile.tools or (provider.tools if provider else "") or self.tools
+
+        if not configured:
+            return ""
+
+        tools = [name.strip() for name in configured.split(",") if name.strip()]
+
+        # The task tools are the rows the task-list panel reads (docs/task-list-panel.md
+        # section 4), so they reach the run only when the panel flag is on.
+        if self.run_task_list_panel:
+            for name in _TASK_TRACKING_TOOLS:
+                if name not in tools:
+                    tools.append(name)
+
+        return ",".join(tools)

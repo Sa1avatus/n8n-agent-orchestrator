@@ -10,7 +10,9 @@
 //   4. Test asks for confirmation first: a declined confirm sends nothing, an
 //      accepted one posts {model} to /api/board/providers/{name}/test with the header;
 //   5. a save version conflict (409) goes through showNotice and to the page's
-//      notice line.
+//      notice line, and the save write carries the X-AHAWR-Dashboard header;
+//   6. the Engine select of the form lists the engines of the providers answer, and the
+//      runner-unavailable answer (503) shows the loading reason next to the select.
 
 "use strict";
 const fs = require("fs");
@@ -92,7 +94,13 @@ function load() {
   const fetch = (url, opts = {}) => {
     const method = opts.method || "GET";
     calls.push({ url, method, headers: opts.headers, body: opts.body ? JSON.parse(opts.body) : undefined });
-    if (method === "GET" && url === "/api/board/providers") return reply({ providers: PROVIDERS });
+    if (method === "GET" && url === "/api/board/providers") {
+      if (globalThis.__providers503) {
+        // the board's envelope for "the runner did not answer" (board_providers_api.py)
+        return reply({ error: { message: "runner engines unavailable: no runner answer" } }, false, 503);
+      }
+      return reply({ providers: PROVIDERS, engines: ["claude", "codex"] });
+    }
     if (method === "GET" && url === "/api/board/providers/import-from-env") {
       return reply({ dry_run: true, proposals: PROPOSALS });
     }
@@ -187,6 +195,9 @@ async function main() {
     env.answer = true;
     await view.open();
     await buttons(board, "Save")[0].handlers.click();
+    const save = calls.find((c) => c.method === "PUT" && c.url === "/api/board/providers/alpha");
+    check("save sends the write with the dashboard header",
+      save && save.headers["X-AHAWR-Dashboard"] === "1");
     check("conflict reaches showNotice", notices.length === 1 && notices[0].includes("Version conflict"));
     check("the conflict is in the page notice line", allText(board).includes("Version conflict"));
     check("no confirmed write after the conflict",
@@ -251,6 +262,31 @@ async function main() {
     globalThis.__deleteRefused = false;
     check("a refused delete is explained on the providers page", allText(board).includes("is used by a role"));
     check("the refusal also reaches showNotice", notices.some((n) => n.includes("is used by a role")));
+  }
+  {
+    // the engine list of the providers answer drives the Engine select of the form
+    const { view, board } = load();
+    await view.open();
+    const engine = allNodes(board).find((n) => n.tag === "select" && n.id === "prov-engine");
+    check("the engine select lists the engines of the answer",
+      engine && engine.children.map((o) => o.value).join() === "claude,codex");
+    const note = allNodes(board).find((n) => String(n.className) === "bad bvprov-engine-note");
+    check("no loading error shows when the engine list loaded", note && note.textContent === "");
+  }
+  {
+    // a runner-unavailable answer is a visible error text, not an empty select reading as
+    // "no engines exist"
+    const { view, board } = load();
+    globalThis.__providers503 = true;
+    await view.open();
+    await buttons(board, "New provider")[0].handlers.click();
+    globalThis.__providers503 = false;
+    const note = allNodes(board).find((n) => String(n.className) === "bad bvprov-engine-note");
+    check("the note states why the engine list is empty",
+      note && note.textContent.includes("The engine list did not load")
+        && note.textContent.includes("no runner answer"));
+    const engine = allNodes(board).find((n) => n.tag === "select" && n.id === "prov-engine");
+    check("the select itself is still rendered for a later pick", Boolean(engine));
   }
   console.log("board_providers_view tests passed");
 }

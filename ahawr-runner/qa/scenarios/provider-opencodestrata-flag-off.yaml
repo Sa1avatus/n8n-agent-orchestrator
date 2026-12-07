@@ -1,0 +1,56 @@
+# Browser criterion C2 and C3 of qa/contracts/ahawr-engine-opencode-live/contract.md: with the
+# opencode_engine flag off neither OpenCode row is offered, and the flag-off refusal reason stays
+# a registry constant, not page text.
+# The flag is written into the stored features (the api_put step provider-cli-fields.yaml:22-25
+# uses); GET /api/board/providers/templates (board_providers_api.py:523-530) reads it back and
+# available_templates drops both OpenCode rows (provider_registry.py:94-102), so no chip of
+# board_providers_view.js:237-239 names opencodestrata or opencode.
+# The reason itself is OPENCODE_ENGINE_DISABLED, `f"{OPENCODE_ENGINE} engine is disabled: feature
+# flag {OPENCODE_ENGINE_FLAG} is off"` (provider_registry.py:49-51), raised by resolve_engine
+# (provider_registry.py:119-120) when a run resolves a provider whose engine is opencode, and
+# pinned by tests/test_provider_registry.py:352-353
+# (`assert raised.value.args[0] == OPENCODE_ENGINE_DISABLED`). It never reaches the browser: the
+# save path validates and drops the engine name without calling resolve_engine (_engine,
+# board_providers_api.py:137-144, which calls require_registered_engine, engine_contract.py:82-91,
+# whose message names the registered engines; _without_engine, board_providers_api.py:147-153).
+# The browser-visible flag-off mark is the srcstate tooltip "OpenCode: not connected: engine
+# disabled" (board_i18n_en.json:58 dashboard.srcstate.opencode.reason.engine_disabled), which lives
+# in a title attribute, so EXPECTATIONS (qa_runner.py:43-53, no attribute key) cannot assert it; it
+# is pinned by tests/board_srcstate_opencode.test.js:129 and :158. The key prov.opencode.off
+# ("OpenCode engine is off (feature flag opencode_engine)", board_i18n_en.json:57) is defined in the
+# i18n files and in BUNDLED_EN (board_i18n.js:689) but grep finds no reader of it in
+# src/ahawr_runner/*.js, so asserting its text would assert nothing.
+# shortcut: qa_runner locates click text with get_by_text(text, exact=True) (qa_runner.py:789)
+# and text_absent counts an exact match (:798), so "opencodestrata" is checked as the whole chip
+# text and never as an attribute; the same limit is noted in
+# provider-opencode-flag-off.yaml:11-14. upgrade when qa_runner reads an attribute.
+# NOT RUN: the app handle of qa/projects.yaml is not started here; the command and the health path
+# are quoted in provider-opencodestrata-visible.yaml:20-24 and in the contract.
+name: the providers page offers no OpenCode template and no flag-off reason text while the flag is off
+tags: [ui, settings]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"opencode_engine": {"enabled": false}}'
+  - open: /static/board.html#board/providers
+    expect:
+      text_visible:
+        - "Providers"
+        - "No providers yet."
+        - "From a template"
+        - "Blank provider"
+      text_absent: ["opencodestrata", "opencode"]
+      request_2xx: [/api/board/providers, /api/board/providers/templates]
+      no_console_error: true
+  # Blank provider opens the new form (state.form = ""), the only form with the template select
+  # (board_providers_form.js:539-545); the select carries no OpenCode option, so applying one is
+  # impossible and the engine stays empty, which keeps the cli spec panel hidden.
+  - click: "Blank provider"
+    expect:
+      text_visible: ["Add from template", "Engine"]
+      text_absent: ["opencodestrata", "opencode"]
+      no_console_error: true

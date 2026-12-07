@@ -19,7 +19,6 @@ from typing import Any
 
 from . import (
     board_pg,
-    board_ready,
     qa_api,
     qa_capture,
     qa_contract,
@@ -32,7 +31,7 @@ from . import (
 from .board import BoardStore, InMemoryBoardStore
 from .qa_runner import PLAYWRIGHT_HINT, TAGS
 from .qa_stack import QA_FIXTURES, QaStackError, stack_from_id
-from .roles_config import resolve
+from .roles_config import effective_roles, resolve
 
 log = logging.getLogger("ahawr_runner.qa")
 
@@ -250,7 +249,7 @@ def _qa_options(store: BoardStore) -> dict[str, Any]:
     """The qa role options from the hermes_config roles_json; ``{}`` when the config
     is missing or unreadable, so smoke stays off in that case."""
     try:
-        roles = board_ready.effective_roles(store, "")
+        roles = effective_roles(store, "")
         return dict(resolve(roles, "qa", 1, {}).options)
     except ValueError as error:
         log.warning("qa options not read: %s", error)

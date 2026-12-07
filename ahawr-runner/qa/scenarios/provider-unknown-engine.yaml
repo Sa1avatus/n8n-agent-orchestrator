@@ -1,0 +1,72 @@
+# The engine select lists the engines of the provider answer (ui.engines, engineSelect,
+# board_providers_form.js:130-136); with no engines key in the answer it lists only the engine
+# the row or the template names (setEngine appends it, board_providers_form.js:658-659). The
+# save sends that engine (board_providers_form.js:232) and the server validates it before any
+# write: _without_engine (board_providers_api.py:565-586) reads the runner list through
+# _save_engines (board_providers_api.py:549-562) and raises UnknownEngineError naming the
+# registered engines (board_providers_api.py:582-585), which the form shows through failed()
+# (board_providers_form.js:107). The engine is then dropped: the providers row has no engine
+# column (board.py:643 _PROVIDER_FIELDS). The QA answer carries no engines key at all
+# (runner_engines undeclared, board_providers_api.py:475-482, 599-601), so the select lists only
+# the engine of the template; the opencode row supplies engine cli (provider_templates.json:59-64)
+# and is offered only while the opencode_engine flag is on (provider_registry.py:62-68, gated at
+# board_providers_api.py:618-619), on by default (features_defaults.json:41-43).
+# shortcut: the unknown-engine refusal needs a runner stub in qa_stack.py: without one
+# _save_engines raises RuntimeError (board_providers_api.py:559) and the save answers 503, which
+# qa_runner.py:651 records as a network error (SERVER_ERROR_MIN = 500, qa_runner.py:81) and
+# qa_runner.py:198-199 fails the verdict on; until a stub exists the refusal is pinned by
+# tests/test_board_providers_api.py:535 and tests/test_board_providers_api.py:691.
+name: the opencode template fills the cli spec and its exit-code table takes a typed row
+tags: [ui, settings]
+preconditions:
+  fixture: default
+steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"opencode_engine": {"enabled": true}}'
+  - open: /static/board.html#board/providers
+    expect:
+      text_visible: ["qa-cloud"]
+      request_2xx: [/api/board/providers/templates]
+      no_console_error: true
+  # open() auto-opens the first provider of the default fixture (board_providers_view.js:308),
+  # so Close is needed to reach emptyDetail, where the template chips are rendered
+  # (board_providers_view.js:248-259).
+  - click: "Close"
+    expect:
+      text_visible: ["From a template", "opencode", "qa-cloud"]
+      no_console_error: true
+  # The chip names engine cli (provider_templates.json:63); setEngine appends it to the empty
+  # engine select (board_providers_form.js:658-659) and opens the cli block
+  # (cli.container.hidden, board_providers_form.js:662).
+  - click: "opencode"
+    expect:
+      text_visible: ["Engine", "The cli engine runs the command of the engine itself"]
+      no_console_error: true
+  # The chip of board_providers_view.js:249-250 calls openForm("", template.name), so
+  # applyTemplate (board_providers_form.js:568) fills the form through templateFields
+  # (board_providers_form.js:81): base_url stays empty (provider_templates.json:60), which
+  # validateProviderForm (board_providers.js:258) would refuse on a save. The URL is typed here
+  # so the connection block carries a value the page renders.
+  - type:
+      into: Base URL
+      text: http://127.0.0.1:8711
+    expect:
+      no_console_error: true
+  # The exit-code table is the exit_codes row of CLI_SPEC_FIELDS (board_providers.js:103),
+  # filled from provider_templates.json:69 ("0": success, "143": cancelled). Typing one row
+  # checks the textarea of the cli block takes a value without a console error:
+  # cli_engine_spec.py:162-164 rejects an exit code that is not positive and 176-179 a class
+  # outside FAILURE_CLASSES (context_overflow, other, permanent, transient).
+  - type:
+      into: exit-code table
+      text: "143: transient"
+      replace: true
+    expect:
+      no_console_error: true
+  # shortcut: the save is not clicked here. The refusal of an engine the runner does not list
+  # needs a runner stub in qa_stack.py; without one _save_engines raises RuntimeError
+  # (board_providers_api.py:559), the save answers 503, qa_runner.py:651 records it as a network
+  # error (SERVER_ERROR_MIN, qa_runner.py:81) and qa_runner.py:198-199 fails the verdict on.
+  # The refusal itself is pinned by tests/test_board_providers_api.py:535,691.

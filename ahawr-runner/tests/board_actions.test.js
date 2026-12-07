@@ -25,7 +25,7 @@ function check(name, cond) {
 // featuresJson is the saved features text of the profile: empty means every
 // feature keeps its shipped default (mission_dependencies off).
 const { FEATURE_ROUTE_DEFAULTS } = require("./features_route_defaults.js");
-let featuresJson = "";
+let featuresJson = JSON.stringify({ mission_dependencies: { enabled: false } });  // the shipped default is on
 const calls = [];
 globalThis.fetch = async (url, options) => {
   calls.push({ url: String(url), options: options || {} });
@@ -37,7 +37,7 @@ globalThis.fetch = async (url, options) => {
       version: "fv1",
     }) };
   }
-  if (u === "/api/board/missions") {
+  if (u === "/api/board/missions?brief=1") {
     return { ok: true, json: async () => ({
       groups: { running: ["m1"], queued: ["m2"], completed: [],
         not_completed: [], disabled: [] },
@@ -242,7 +242,7 @@ const BA = require(path.join(__dirname, "..", "src", "ahawr_runner", "board_acti
   calls.length = 0;
   await BA.tick();
   check("tick fetches when nothing is blocked",
-    calls.some((c) => c.url === "/api/board/missions"));
+    calls.some((c) => c.url === "/api/board/missions?brief=1"));
 
   // --- 4. the depends_on field of the creation form ---
   // The flag off (the shipped defaults): no field, no key in the create body.

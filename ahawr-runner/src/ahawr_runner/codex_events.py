@@ -21,6 +21,11 @@ log = logging.getLogger(__name__)
 
 STEP_KINDS = ("thinking", "text", "tool_use")
 TOOL_ITEM_TYPES = ("command_execution", "mcp_tool_call", "file_change", "web_search")
+#: The plan item names (`todo_list` in exec JSONL, `plan` in the app-server shape,
+#: docs/codex-executor.md:128). No run-log entry maps them and no captured fixture
+#: confirms their entries, so the task panel declares Codex unsupported rather than
+#: reading the plan (task_list_adapters.py, docs/task-list-panel.md section 1).
+PLAN_ITEM_TYPES = ("todo_list", "plan")
 OUTPUT_KEY_BY_ITEM_TYPE = {
     "command_execution": "aggregated_output",
     "mcp_tool_call": "result",
@@ -98,6 +103,21 @@ def _tool_call(item: dict[str, Any]) -> dict[str, Any]:
     return {"name": "file_change", "input": {"changes": item.get("changes") or []}}
 
 
+def _item_pair_key(item: dict[str, Any]) -> str:
+    """The key that pairs one tool item's started line with its completed line.
+
+    Every captured Codex fixture carries an id on every item, and the item shape names the id
+    (docs/codex-executor.md:111), but nothing rejects a line without one, so a missing id falls
+    back to the item type and the call text, which keeps two id-less items apart instead of
+    sharing the empty key. shortcut: the call text is clipped, so two id-less items whose calls
+    share the first characters could pair up; upgrade when a fresh export proves the id."""
+    item_id = str(item.get("id") or "")
+    if item_id:
+        return item_id
+    call = _tool_call(item)
+    return f"{call['name']}:{_text_of(call['input'])}"
+
+
 def _tool_outcome(item: dict[str, Any]) -> tuple[bool, str]:
     error = item.get("error")
     is_error = (
@@ -164,7 +184,7 @@ class CodexEventMapper:
         self.bad_line_count = 0
         self.turn_failed: dict[str, Any] | None = None
         self._turn_started: float | None = None
-        self._started_item_ids: set[str] = set()
+        self._started_item_keys: set[str] = set()
 
     def feed(self, line: str) -> list[dict[str, Any]]:
         if not line.strip():
@@ -234,6 +254,9 @@ class CodexEventMapper:
         item_type = item.get("type")
         if item_type in TOOL_ITEM_TYPES:
             return self._tool_item(item, completed)
+        if item_type in PLAN_ITEM_TYPES:
+            log.debug("Codex plan item type %r has no run-log entry; skipped", item_type)
+            return []
         if not completed:
             return []
         if item_type == "agent_message":
@@ -261,13 +284,18 @@ class CodexEventMapper:
         return []
 
     def _tool_item(self, item: dict[str, Any], completed: bool) -> list[dict[str, Any]]:
-        item_id = str(item.get("id") or "")
-        call: dict[str, Any] = {"kind": "tool_use", "id": item_id, **_tool_call(item)}
+        """The entries of one tool item: its invocation, and its result when it completed.
+
+        The pairing key keeps a started call and its result together, so a completed item whose
+        call was already logged emits only the result; an item with no id gets a key of its own
+        instead of the empty one (see _item_pair_key)."""
+        key = _item_pair_key(item)
+        call: dict[str, Any] = {"kind": "tool_use", "id": key, **_tool_call(item)}
         if not completed:
-            self._started_item_ids.add(item_id)
+            self._started_item_keys.add(key)
             return [self._entry(call)]
-        entries = [] if item_id in self._started_item_ids else [self._entry(call)]
-        self._started_item_ids.discard(item_id)
+        entries = [] if key in self._started_item_keys else [self._entry(call)]
+        self._started_item_keys.discard(key)
         is_error, text = _tool_outcome(item)
-        entries.append({"kind": "tool_result", "id": item_id, "is_error": is_error, "text": text})
+        entries.append({"kind": "tool_result", "id": key, "is_error": is_error, "text": text})
         return entries

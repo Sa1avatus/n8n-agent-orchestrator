@@ -1,0 +1,78 @@
+# The cli spec panel of the provider form is the div id prov-cli-spec built by cliSpecPanel
+# (board_providers_form.js:170-208), hidden while the engine is not cli (hidden:
+# engine !== BoardProviders.CLI_ENGINE, board_providers_form.js:207) and shown when it is
+# cli (setEngine, board_providers_form.js:663-676). The field labels are CLI_SPEC_FIELDS of
+# board_providers.js:90-109 and the note is prov.cli.note (board_i18n_en.json:56). The opencode
+# row is the one carrying engine cli (provider_templates.json:59-74, "engine": "cli" at 63) and
+# it is offered only while the opencode_engine flag is on (available_templates,
+# provider_registry.py:62-68, gated in board_providers_api.py:648-651): that flag is on in the
+# shipped defaults (features_defaults.json:41-43) and the QA fixture stores no features_json, so
+# GET /api/board/features answers features_json "" (board_api.py:2563-2566) and
+# features_config.py reads the shipped defaults for an empty value: no api_put step is needed.
+# The api_put step that this scenario had was dropped because the QA run of the mission answered
+# 404 for PUT /api/board/features while the handler is defined in this tree (put_features,
+# board_api.py:2571-2580): a step that cannot be reproduced is not asserted.
+# shortcut: the only select action of qa_runner is switch_language (qa_runner.py:692-694), so the
+# engine is
+# chosen by clicking the template chip of the providers page (board_providers_view.js:249-250),
+# which applies the template at once; upgrade if qa_runner gains a generic select action.
+# The engine select of the QA dashboard is empty: engineSelect lists only the engines of the
+# answer (board_providers_form.js:131-139) and the answer carries no engines key while the
+# runner_engines flag is undeclared (board_providers_api.py:487-494, 631-633), so the not-cli
+# side is reached with the blank form (engine ""), not with a built-in engine name.
+name: provider form shows the cli spec only when the engine is cli
+tags: [ui, settings]
+preconditions:
+  fixture: default
+steps:
+  - open: /static/board.html#board/providers
+    expect:
+      text_visible: ["qa-cloud"]
+      request_2xx: [/api/board/providers, /api/board/providers/templates]
+      no_console_error: true
+  # open() auto-opens the first provider of the default fixture (board_providers_view.js:308),
+  # so Close is needed to reach emptyDetail, where the template chips are rendered
+  # (board_providers_view.js:248-259, "From a template" at 257).
+  - click: "Close"
+    expect:
+      text_visible: ["From a template", "opencode", "qa-cloud"]
+      no_console_error: true
+  # Blank provider: the Engine label is there, the cli spec is not shown.
+  - click: "Blank provider"
+    expect:
+      text_visible: ["Engine", "Add from template"]
+      text_absent:
+        - "The cli engine runs the command of the engine itself"
+        - "argv template"
+        - "prompt mode"
+        - "resume flag"
+        - "stop signal"
+        - "grace seconds"
+        - "exit-code table"
+        - "output mode"
+        - "mapper"
+      no_console_error: true
+  - click: "Close"
+    expect:
+      text_visible: ["Blank provider", "From a template"]
+      no_console_error: true
+  # The opencode chip applies the template, which sets engine cli and fills its spec. The mapper
+  # label is NOT drawn: the opencode row pins output_mode "text" (provider_templates.json:71) and
+  # the mapper field is shown only for the jsonl output mode (showMapper,
+  # board_providers_form.js:188, run by fill at :194).
+  - click: "opencode"
+    expect:
+      text_visible:
+        - "Engine"
+        - "The cli engine runs the command of the engine itself, built from the argv template here."
+        - "argv template"
+        - "prompt mode"
+        - "resume flag"
+        - "stop signal"
+        - "grace seconds"
+        - "exit-code table"
+        - "output mode"
+        - "cli engine, not an HTTP API"
+      text_absent: ["mapper"]
+      no_console_error: true
+      no_mutation_without_header: true

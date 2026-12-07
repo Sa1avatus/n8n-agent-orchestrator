@@ -3,7 +3,666 @@
 Notable changes to the AHAWR stack: n8n workflows, `claude-runner`, `ahawr-retrieval`,
 LiteLLM, the dashboard and the missions. Newest first. Commit ids are in brackets.
 
-Version: **1.4.600** (ahawr-runner `1.2.000` → `1.2.010`, 2026-11-16; `1.1.310` → `1.2.000`, 2026-11-16; `1.1.300` → `1.1.310`, 2026-11-14; `1.1.200` → `1.1.300`, 2026-11-14; `1.1.150` → `1.1.200`, 2026-11-14; `1.1.140` → `1.1.150`, 2026-11-13; `1.1.130` → `1.1.140`, 2026-11-13; `1.1.120` → `1.1.130`, 2026-11-13; `1.1.110` → `1.1.120`, 2026-11-11; `1.1.100` → `1.1.110`, 2026-11-10; `1.1.0` → `1.1.100`, 2026-11-10; `1.0.210` → `1.1.0`, 2026-11-09; `1.0.200` → `1.0.210`, 2026-11-09; `1.0.100` → `1.0.200`, 2026-11-08; `1.0.0` → `1.0.100`, 2026-11-07; `0.13.100` → `1.0.0`, 2026-11-05; `0.13.0` → `0.13.100`, 2026-11-03; `0.12.020` → `0.13.0`, 2026-11-03; `0.12.10` → `0.12.020`, 2026-11-03; `0.12.0` → `0.12.10`, 2026-11-02; `0.11.930` → `0.12.0`, 2026-11-02; `0.11.920` → `0.11.930`, 2026-10-31; `0.11.910` → `0.11.920`, 2026-10-30; `0.11.900` → `0.11.910`, 2026-10-30; `0.11.800` → `0.11.900`, 2026-10-30; `0.11.700` → `0.11.800`, 2026-10-29; `0.11.600` → `0.11.700`, 2026-10-28; `0.11.500` → `0.11.600`, 2026-10-28; `0.11.400` → `0.11.500`, 2026-10-28; `0.11.300` → `0.11.400`, 2026-10-27; `0.11.200` → `0.11.300`, 2026-10-27; `0.11.110` → `0.11.200`, 2026-10-27; `0.11.100` → `0.11.110`, 2026-10-27; `0.11.0` → `0.11.100`, 2026-10-27; `0.10.100` → `0.11.0`, 2026-10-27; `0.10.0` → `0.10.100`, 2026-10-23; `0.9.0` → `0.10.0`, 2026-10-23; `0.8.0` → `0.9.0`, 2026-10-21; `0.7.400` → `0.8.0`, 2026-10-21; `0.7.300` → `0.7.400`, 2026-10-19; `0.7.200` → `0.7.300`, 2026-10-19; `0.7.100` → `0.7.200`, 2026-10-19; `0.7.0` → `0.7.100`, 2026-10-19; `0.6.100` → `0.7.0`, 2026-10-19; `0.6.0` → `0.6.100`, 2026-10-19; `0.5.510` → `0.6.0`, 2026-10-18; `0.5.500` → `0.5.510`, 2026-10-18; `0.5.400` → `0.5.500`, 2026-10-18; `0.5.300` → `0.5.400`, 2026-10-18; `0.5.200` → `0.5.300`, 2026-10-18; `0.5.100` → `0.5.200`, 2026-10-18; `0.5.0` → `0.5.100`, 2026-10-17; `0.4.200` → `0.5.0`, 2026-10-17; `0.4.100` → `0.4.200`, 2026-10-15; `0.4.0` → `0.4.100`, 2026-10-15; `0.3.0` → `0.4.0`, 2026-10-14; `0.2.0` → `0.3.0`, 2026-10-12; `0.1.0` → `0.2.0` on 2026-10-06); the stack's single version number is the runner's, see the README section "Versioning". Rule: new functions raise the middle number by 1 (`0.4.0` → `0.5.0`); a bug-fix-only release raises the last number by 100 (`0.5.0` → `0.5.100`) and its entry lists the fixed bugs; every push adds an entry with the version and the changes.
+Version: **1.5.000** (ahawr-runner `1.4.600` → `1.5.000`, 2026-11-19; `1.2.000` → `1.2.010`, 2026-11-16; `1.1.310` → `1.2.000`, 2026-11-16; `1.1.300` → `1.1.310`, 2026-11-14; `1.1.200` → `1.1.300`, 2026-11-14; `1.1.150` → `1.1.200`, 2026-11-14; `1.1.140` → `1.1.150`, 2026-11-13; `1.1.130` → `1.1.140`, 2026-11-13; `1.1.120` → `1.1.130`, 2026-11-13; `1.1.110` → `1.1.120`, 2026-11-11; `1.1.100` → `1.1.110`, 2026-11-10; `1.1.0` → `1.1.100`, 2026-11-10; `1.0.210` → `1.1.0`, 2026-11-09; `1.0.200` → `1.0.210`, 2026-11-09; `1.0.100` → `1.0.200`, 2026-11-08; `1.0.0` → `1.0.100`, 2026-11-07; `0.13.100` → `1.0.0`, 2026-11-05; `0.13.0` → `0.13.100`, 2026-11-03; `0.12.020` → `0.13.0`, 2026-11-03; `0.12.10` → `0.12.020`, 2026-11-03; `0.12.0` → `0.12.10`, 2026-11-02; `0.11.930` → `0.12.0`, 2026-11-02; `0.11.920` → `0.11.930`, 2026-10-31; `0.11.910` → `0.11.920`, 2026-10-30; `0.11.900` → `0.11.910`, 2026-10-30; `0.11.800` → `0.11.900`, 2026-10-30; `0.11.700` → `0.11.800`, 2026-10-29; `0.11.600` → `0.11.700`, 2026-10-28; `0.11.500` → `0.11.600`, 2026-10-28; `0.11.400` → `0.11.500`, 2026-10-28; `0.11.300` → `0.11.400`, 2026-10-27; `0.11.200` → `0.11.300`, 2026-10-27; `0.11.110` → `0.11.200`, 2026-10-27; `0.11.100` → `0.11.110`, 2026-10-27; `0.11.0` → `0.11.100`, 2026-10-27; `0.10.100` → `0.11.0`, 2026-10-27; `0.10.0` → `0.10.100`, 2026-10-23; `0.9.0` → `0.10.0`, 2026-10-23; `0.8.0` → `0.9.0`, 2026-10-21; `0.7.400` → `0.8.0`, 2026-10-21; `0.7.300` → `0.7.400`, 2026-10-19; `0.7.200` → `0.7.300`, 2026-10-19; `0.7.100` → `0.7.200`, 2026-10-19; `0.7.0` → `0.7.100`, 2026-10-19; `0.6.100` → `0.7.0`, 2026-10-19; `0.6.0` → `0.6.100`, 2026-10-19; `0.5.510` → `0.6.0`, 2026-10-18; `0.5.500` → `0.5.510`, 2026-10-18; `0.5.400` → `0.5.500`, 2026-10-18; `0.5.300` → `0.5.400`, 2026-10-18; `0.5.200` → `0.5.300`, 2026-10-18; `0.5.100` → `0.5.200`, 2026-10-18; `0.5.0` → `0.5.100`, 2026-10-17; `0.4.200` → `0.5.0`, 2026-10-17; `0.4.100` → `0.4.200`, 2026-10-15; `0.4.0` → `0.4.100`, 2026-10-15; `0.3.0` → `0.4.0`, 2026-10-14; `0.2.0` → `0.3.0`, 2026-10-12; `0.1.0` → `0.2.0` on 2026-10-06); the stack's single version number is the runner's, see the README section "Versioning". Rule: new functions raise the middle number by 1 (`0.4.0` → `0.5.0`); a bug-fix-only release raises the last number by 100 (`0.5.0` → `0.5.100`) and its entry lists the fixed bugs; every push adds an entry with the version and the changes.
+
+## 2026-12-07 (1.5.000)
+
+The release of everything built since 1.4.600 (the 2026-11-19 to 2026-12-06 entries below are its parts). This push adds the
+following on top of them.
+
+New functions:
+
+- **OpenCode live token stream** (flag `opencode_live_stream`, `opencode_live.py`): thinking and text of an OpenCode run appear
+  token by token, like Claude's. The engine starts an `opencode serve` of its own, attaches the run to it and maps
+  `message.part.updated` / `message.part.delta` to the Claude-style live events; the events the attached client drops at
+  session end are repaired from the stream (`PartLog`); a server that does not start leaves a notice and the old behaviour.
+  Documented in `docs/opencode-engine.md`.
+- **Mission `usage-stats-cube`** (queued, last): a separate reports database with its own tables, a cube-like view, saved views
+  and XLSX export, a Reports tab; the DSN `AHAWR_REPORTS_DSN` is in `docker-compose.yml` and `.env.example`.
+- **Free-only filter** of the Providers screen also accepts model ids that end with `-free` (`FREE_ID_SUFFIXES` in
+  `board_providers_api.py`); `deepseek-v4.1-flash-free` of the `opencode` provider is the fallback of the Architect, Reviewer
+  and QA roles.
+- **Feature defaults**: 17 flags are on in `features_defaults.json` (`plan_no_truncate`, `adaptive_split`, `run_hygiene`,
+  `event_schema_version`, `think_profiles`, `stats_popup`, `stats_engine_sampler`, `mission_dependencies`,
+  `run_mission_from_card`, `queue_container`, `cli_engine_enabled`, `opencode_engine`, `opencode_blue_icon`,
+  `qa_agent_model_resolution`, `run_task_list_panel`, `mission_export`, `opencode_live_stream`); `glass_modern`,
+  `ops_tools` and `runner_engines` stay off. The pinned tests and fixtures follow (`ON_BY_DEFAULT`, `features_cases.json`,
+  `features_pinned.json`, `board_features_pinned.json`, `features_constants_pinned.txt`); the table is in
+  `ahawr-runner/docs/features-config.md`.
+
+Fixed bugs:
+
+- OpenCode speed: the header showed 11.7 tok/s while the steps showed 40-69, because prefill time was divided into the speed;
+  decode time now counts from the first token (`opencode_events._timed`), and the dashboard total uses the decode share
+  (`dashboard.html` `totals()`).
+- The run task-list panel (`board_task_list.js`, `dashboard.html`): a panel dragged out of the window could not be dragged back;
+  it did not come to the front on focus (its shell sat inside `#head`, whose `backdrop-filter` made it the containing block of
+  fixed children, so the shell is now moved to `<body>`); it stayed translucent when in use; and the list jumped to the top
+  on every repaint while scrolling. Tests: `board_task_list.test.js`, `panel_dom_stub.js`.
+- The Projects view dropped missions without a project key (`groupByProject` in `board_view_projects.js`).
+- The queue relaunched a failed mission with `retry_failed` every 5 minutes, and each run sent the same stored Worker report to
+  the Reviewer again (8 Opus reviews of `ahawr-dashboard-compact-cards-navigation`, 2026-12-06). The retry is now spent after
+  one launch: `queue_board.py spend-retry <mission>` clears the flag and `real_queue_board.sh` calls it when a board entry
+  ends `failed`. (Operator scripts, not in Git; the live workflow resuming a failed task at the Reviewer of the stored report
+  is still open, see the roadmap.)
+
+- The Reviewer of a failed task ran again on the stored Worker report at every relaunch. `Persist Reviewer State` and
+  `Prepare Workflow Failure Persistence` stored the reviewer run, session and status read BEFORE the review (an old run id,
+  a blank status) instead of the finished review, so `Resume Reviewer?` saw an unfinished run each time. The live-workflow
+  patch `data-tables/ops/reviewer_state_persist_patch.py` takes them from `Evaluate Reviewer` (same task index and attempt);
+  `launch_mission.sh` applies it at the next mission launch (checked on a fresh export of the live workflow and with a stub
+  run of the failure node).
+- OpenCode Worker runs ended at the first use of a scratch path: `/tmp/opencode`, the directory OpenCode tells the model to
+  use, was created by the image build as root and not writable, the model picked another `/tmp` path and OpenCode
+  auto-rejected it (`external_directory`), which ended the run with a half-written report (T007 of
+  `ahawr-dashboard-compact-cards-navigation`, three attempts). The `ahawr-runner/Dockerfile` makes it `1777`; the running
+  container was fixed with `chmod`.
+
+- The QA run failed before any check, so QA never showed in the runs: two scenarios of the mission export
+  (`qa/scenarios/mission-export-click.yaml`, `mission-export-toolbar.yaml`) carried the tag `export`, which `qa_runner.TAGS`
+  does not know, and the whole `qa run` ended with code 1 and no verdicts ("run printed no JSON verdicts"; the final QA of
+  `ahawr-dashboard-control-runtime` on 2026-12-06 was reported `failed`). The tag is removed; all 78 scenarios load.
+  Still open: QA runs only at the end of a mission, and a mission without a contract in `qa/contracts/` has no agent layer
+  (`qa_agent layer skipped`); per-task QA is the unplanned mission `ahawr-qa-task-trajectory`.
+
+Tests and tidy-up:
+
+- Tests that assumed "off by default" assert the explicit off state (`stats_popup`, `mission_dependencies`); the
+  stale assertions of three finished missions follow the code (`dashboard_hash.test.js` reads `Object.assign(S.filter, ...)`,
+  `run_task_list.test.js` and `dashboard_task_list.test.js` read the `tl-row-head` markup, `board_mission_groups.test.js`
+  checks only its own section of `glass.css`).
+- Removed `tests/test_queue_launcher.py`, `tests/test_mission_lint.py` and `tests/test_all_patches_constants_roles.py`: they tested
+  operator scripts that are no longer in `data-tables/ops`.
+- The working tree was cleaned of backups and scratch files (`*_backup.*`, `AHAWR_Workflow_backup.json`, `.reg_group_run*.txt`,
+  worker notes, diagnostics); `.claude/` is ignored.
+
+Documentation:
+
+- `README.md` rewritten: the Hermes-gateway era chapters (the Hermes-only workflow files, the TUI compression, installation
+  against Hermes) are gone, the install steps, the configuration, the layout, the documentation index and the Russian summary
+  describe the current stack. The kept material moved to `docs/design-notes.md` (constraints and workarounds,
+  troubleshooting, principles) and `docs/runner-and-retrieval.md` (Claude Code in the runner, the local Worker model,
+  retrieval). `ahawr-runner/README.md` has a current introduction.
+- `ahawr-runner/docs/features-config.md` (the flag table), `docs/opencode-engine.md` and `ahawr-runner/docs/opencode-engine.md` (the live
+  stream), `ahawr-runner/docs/task-list-panel.md` (the floating shell).
+- `docs/roadmap.json` is the source of `ROADMAP.md`, `docs/roadmap.html` and the two blocks of the README (`scripts/make_roadmap.py`):
+  the 1.5.000 phase was added, the OpenCode items moved out of "After 1.0.0".
+
+Checks: `node --test tests/*.test.js` (see the commit message for the final counts); `pytest` on the flag tests
+(`test_features_config.py`, `test_board_features_api.py`, `test_features_config_patch.py`) passes except
+`test_features_defaults_missing_or_malformed_file_raises_with_reason`, which fails on Windows paths before and after this change.
+
+## 2026-12-04 (1.5.000: the Glass Modern docs and the filter hash rules)
+
+Task T053: documentation only — a new section 12 in `ahawr-runner/docs/board-design.md` and this
+entry. No code, no version bump.
+
+- Glass Modern system: the token file `ahawr-runner/src/ahawr_runner/glass.css` (988 lines, 13
+  sections: theme-independent structure `:65`, light/auto base `:105`, auto dark `:169`, explicit
+  dark `:231`, explicit light `:292`, accessibility scopes `:297`, forced colors `:344`, filter
+  panel `:370`, mission groups `:594`, task list overlay `:676`, run page `:744`, Providers and
+  Control `:855`, Guards `:963`) is served after `board.css` at `dashboard.html:441`.
+- Filter panel semantics: `ahawr-runner/src/ahawr_runner/board_filters.js` reads the offered values
+  from `GET /api/board/filter-options` (`:23`), OR inside one field and AND across fields
+  (`runMatches:95`), and serializes the panel state into the URL hash with canonical field names
+  (`filterToHash:136`, `parseFilterHash:151`); the one legacy alias `session` folds into
+  `session_id` (`FILTER_FIELD_ALIASES:126`, `canonicalField:128`).
+- Mission grouping: `GROUP_MODES` `dashboard.html:662`, `groupRunsByMission` `:677`, the
+  "Unassigned" group last (`:901`), styled by the mission section `glass.css:594`.
+- Task List fix: the counters paint a native `<progress class="tl-progress">` instead of the div
+  with an inline `width: N%` (`board_task_list.js:209`), the head line appears in every panel state
+  (`:186-187`), and the panel stays gated by `run_task_list_panel` (`features_defaults.json:50`).
+- Export lineage: the resolver joins only on `mission_id`, `task_id`, `attempt`, `parent_run`,
+  `architect_run` with the bounds `MAX_GRAPH_DEPTH = 64` and `MAX_REVIEWER_CHAIN_DEPTH = 64`
+  (`mission_lineage.py:27-28`); the routes, schema, redaction and paging rules are section 11 of
+  `ahawr-runner/docs/board-design.md:454-607`.
+
+Checks: documentation only, no code touched: `git diff --check` (exit 0, no whitespace errors);
+every quoted line number above was re-checked with `grep -n` against the working files.
+
+## 2026-12-03 (1.5.000: the export lineage docs and the test coverage matrix)
+
+Task T044: documentation only — the export-lineage section and the test coverage matrix in
+`ahawr-runner/docs/dashboard-tab-registry.md`, and this entry. No code, no version bump: the
+feature set this release carries bumps `1.4.600` → `1.5.000` (`pyproject.toml:7`, the version
+line above).
+
+- Unified dashboard: one shell, five panes — tab bar `dashboard.html:425`, Guards and Control
+  appended at `dashboard.html:1651` and `:1743`, the single `TAB` variable at `:1585` and
+  `setTab` at `:1587`, the hash as the tab state at `:1609`; the registry's tab table
+  (`docs/dashboard-tab-registry.md:10-16`) is the single place that lists them.
+- Filters: queue redraw guard `board_queue.js:154` `QUEUE_REDRAW_GUARD_LIMIT = 3` and
+  `parseQueueHash` at `:158`; forward guard `dashboard.html:1913` `HASH_FORWARD_GUARD_LIMIT = 3`
+  with its re-entry flag at `:1914`; mission grouping `GROUP_MODES` `dashboard.html:648`,
+  `selectedCount` `:655`, `groupRunsByMission` `:663`.
+- Task List: shell markup `dashboard.html:365`, CSS block `board.css:689-720` (panel at `:695`,
+  sync dots `:710-717`, status chips `:720`); fetch and render in `board_task_list.js`
+  (`fetchTaskList:87`, `rowHTML:124`, `headerHTML:178`, the bounded poll `schedulePoll:328`);
+  gated by the `run_task_list_panel` flag (`features_defaults.json:50`).
+- Export: `api.py:722` `GET /api/export/mission/{run_id}` (JSON, plus the `continuation` block)
+  and `api.py:747` (Markdown); board entry points `board_api.py:2284` (GET) and `:2306` (POST),
+  gated by `MISSION_EXPORT_FLAG` (`board_api.py:125`); schema, paging and redaction in
+  `mission_export.py` (`SCHEMA_VERSION = 1` `:36`, `MAX_EVENT_PAGES = 200` `:38`,
+  `EVENT_PAGE_DELAY_SECONDS = 0.5` `:39`, `SECRET_REDACTIONS` `:58-66`, cursor paging `:139-168`,
+  events manifest `:355-386`, document assembly `:430-481`); the lineage layer in `export.py`
+  (`build_lineage_mission_export:493-557`, Markdown render `:745-756` and `:759-789`); the join
+  keys and depth bounds in `mission_lineage.py` (`resolve_mission_lineage:260-336`,
+  `MAX_GRAPH_DEPTH = 64` `:27`).
+
+Checks: `python -m pytest tests/test_export.py tests/test_mission_export.py
+tests/test_mission_lineage.py -q --no-cov` (86 passed), `node --test
+tests/board_mission_exports_stay.test.js` (1 pass, 0 fail), `python -m ruff check
+src/ahawr_runner/export.py src/ahawr_runner/mission_export.py src/ahawr_runner/mission_lineage.py`
+(All checks passed!), `python -m mypy` on the same three modules (no issues),
+`git diff --check` (exit 0, no whitespace errors).
+
+## 2026-12-03 (1.5.000: the panel head line, its sync word, and the glass panel surface)
+
+Task T036: the compact floating Task List panel markup and its Glass Modern styling, no version bump
+(the panel still ships only behind the `run_task_list_panel` flag, which stays off by default).
+
+- `ahawr-runner/src/ahawr_runner/board_task_list.js:159-166`: `SYNC_KEYS` and `syncHTML` paint one
+  short sync word per payload state (`Synced`, `Syncing…`, `No task source`, `Sync failed`), with a
+  dot whose colour comes from the state class; an unknown state falls back to the ready word.
+- `ahawr-runner/src/ahawr_runner/board_task_list.js:186-187`: one `<div class="tl-head">` head line
+  (the `<h2 class="tl-panel-title">Task list</h2>` title plus the tools: sync word, fold, close) is
+  emitted in every state, so the panel is titled, foldable and dismissable before any rows exist.
+- `ahawr-runner/src/ahawr_runner/board_task_list.js:209`: the counters now fill a native
+  `<progress class="tl-progress" value="…" max="…" aria-label="Task progress">` instead of a div with
+  an inline `width: N%`, which is the last inline style in the panel markup
+  (`grep -c 'style="' board_task_list.js`: 1 before, 0 after).
+- `ahawr-runner/src/ahawr_runner/board.css:695-717, 742-745`: the panel takes the glass surface, ink,
+  border and radius tokens and the head/sync rules; `.tl-progressfill` is gone and the native bar is
+  styled through `appearance: none` plus the `::-webkit-progress-*` / `::-moz-progress-bar` pseudo
+  elements. The floating placement (`:764`) and the mobile block (`:780`) keep their old geometry.
+- `ahawr-runner/src/ahawr_runner/dashboard.html:365-436`: the mirrored panel rules take the same glass
+  tokens with the old values as fallbacks, so the dashboard page still renders correctly without
+  `board.css`.
+- New keys `run_task_list_title`, `run_task_list_sync_ready`, `run_task_list_sync_loading`,
+  `run_task_list_sync_unsupported`, `run_task_list_sync_error` in `board_i18n_en.json`,
+  `board_i18n_ru.json` and `BUNDLED_EN` of `board_i18n.js`.
+- `ahawr-runner/tests/board_task_list.test.js` (36 checks, 30 before): new pins for "no inline
+  `style=`/`onclick=`/inline `<script>` in the marker block", the head line emitted exactly once per
+  paint, the sync key parity in all three tables, and the native progress markup with its CSS and
+  mirror selectors.
+- `ahawr-runner/qa/scenarios/run_task_list_states.yaml`: the title, the ready sync word and the
+  completion line are pinned as served i18n key values (the panel cannot be painted in the QA stack
+  without a run), and the empty page now asserts the head texts are absent.
+
+Checks: `node --test ahawr-runner/tests/board_task_list.test.js` (36 pass, 0 fail),
+`node --test ahawr-runner/tests/run_task_list.test.js` (64 pass, 0 fail),
+`node --test ahawr-runner/tests/dashboard_task_list.test.js` (pass after three stale literal pins were
+matched to the current source), `node --test ahawr-runner/tests/board_i18n.test.js` and
+`node --test ahawr-runner/tests/board_i18n_ui.test.js` (pass), `git diff --check` clean.
+
+Task T022: one set behind the rows and the totals of `GET /api/board/runs/{run_id}/task-list`, no version bump.
+
+- `ahawr-runner/src/ahawr_runner/board_api.py:1805`: `"tasks"` is now
+  `[entity.model_dump() for entity in entities]`, the output of `_panel_task_entities`
+  (`board_api.py:1744-1762`), instead of one flat row per provider event — a task id reported
+  by two events reaches the rows and the counters once (`docs/task-list-panel.md` section 2).
+  The docstring at `board_api.py:1763-1771` states the rule; `completed_count` and `total_count`
+  (`board_api.py:1801-1808`) already counted that set.
+- The states of a failed read and of an engine with no task source were already distinguishable
+  by the `state` key (`board_api.py:1782-1792`); the new tests pin that they carry no rows and no
+  totals, so an empty success cannot hide an unreadable log.
+- New `ahawr-runner/tests/test_task_api.py` (5 tests): the dedup fixture replayed twice lists four
+  task ids and not eight rows; a task id named twice gives two entity rows and not four; the ready
+  payload equals `_panel_task_entities` row for row; a failed read answers `state: "error"`;
+  `hermes` answers `state: "unsupported"`.
+- `ahawr-runner/tests/test_board_api.py:3202-3267`: the two characterization tests of the old
+  raw-row payload are re-pinned to the entity rows (confirmed tasks first, unknown id-less rows
+  counted only in the total).
+
+Checks: `pytest tests/test_task_api.py -q --no-cov` (5 passed), `pytest tests/test_board_api.py -k TestRunTaskListPanel` (23 passed),
+`pytest tests/test_task_list.py tests/test_task_list_adapters.py` (91 passed), `node --test tests/board_task_list.test.js` (28 passed),
+`ruff check` clean on `board_api.py`, `test_board_api.py`, `test_task_api.py`; mypy counts for the touched files unchanged (16 and 184).
+
+## 2026-12-03 (1.5.000: the panel paints the route's entities, it folds them no more)
+
+Task T023: the renderer consumes the canonical payload rows, no version bump.
+
+- `ahawr-runner/src/ahawr_runner/board_task_list.js`: the renderer-side fold `uniqueRows`
+  (the old `:98-107`) is gone; `rowsHTML` `:191` maps `p.tasks` entity by entity (`:195`) and
+  `hasRecords` `:99` counts that array. The visible `X of Y completed` line is filled from
+  the payload counters alone (`headerHTML` `:158-187`, fill at `:182-183`), so painted rows and totals
+  can no longer disagree — the text the QA scenario T043 reads.
+- Tests: `board_task_list.test.js` now feeds the route's folded entities in `tasks` (the
+  payload shape of T022), pins that no `uniqueRows`/`byTaskId` fold remains in the script,
+  and pins three rows for three entities with `1 of 3 completed · 33%` from the counters;
+  `dashboard_task_list.test.js` re-pins the two checks that demanded the fold;
+  `run_task_list.test.js` feeds the one-entity-per-task payloads the route now builds.
+- `ahawr-runner/docs/dashboard-tab-registry.md:180`: render step 7 drops "dedups the rows
+  once more" and points to the new line numbers.
+
+Checks: `node --test tests/board_task_list.test.js` (30 passed, 0 failed),
+`node --test tests/run_task_list.test.js` (64 passed, 0 failed),
+`node --test tests/dashboard_task_list.test.js` (all wiring checks ok).
+
+## 2026-12-02 (1.5.000: the docs of the mission export, its routes, its button and the flag that gates them)
+
+Task T048: documentation only — the new section 11 of `ahawr-runner/docs/board-design.md`, the
+export-contract section of `ahawr-runner/docs/qa-agent.md`, this entry. No code, no version bump.
+
+- Part 3 mounted the mission export routes: `GET /api/export/mission/{run_id}` and
+  `GET /api/export/mission/{run_id}/markdown` (`ahawr-runner/src/ahawr_runner/api.py:701,726`),
+  `GET` and `POST /api/board/missions/{mission_id}/export` (`board_api.py:2283,2305`). All four are
+  gated per mission by the `mission_export` flag (`board_api.py:125`) and answer the 404 of "a path
+  nothing mounted" when the flag is off (`board_api.py:460-464`), so with the flag off the board
+  behaves byte-for-byte as before the routes.
+- The new UI action: the "Export full mission" button `id="run-export-mission"` in the run head
+  (`dashboard.html:1321`), reached by the `#head` listener (`dashboard.html:1109-1113`) and issuing
+  exactly one GET (`dashboard.html:1152-1157`). The label key `run_export_mission_label` is in
+  `board_i18n_en.json:176`, `board_i18n_ru.json:176` and `BUNDLED_EN` of `board_i18n.js:834-835`.
+- What the document is: `build_mission_export` (`mission_export.py:430-439`) writes
+  `schema_version` (`SCHEMA_VERSION = 1`, `:36`), `mission_root`, `plan`, `runs`,
+  `unresolved_runs`, `events_manifest`, `completeness` (`:470-480`); the run-keyed routes add
+  `continuation` on top (`api.py:414-422`). The join keys are the refs the dispatcher stores with the
+  run (`mission_id`, `task_id`, `attempt`, `parent_run`, `architect_run`, `runs.py:227,230,232`),
+  never a session, a provider, a cwd or a title (`mission_lineage.py:3-8`).
+- Redaction happens before the builder reads a payload: seven patterns of `SECRET_REDACTIONS`
+  (`mission_export.py:58-66`) replace the secret part with `[REDACTED]` (`provider_secrets.py:23`),
+  counted per run and in total.
+- Paging: `run_page` (`mission_export.py:139-168`) orders newest first and continues by the
+  `created_at|run_id` cursor instead of cutting a long history; `read_event_pages` stops at the end
+  of a stream, at `MAX_EVENT_PAGES = 200` (`:38`) or at a failed page, and each stop is named in the
+  manifest's reason.
+- Backward compatibility: `GET /api/runs/{run_id}/export` and `GET /api/sessions/{session_id}/export`
+  keep their URLs and shapes (`dashboard.py:659-664,666-671`); the run head keeps its single-run
+  label and its two links (`dashboard.html:1319`) beside the new button.
+- Open discrepancy, not decided here: `features_defaults.json:53-55` of the working copy carries
+  `"mission_export": {"enabled": true}` (git HEAD has no such key), while
+  `docs/dashboard-tab-registry.md:175` and `tests/test_board_api.py:3567,3691-3699` record it as
+  off; `python -m pytest tests/test_board_api.py -k test_shipped_default_is_off -q --no-cov` fails
+  with `assert 200 == 404` at `tests/test_board_api.py:3699`.
+
+## 2026-12-01 (1.5.000: the filter hash reloads the queue view, and both hashchange handlers name their loop guard)
+
+Task T018: the filter/grouping hash round trip in `ahawr-runner/src/ahawr_runner/board_queue.js` and the
+forward handler of `ahawr-runner/src/ahawr_runner/dashboard.html`, no version bump.
+
+- The queue side of the hash: `parseQueueHash` (`board_queue.js:158-176`) reads the filter fields the
+  queue can answer on, `QUEUE_FILTER_FIELDS` (`:149`, `mission` only), and returns no filter for
+  `#board`, `#board/<id>`, `#board/<id>/<task>` and garbage; the runs fields (`status`, `role`,
+  `provider`, `model`, `cwd`), the `group=` mode and `from=` stay out of the queue filter. shortcut:
+  this parse mirrors `dashboard.html`'s `parseFilter`; upgrade when a shared parser module
+  (`board_logic.js`) exists, so the two copies cannot drift.
+- `renderQueue(data, filter = null)` (`board_queue.js:183`) and `render(data, filter = null)` (`:216`)
+  draw only the missions the `mission` values name; with no filter the markup is byte-for-byte the old
+  one (pinned by `BQ.renderQueue(data, null) === html`). `BoardQueue` caches the loaded data in
+  `lastQueueData` and re-renders with the same filter (`:252-276`).
+- `onQueueHashChange` (`board_queue.js:288-295`) redraws the queue for a forwarded filter hash and
+  `stopPropagation()` before `board.js`'s `route()` reports it as an unrecognized hash; `#board...`
+  hashes still reach `route()`. The guard constant `QUEUE_REDRAW_GUARD_LIMIT` (`:154`) bounds redraws of
+  one identical hash through `queueRedrawAllowed` (`:299-308`).
+- The shell's forward: `HASH_FORWARD_GUARD_LIMIT` (`dashboard.html:1822`) plus the re-entry flag
+  `forwarding` (`:1823`, `:1829`, cleared in the `finally` at `:1840`) and the `forwardAttempts` counter
+  (`:1825`, bounded at `:1833`, raised at `:1836`), next to the existing
+  `view.location.hash !== location.hash` compare.
+- Tests: `tests/board_queue.test.js:131-162` (documented hash, repeated values, board paths, percent
+  escapes, the filtered markup, the guard sequence `true,true,true,false,false`);
+  `tests/dashboard_hash.test.js:555-611` (the written hash reloads to the same chips, grouping and run;
+  the load path rehydrates `S.filter`, `S.group` and `BACK`; the deep link and the back target survive a
+  reload; the forward handler names its guard).
+
+## 2026-12-01 (1.5.000: the runs filter counts its selected chips and the list groups by mission)
+
+Task T017: the filter UI of the run list in `ahawr-runner/src/ahawr_runner/dashboard.html`, no version
+bump.
+
+- The tag row prints the active count before the chips: `selectedCount` (`dashboard.html:634`) totals
+  the values of every field and `renderTags` (`dashboard.html:1022`) paints
+  `<span class="tag selcount">N selected</span>` (`dashboard.html:1027`) ahead of the per-value chips,
+  so the per-value `✕` (`dashboard.html:1036`) and the "clear all" button (`dashboard.html:1039`) stay
+  contiguous in the text the QA scenarios of T043 read. The count chip is not a removable chip: it
+  carries no `data-field`.
+- The grouping toggle: `#grouprow` (`dashboard.html:432`) holds one button per mode of `GROUP_MODES`
+  (`recent`, `mission`), painted by `renderGroupRow` (`dashboard.html:874-883`) with `aria-pressed`,
+  and a `mission map unavailable` note while the board store answers 503. The mode travels in the hash
+  as `group=mission` only when it differs from `recent` (`writeUrl`, `dashboard.html:763-765`), is read
+  back by `parseRunsHash` (`dashboard.html:669`) and never reaches the run filter or the query.
+- Mission grouping: `groupRunsByMission` (`dashboard.html:642-660`) keys the groups by the canonical
+  `mission_id`, keeps the newest-first order inside each group, and puts the runs with no mission in
+  the last group, labelled `Unassigned`. The run-to-mission map comes from the live states of the
+  missions (`loadMissionMap`, `dashboard.html:888-912`); shortcut: only the run ids a live state still
+  names get a mission, the older runs of a mission show under `Unassigned`; upgrade when a run record
+  carries `mission_id`. The two reads are bounded by `MISSION_MAP_TTL_MS` (60 s,
+  `dashboard.html:887`).
+- i18n: `dashboard.filter.selected`, `dashboard.group.recent`, `dashboard.group.mission`,
+  `dashboard.group.unassigned` in `board_i18n_en.json`, `board_i18n_ru.json` (line 58) and
+  `BUNDLED_EN` of `board_i18n.js` (`:694-697`).
+- Tests: `tests/dashboard_hash.test.js` now pins the count chip and its change on removal (`:506-516`),
+  the mode round trip through the hash (`:518-548`), mission_id keying with the orphan group last
+  (`:550-564`) and the toggle markup (`:566-575`); the four hash-shape asserts expect `group: "recent"`.
+
+## 2026-11-30 (1.5.000: status normalization reads one confirmed mapping table)
+
+Task T016: confirmed status normalization in `ahawr-runner/src/ahawr_runner/task_list.py`, no version
+bump.
+
+- One named constant replaces the scattered literals: `_CONFIRMED_STATUS_BY_RAW` (`task_list.py:55-63`)
+  holds every raw provider word and the engines whose own fixture or tool schema confirms it, in place
+  of the four per-provider dicts, the engine-spelling table and the derived merged table. `success`
+  reaches `completed` only for `cli` and `opencode` (the OpenCode ToolPart state, `opencode_events.py:59`);
+  `canceled` is the US spelling providers also write; no entry names `done`, `closed`, `finished`,
+  `resolved`, `archived`, `parked`, `interrupted`, `failed` or `error`.
+- `normalize_status` (`task_list.py:121-138`) looks the trimmed, lowercased word up in that constant:
+  a word with no entry is `unknown`, and so is a word the entry does not name for the row's engine, with
+  `_PANEL_ENGINES` (`task_list.py:70-72`) naming the six engine spellings the mapping is keyed by. A row
+  with no engine key or an engine the panel does not know falls back to every confirmed word.
+- An unconfirmed value is visible in the payload rather than dropped: `raw_status` keeps the provider's
+  word even when `status` is `unknown` (`task_list.py:177-178`), and `completed_count` counts entities
+  whose canonical status is `completed` (`board_api.py:1706-1707`), so no `cancelled`, `blocked`,
+  `failed` or unconfirmed `closed`/`finished` row lands in it.
+- Tests: `test_confirmed_mapping_is_one_named_constant_with_no_unconfirmed_word`
+  (`tests/test_task_list.py:53-79`) and `test_unconfirmed_status_stays_visible_in_the_row_and_not_dropped`
+  (`:82-92`); `tests/test_task_list_adapters.py` docstrings now name the constant instead of a
+  per-provider table.
+
+## 2026-11-30 (1.5.000: the Claude task adapter folds create, result and update into one row)
+
+Task T013: task correlation in `ahawr-runner/src/ahawr_runner/task_list_adapters.py`, no version bump.
+
+- The confirmed Claude tool-result line `Task #<id> created successfully: <subject>` is read for the
+  task id only (`_confirmed_task_records`, `task_list_adapters.py:164`; regex `_TASK_ID_CONFIRMATION_RE`
+  `:70`; bound `_PROSE_SCAN_MAX_CHARS` 200 characters `:73`): the row the tool call opened is re-keyed to
+  that id, so a later `TaskUpdate` carrying a different call id folds into the same row. The subject and
+  any status-like word on the line are ignored, so prose still supplies no status.
+- A line that confirms no id leaves the row on the tool-call key: `task_id` null, `status` `unknown`
+  (the rule of `docs/task-list-panel.md` section 1, documented in the comment at
+  `task_list_adapters.py:370-373`).
+- Re-processing one stream answers the same rows: a tool call read twice folds into the row it already
+  opened (`opened` map in `_merge_record`, `task_list_adapters.py:214`, `:232-236`, `:251`).
+- Tests: `tests/test_task_list_adapters.py:73-179` pin the confirmed shape, the create/result/update
+  merge, the no-status case, the unknown-id row and the duplicate-delivery idempotency.
+- Malformed and truncated artifacts answer with a reason, not with rows: a payload that looks like JSON
+  but stops mid-structure raises `ValueError("truncated task-list payload: …")`
+  (`task_list_adapters.py:179-182`, the shape check `_JSON_SHAPED_PREFIX` `:82`), a Claude transcript
+  line cut mid-JSON raises `Claude transcript <path>: line <N> is not valid JSON` (`:448-450`), and cut
+  Codex plan entries raise `truncated Codex plan entries` (`:509-511`). The panel route maps the raise to
+  the `error` state with the reason (`board_api.py:1683`), never to an empty list.
+- Cancelled and deleted tasks keep a row instead of vanishing: the gateway verbs `task.cancelled` and
+  `task.deleted` are task event names (`task_list_adapters.py:109-110`), and where the record carries no
+  status word the verb states it (`_HERMES_VERB_STATUS_WORDS` `:121`, `_hermes_event_status_word`
+  `:628-636`). `cancelled`, `canceled` and `deleted` are already confirmed statuses in
+  `_CONFIRMED_STATUS_BY_RAW` (`task_list.py:55-64`), so the counters skip them
+  (`_PANEL_UNCOUNTED_STATUSES`, `board_api.py:1592`) while the card still shows the task. Dependencies,
+  owner and a blocked reason of the record survive as provider data (`provider_fields`,
+  `task_list.py:119`).
+- Event kinds the adapter does not read are skipped with a logged reason through
+  `log = logging.getLogger(__name__)` (`task_list_adapters.py:55`): not-an-object `:384`, `:566`, `:703`,
+  `:752`; no task record `:389`, `:590`, `:708`, `:765`; a tool that is not a task tool `:399`, `:668`.
+- Tests for this part: `tests/test_task_list_adapters.py:616`, `:627`, `:645`, `:683`, `:798`, `:811`,
+  `:1072`, `:1098`, `:1284`. The fixtures gained a cancelled Claude task (`T7`, with its dependency and
+  owner) and a deleted Hermes task (`H8`), so `tests/test_task_list.py:619-650` pins the nine Hermes rows
+  and the eight counted entities, and `tests/test_board_api.py:3330` pins the error state on a truncated
+  tail.
+
+## 2026-11-29 (1.5.000: an OpenCode run is dispatched by the cli engine with its own per-run config)
+
+Task T035: the OpenCode engine change — dispatch, gates, provider reuse, per-run config cleanup — no version
+bump (`pyproject.toml` and `api.py` stay where they are).
+
+- Dispatch: `_run_engine` (`runs.py:431-466`) resolves the engine from the template row the provider rides and
+  checks it against the registry: an unregistered engine is refused with `engine_not_registered`
+  (`runs.py:454`, `:462`), a closed gate with `engine_disabled` (`runs.py:466`), never with a silent claude
+  re-bind; the run executes through `CliEngine.execute` (`runs.py:660`, `cli_engine.py:145`) and stops through
+  `CliEngine.cancel` (`cli_engine.py:275`): SIGTERM, the grace period, then the group kill bounded by
+  `KILL_WAIT_SECONDS = 3` (`cli_engine.py:76`).
+- Gates: `cli_engine_enabled` and `opencode_engine` ship off (`features_defaults.json:38`, `:41`);
+  `require_engine_gate` (`cli_engine_spec.py:78`) refuses a closed gate naming the flag, and the OpenCode gate
+  opens only when its own flag and the cli engine it rides on are both on (`cli_engine_spec.py:68`, `:73`);
+  the `opencode` and `opencodestrata` template rows are offered only while the flag is on
+  (`provider_registry.py:74-80`); the truth table of the two gates is documented in
+  `ahawr-runner/docs/opencode-cli.md`.
+- Provider reuse: OpenCode runs on the existing provider rows, the engine identity comes from the template row
+  (`provider_registry.py:36-42`), no new provider record and no new column are added.
+- Per-run config cleanup: each run builds its own `opencode.json` in a directory keyed by the run id
+  (`opencode_config.py:31`, file mode `0600` at `:22`) before the first command (`cli_engine.py:440`) and
+  points the child at it with `OPENCODE_CONFIG` (`cli_engine.py:64`); the API key reaches the child only as
+  the name of the variable that holds it (`opencode_config.py:62`), the logged command line carries
+  `REDACTED_VALUE` placeholders (`cli_engine.py:67`, `:450`); the directory is removed in the engine's
+  `finally` on every exit path and is safe to call twice (`cli_engine.py:268-273`,
+  `cleanup_opencode_config` at `opencode_config.py:77`).
+- Pin: the runner image installs OpenCode only when built with `--build-arg OPENCODE_VERSION=1.19.6`
+  (`ahawr-runner/Dockerfile:20`, the conditional install at `:38`); the rebuild is an operator step through
+  `POST /v1/host-actions` (`ahawr-runner/docs/opencode-engine.md`).
+- Version: `ahawr-runner/pyproject.toml` and `api.py` are not changed; the release bump stays the operator's
+  step.
+
+## 2026-11-29 (1.5.000: cooldown событий, пакетный endpoint для run-ids, счётчики и лимиты пути статистики)
+
+Задача T026: cooldown для событий, пакетный endpoint, счётчики и лимиты пути статистики, без повышения
+версии (`pyproject.toml` и `api.py` остаются как есть).
+
+- **Cooldown событий.** `EVENT_COOLDOWN_SECONDS = 4.0` (`remote_manager.py:46`): внутри этого окна тёплый
+  кэш событий активной run отвечает без HTTP; значение зажато между `EVENT_COOLDOWN_MIN_SECONDS = 1.0`
+  и `EVENT_COOLDOWN_MAX_SECONDS = 60.0` (`remote_manager.py:47-48`, зажим `:279-280`).
+- **Пакетный endpoint.** `POST /v1/runs/batch` монтируется только при включённом флаге (`api.py:537-538`);
+  гейт `run_stats_batch` по умолчанию выключен (`Settings.run_stats_batch: bool = False` — `config.py:860`,
+  и из environment-ключа `RUN_STATS_BATCH_ENV` (`config.py:692-698`): при выключенном флаге маршрут не
+  монтируется вовсе, а статистика читает каждую run по одной, ровно как раньше (`mission_stats.py:107-127`).
+- **Лимиты.** Тело пакетного вызова — не более `BATCH_ROUTE_IDS_MAX = 200` id (`api.py:65`, `BatchRunBody`
+  `api.py:132-138`), большее отсекается на валидации, не обрезается; dashboard отправляет куски по
+  200 id (`BATCH_CHUNK_IDS_MAX = 200`, `remote_manager.py:50`); slice на стороне runner — не более
+  `BATCH_RUN_IDS_MAX = 2000` id, большее даёт `too_many_ids` 400 (`runs.py:64`, проверка `:1275-1277`);
+  ответ 404 кэшируется на
+  `NOT_FOUND_TTL_SECONDS = 10.0` (`remote_manager.py:43`).
+- **Счётчики.** `_stats_diagnostics` (`mission_stats.py:21-29`, accessor `stats_diagnostics()` `:32-34`):
+  ключи `stats_snapshots`, `stats_ids_requested`, `stats_slices`, `stats_max_slice_ids`, `stats_missing_ids`,
+  `stats_event_reads`; счётчики менеджера `DIAGNOSTIC_KEYS` (`remote_manager.py:54-63`): `batch_calls`,
+  `batch_ids_posted`, `batch_cache_hits`, `batch_negative_skips`, `batch_missing_ids`, `batch_max_ids`,
+  `event_fetches`, `event_refresh_skips`, `event_status_rechecks`. Это только счётчики, без run-ид,
+  промптов и секретов: снимок не может расти от числа runs.
+- Версия: `ahawr-runner/pyproject.toml` и `api.py` не изменены; повышение версии остаётся шагом оператора.
+
+## 2026-11-29 (1.5.000: the mission and task stats read one shared snapshot and answer from caches)
+
+Task T027: the statistics and caching work, no version bump (`pyproject.toml` and `api.py` stay
+where they are).
+
+- One `StatsSnapshot` per mission card (`mission_stats.py:45-60`): the linked run ids are expanded
+  once (the worker sessions' compaction runs added), every run record and event log read once, and
+  `token_totals` and `stats_for_runs` take it as a parameter (`mission_stats.py:64-69, 87-94`)
+  instead of each building its own: the two figure helpers without a snapshot made 14 `get_run`
+  and 8 event reads, with the shared snapshot they make none.
+- The card route builds the card once (`board_stats.py:318`) and stores it in `_STATS_CACHE`
+  (`board_stats.py:396`) stamped together with the `_SUMMARY_CACHE` figures, so both expire in one
+  window (`SUMMARY_TTL_LIVE = 15.0` while the mission runs, `SUMMARY_TTL_FINISHED = 21600.0` once
+  finished, `board_stats.py:386-387`); whichever route fills first answers the other
+  (`board_api.py:2490-2521`) and the figures come from `_figures_from_card` (`board_stats.py:399-415`)
+  derived from that card with no reads.
+- `_TASK_STATS_CACHE` keyed by `(mission_id, task_key)` (`board_api.py:113`):
+  `TASK_STATS_TTL_ACTIVE_SECONDS = 15.0`, `TASK_STATS_TTL_FINISHED_SECONDS = 21600.0`
+  (`board_api.py:115-117`); every put is under `_TASK_STATS_LOCK` and prunes to
+  `TASK_STATS_CACHE_MAX_ENTRIES = 300` (expired entries first, then the oldest)
+  (`board_api.py:120-144`). The project figures have their own `_PROJECT_STATS_CACHE`
+  (`board_api.py:892`).
+- `task_stats` reads the task event rows once and feeds the same snapshot to the per-attempt times
+  (`board_stats.py:532-547`); `_run_seconds` and `_thinking_split` consume the records the caller
+  already loaded (`board_stats.py:79, 116-118`).
+- The fetch counts are pinned by tests: the `_counted_fetches` helper (`test_board_stats.py:155`)
+  and `test_the_card_reads_each_run_and_event_log_once` (`:347`),
+  `test_the_shared_snapshot_stops_the_figures_from_refetching` (`:375`),
+  `test_task_stats_fetches_the_runs_through_the_snapshot` (`:755`),
+  `test_the_task_figures_fetch_each_run_and_event_log_once` (`:795`); in `test_mission_stats.py`,
+  `test_snapshot_expands_and_reads_each_run_once` (`:563`) and
+  `test_snapshot_matches_the_no_snapshot_call` (`:600`).
+- New doc `ahawr-runner/docs/runner-stats-performance.md`: the request flow, every cache key, TTL
+  and bound (`CACHE_RUNS = 400`, `SESSION_LIST_TTL_SECONDS = 10.0`, `NOT_FOUND_TTL_SECONDS = 10.0`,
+  the event cursor and the `STATUS_RECHECK_SECONDS = 60.0` status re-check), the invalidation rules
+  and the before/after request counts, each one an assertion that ran.
+- Version: `ahawr-runner/pyproject.toml` and `api.py` are not changed (outside the files of this
+  task); the rule for new functions (middle number rises) gives `1.5.000` → `1.6.000` as the next
+  heading number, the bump being the operator's step.
+
+## 2026-11-27 (1.5.000: the run task-list panel documented in task-list-panel.md)
+
+Task T039: documentation of the shipped panel, no version bump (`pyproject.toml` and `api.py` stay
+where they are).
+
+- The panel is gated by the default-off flag `run_task_list_panel` (`config.py:66`): the runner
+  config default is `run_task_list_panel: bool = False` (`config.py:794`) and
+  `CLAUDE_RUNNER_RUN_TASK_LIST_PANEL` defaults false (`config.py:968`), so the task tools
+  `TaskCreate`, `TaskGet`, `TaskList`, `TaskUpdate` (`config.py:68-73`) reach a run only when the flag
+  is on. The board reads the same key from `features_json` merged over `features_defaults.json`
+  (`features_config.py:120-130`), which ships `"run_task_list_panel": {"enabled": true}`
+  (`features_defaults.json:50`) so a board turns it on from its own settings. With the flag off the
+  dashboard strips the panel markup block (`dashboard.py:142-145`, applied at `dashboard.py:326`),
+  `GET /api/board/runs/{run_id}/task-list` answers 404 as if it were not mounted
+  (`board_api.py:2552`, the check at `2563-2564`), and the page and the views answer byte-for-byte as
+  before.
+- Supported engines: claude reads its own task-tool events and session transcript; `codex`, `hermes`
+  and `cli` have adapters (`_PANEL_ADAPTERS`, `board_api.py:1533`, aliases in `:1542`). Codex yields
+  rows only when a plan item with entries is confirmed, hermes reports no per-task rows and OpenCode
+  has no confirmed task event type (`_OPENCODE_TASK_EVENT_TYPES` empty,
+  `task_list_adapters.py:90-98`): those engines are declared **unsupported** rather than guessed.
+- The panel is in one of five states - `loading`, `empty`, `unsupported`, `error`, `ready` - decided
+  in the precedence order error > unsupported > empty (`_run_task_list_payload`,
+  `board_api.py:1602-1644`), each with its own text. A raw provider status the mapping table does not
+  name is `unknown` and is never mapped to `completed` (`task_list.py:55-63`, the constant
+  `_CONFIRMED_STATUS_BY_RAW`); `cancelled` and
+  `deleted` count in neither the progress nor the total (`_PANEL_UNCOUNTED_STATUSES`,
+  `board_api.py:1549`).
+- The data is read-only and never part of the run: the route reads the run row and the event log and
+  writes nothing (`board_api.py:1581-1644`), no run-completion path consults it, and a run that
+  finishes empty, unsupported or with a failed read is still a finished run. A finished run is
+  answered from the payload saved at its first read (`_PANEL_FINAL_CACHE`,
+  `PANEL_FINAL_CACHE_MAX_RUNS` 400, `board_api.py:1562`, cleared whole at `2590-2593`).
+- Bounds the docs now name: `POLL_SECONDS` 3 s and `MAX_POLLS` 60 polls (`board_task_list.js:13-14`),
+  one poll timer cleared when the panel closes (`:188-202`), live rows riding the dashboard's own
+  run-poll cycle rather than a timer of the panel, titles clipped like event text
+  (`MAX_TEXT` 20 000, `events.py:24`).
+- Task T015, one row per task: the panel prints the deduped entities (`uniqueRows`,
+  `board_task_list.js:80-89`, the same last-wins rule as `_panel_task_entities`,
+  `board_api.py:1645-1661`) numbered `Task N`, with the `✓` marker and the `tl-completed` class only
+  for status `completed`, and the header `X of Y completed · N%` filled from the payload counters
+  (`progressPercent`, `board_task_list.js:100-105`). The panel surfaces itself once per run selection
+  when the flag is on and the payload carries rows (`autoShow`, `:287-293`); a panel the operator
+  closed for that run stays closed (`closePanel`, `:196`).
+
+## 2026-11-24 (1.5.000: the engine-registry contract documented in board-ops.md)
+
+Task T019: documentation only, no behaviour changes.
+
+- `ahawr-runner/docs/board-ops.md` "Engine registry (Runner-owned)" names the exact route the
+  dashboard reads (`GET /v1/providers` through the `RunnerSource` built in `dashboard.py:193-194`,
+  with the runner's `Authorization: Bearer <runner_api_key>` header, `sources.py:107`, validated in
+  `authorize`, `api.py:386-391`), states that the browser never receives the route or the key, and
+  carries the TTL cache (`ENGINES_CACHE_TTL_SECONDS` = 10 s, `_runner_engines` `board_providers_api.py:541-558`,
+  uncached save `_save_engines` `:561-574`) and the bounded-retry 503 contract with the stable field
+  `engine_registry_error` (`_on_engine_registry_error` `:577-593`). Stale line refs of the section
+  (`api.py:519-527`, `board_providers_api.py:485-526/529-546/549-562`) are updated to the current lines.
+
+## 2026-11-24 (1.5.000: the QA agent names the provider and model of its role)
+
+- The QA agent run names the provider and model of the resolved `qa_agent` role: `_agent_config`
+  (`qa_agent_run.py:98-134`) reads `provider`, `model` and `model_spec` from
+  `GET /v1/qa/agent-fallbacks?mission_id=...` and `run_agent` (`:73-83`) puts them in the
+  `POST /v1/runs` body instead of leaving them to the runner's implicit role resolution or
+  `default_model`; the fallback retries (`:87-92`) name provider and model too.
+- A missing or invalid QA config raises the controlled `QaAgentConfigError` (`qa_agent_run.py:38-41`),
+  raised by `_agent_config` (`:104-123`) for a failed config request, an answer that is not an object,
+  an empty provider or model, or a model spec not written as `provider/model`; `run_agent` catches it
+  (`:74-76`) and returns `failed` with that reason before any POST, so no default model is used.
+- A fallback spec in that list that is not written as `provider/model` is dropped from the retry chain
+  (`qa_agent_run.py:205-216`, logged as a warning), so no retry is ever started with an empty provider.
+- The runner answers that config on the mission-aware endpoint `GET /v1/qa/agent-fallbacks?mission_id=...` (`api.py:650-654`), resolving the `qa_agent` role of that mission through `qa_agent_config` (`roles_config.py:468`); `_qa_agent_role_answer` (`api.py:242-256`) returns empty `provider`/`model`/`model_spec`/`fallbacks` when the board config is missing or invalid instead of raising.
+
+## 2026-11-23 (1.5.000: the provider save resolves the engine through the runner)
+
+Task T009: the engine of a provider `POST`/`PUT` is decided by the runner, not by the registry of the app that hosts the board.
+
+- The runner answers its own registry: `GET /v1/providers` and `POST /v1/providers/reload` return
+  `providers` plus `engines: sorted(registered_engine_names())` (`api.py:519-526`, `:536-541`), so the form's engine
+  select and the save check read one list; with `claude_engine_enabled` off the runner lists no `claude`
+  (`tests/test_api_providers.py:173-181`).
+- Save path: `_without_engine` (`board_providers_api.py:565`) calls `_save_engines` (`:549`), which fetches
+  `GET /v1/providers` fresh with no TTL cache, so an engine the runner dropped inside `ENGINES_CACHE_TTL_SECONDS`
+  (`:74`) is refused rather than accepted from the listing cache `_runner_engines` (`:529`) keeps. An engine the
+  runner does not list is a 400 naming the field and the names it has; a runner that fails after its bounded tries,
+  or a board with no `app.state.runner` at all, is a 503 and no row is written. A save that names no engine still
+  does not ask the runner.
+- Line refs of the 2026-11-19 entry are stale: `_engine` (`board_providers_api.py:135-142`) and `ui.engines`
+  (`:486`) no longer exist; the helpers are `_runner_engines` (`:529`), `_save_engines` (`:549`) and
+  `_fetch_runner_engines` (`:485`). `docs/engine-contract.md:62-78` carries the current wording.
+
+QA chain task T008; `ahawr-runner/pyproject.toml` and `api.py` stay `1.5.000` (the version bump is outside this task's files).
+A contract without a `Project:` header still captures against the throwaway QA stack dashboard, with the prompt and the
+verdicts byte-for-byte as before; the app path opens only for a contract that names a project and with the role option
+`project_apps` on (`roles_config.py:256`, off by default).
+
+- Capture against the project app: `_capture_agent_screens` (`qa_worker.py:620-654`) starts the app of the resolved ui
+  profile with `qa_app.app_up(ui_profile)` (`:638`) and hands that handle's `handle.base_url` to
+  `_capture_with_playwright` (`:643`, `:645`) instead of `stack.dashboard_url`; the `finally` tears the handle down with
+  the stack on every path, a successful capture and a raising one alike (`:650-653`). The function returns the manifest,
+  the error string and the base URL it captured from, and the base URL plus the project name go to the prompt step
+  (`:701-708`), which T009 reads.
+- A start that does not answer on the health path yields one verdict: `blocked: app did not start: <tail>` (`:640-642`),
+  the tail being the last `APP_LOG_TAIL_LINES = 5` lines of the failure text (`:91-94`), and no agent runs. shortcut:
+  `qa_app.app_up` keeps no stdout or stderr of the child, so the tail comes from the exception text; upgrade when
+  `app_up` writes a log file.
+- Wrong-app landmark rule: `_target_lines` (`qa_agent_prompt.py:54-71`) names the project and the captured URL and adds
+  the guard that every screenshot must be a page of that app; a capture of the stack dashboard (a board of mission cards
+  and a queue) makes every item `blocked` with the reason `"wrong app captured"` and never `pass`.
+  `qa_agent_verdicts.py` needed no change: its parser already accepts `blocked`.
+- Tab steps: `_step_locators` (`qa_capture.py:105-120`) chooses how a step `tab "Новая задача"` is found: the
+  accessible role first, the exact visible text second (`TAB_ROLE`, `:25`, bounded by `MAX_TAB_LOCATOR_TRIES`, `:28`),
+  never a selector string built from the name; `_click_step` (`:123-142`) tries them in order and records
+  `tab not found: <text>` when neither matches. A step that names nothing (`tab ""`) or an explicit selector
+  (`click text=Connection`) still runs as written, so the capture records a failing step instead of aborting the
+  capture. The dub tabs are `<button role="tab">` (`services/dub-dashboard/app/static/index.html:20-26`), so the
+  role locator matches.
+- Profile: `qa/projects.yaml:57-98` adds `audio-translation` (the demo dashboard start
+  `python scripts/run_dashboard_demo.py`, `DUB_DASHBOARD_PORT` as the port env, `/healthz` health path, the four offline
+  regression commands of the project). shortcut: `qa/scenarios/audio-translation` and `qa/baselines/audio-translation.json`
+  are not staged on the host, so until the operator stages them the ui and regression layers of this project have nothing
+  to run.
+- Contracts: `Project: audio-translation` sits before the first screen in `qa/contracts/audio-dub-ui-redesign/contract.md:3`
+  and `qa/contracts/audio-dub-output-format/contract.md:3`, and their screens open with `tab "Новая задача"`,
+  `tab "Очередь"`, `tab "Настройки"`.
+- Tests: `tests/test_qa_worker.py` (`test_agent_layer_captures_against_the_project_app_and_stops_the_handle`,
+  `test_app_handle_is_stopped_when_the_capture_raises`, `test_project_app_that_is_not_healthy_blocks_without_the_agent`,
+  `test_capture_without_a_project_target_keeps_the_dashboard_url`), `tests/test_qa_capture.py` (the Cyrillic tab selectors
+  and the capture of a tab step), `tests/test_qa_agent_prompt.py` (the target section and the landmark rule),
+  `tests/test_qa_profile_ui.py` (the new profile).
+
+QA chain task T010: `GET /v1/qa/agent-fallbacks` now takes an optional `mission_id` and answers the resolved
+role instead of only its fallbacks.
+
+- The handler accepts `mission_id` (`api.py:650-654`) and the helper `_qa_agent_role_answer` (`api.py:242-253`)
+  resolves the role once through `qa_agent_config(store, mission_id)` (the T009 resolver), returning that role's
+  `provider`, `model`, `model_spec` and `fallbacks`; a missing, invalid or model-less config yields empty values.
+  The old `effective_roles(store, "")` call is gone, so the mission's own `roles_json` is used. The auth line
+  (`dependencies=[Depends(authorize)]`) is unchanged and a call without a bearer is still refused.
+- `qa_agent_run.py:74-82` reads the plural `fallbacks` key as before, so the QA worker's retries are unaffected;
+  it does not yet pass `mission_id`. Tests: `tests/test_api_qa.py` (the mission role, the global role with no
+  mission id, the bearer check).
+
+## 2026-11-19 (1.5.000)
+
+New functions, so the middle number rises: `1.4.600` → `1.5.000`. The runner engines now share one contract and one registry (`docs/engine-contract.md`); with the engine flags off the behaviour is unchanged; OpenCode joins as a provider row of the generic cli engine (no engine identity of its own) behind `opencode_engine`, off by default until its fixtures are recorded.
+
+- Contract and registry: `engine_contract.py` holds the `Engine` Protocol (`:24-52`) with the six operations every engine already performs (`bind`, `execute`, `cancel`, `map_event`, `classify_failure`, `enabled`) and the registry (`:70-98`: `register_engine`, `engine_for`, `registered_engine_names`). An unknown name raises `UnknownEngineError` (`:55-59`), a `ValueError` subclass, so the provider save path that catches `ValueError` keeps catching it.
+- Three engines migrated onto the contract, one adapter each: `claude_engine.py`, `codex_engine.py`, `hermes_engine.py`. `engine_builtins.py` registers them at runner start (`BUILTIN_ADAPTERS`, `api.py:299`); `claude` only when `claude_engine_enabled` is on, `hermes` only when `hermes_engine_enabled` is on, `codex` always. While a flag is off the adapter is not registered and the run keeps the inline `if/elif` branch of `runs.py`, exactly as before.
+- The generic cli engine behind the flag `cli_engine_enabled` (`features_defaults.json:38`, off by default): `cli_engine.py` runs any non-interactive CLI from a declarative spec (`cli_engine_spec.py`) — the argv template with `{model}`, `{prompt_file}`, `{cwd}`, `{session}`, the prompt-pass mode, the resume flag, the stop signal with grace seconds, the exit-code-to-class table and the output mode `text` or `jsonl` with a named mapper. With the flag off nothing is registered and a `cli` provider runs the inline branch as today.
+- Save-time check: the OpenCode rows are offered only while `opencode_engine` is on (`available_templates`, `provider_registry.py:62-68`); the engine a row names is checked against the runner's registry (`_without_engine`, `board_providers_api.py:613-635`) — a name it lacks is refused with the registered names listed, while the engines `runs.py` still runs inline stay unregistered as long as their flags are off (`runs.py:437`, `:441`, `:585`, `:590`). A row whose engine is `cli` must carry a spec the validator accepts (`validate_cli_spec`, `cli_engine_spec.py:60`, called by `_without_cli_spec`, `board_providers_api.py:638-648`).
+- OpenCode as a provider row of the generic cli engine (no engine identity of its own), experimental and behind the flag `opencode_engine` (`features_defaults.json:41`, off by default): it runs through the generic cli engine, so `runs.py` gains no branch. The provider template `opencode` (`provider_templates.json:59-74`) carries the declarative spec: argv `opencode run --model {model} {prompt_file}` (`:64`), the resume flag `--session`, the stop signal SIGTERM, the exit-code table with 143 as cancelled and `mapper: opencode` (`:72`). With the flag off the template is not offered in the form and a run whose provider names engine `opencode` is refused with the reason (`test_api_providers.py:312`, `test_board_providers_api.py:448`), the other engines unchanged.
+- OpenCode provider setup (operator step, end-to-end run not yet recorded): the `opencodestrata` template row (`provider_templates.json:78-94`) is the spec a run would use (engine `cli` at `:82`, argv `opencode run --model {model} {prompt_file}` at `:83`, prompt through a file, resume `--session {session}`, SIGTERM stop with `stop_grace_seconds 10`, exit codes `0` success and `143` cancelled, mapper `opencode`), and it is offered only while the flag `opencode_engine` is on: the flag ships `enabled: false` (`features_defaults.json:41-43`) and `tests/test_features_config.py:428-438` pins it off, so the declaration and the pinned test agree; both OpenCode template rows still read `"verified": false` (`provider_templates.json:75`, `:94`) and the staged `tests/fixtures/opencode` replays `fake_opencode.py`, not a live binary run. The provider itself is an operator row created in the provider form, not a code entry, and the model of the run is the `provider/model` pair the pinned binary's own help quotes (`docs/opencode-engine.md:89-92`); the base URL, the model and the key reference come from the provider profile of the run, never from the template row and never as a value in the docs. Steps: `ahawr-runner/docs/opencode-engine.md#opencodestrata-operator-steps`, check `GET /v1/providers` lists `opencodestrata`.
+- Mapper `opencode_events.py`: assistant text, reasoning, tool calls and their results, usage as `step`, errors as `notice` and the final answer as `result`, in the kinds and fields of `events.py`; registered in `engine_builtins.py` (`JSONL_MAPPERS`, `:34-35`) under the names `opencode` and `opencode_events`. A line that is not JSON or an event type that is not mapped is logged and skipped, never raised. `classify_failure` reads the exit code and the error events: the SIGTERM stop is `cancelled`, rate limit and network/5xx are transient, a context or token limit is context overflow, anything else named is permanent. shortcut: the key names come from the mapping table of `docs/opencode-engine.md`, not from a staged fixture (`tests/fixtures/opencode` is not on the host); pin each row when the fixtures land.
+- Worktree rule in `cli_engine.py`: the spec's worktree flag is passed only for a fresh run (`:340-341`); a worktree asked for on a resumed session is refused with the reason and logged, not dropped silently (`:144-153`).
+- Image: `ahawr-runner/Dockerfile` declares `ARG OPENCODE_VERSION=""` (`:20`) and installs `opencode-ai@<pin>` only when it is non-empty (`:38`), so the default image content is unchanged; the rebuild is an operator step through `POST /v1/host-actions` (`docs/opencode-engine.md:98`, `:196-217`).
+- OpenCode status icon in the dashboard srcstate section (experimental, off by default): the probe `opencode_source_status` (`dashboard.py:733-755`) checks the `opencode_engine` flag, then the `opencode` binary on PATH, then the bundled template, and answers `ok` or the first failing reason (`engine_disabled`, `not_installed`, `provider_missing`); the icon's tooltip reads `OpenCode: ok` when ready and `OpenCode: not connected: <reason>` otherwise, the reason wording coming from the keys `dashboard.srcstate.opencode.reason.engine_disabled` / `.not_installed` / `.provider_missing` so neither the client name nor the state word repeats (`dashboard.html:647-657`, `board_i18n_en.json:58`, `board_i18n_ru.json:58`, `board_i18n.js:690-694`). Tests: `tests/test_dashboard.py` (`test_opencode_status_probe_*`), `tests/dashboard_srcstate_opencode.test.js`.
+- Blue tint of the OpenCode srcstate icon (experimental, the flag `opencode_engine` still off by default): a ready OpenCode icon is blue `#4A9EFF` rather than green, through the rule `.srcicon[data-src="opencode"].ok[data-blue-ok="1"]` (`board.css:657`) and its mirror
+in the inline styles of the dashboard page `#srcstate .srcicon.ok[data-src="opencode"][data-blue-ok="1"]`
+(`dashboard.html:135`, the dashboard page does not link `board.css`), both reading the variable
+`--opencode-blue: #4A9EFF` declared at `board.css:9` and in the three `:root` blocks of the dashboard
+(`dashboard.html:58`, `:74`, `:86`). The marker `data-blue-ok='1'` is emitted only on the OpenCode ok span (`dashboard.html:655`), so an OpenCode icon in the off state and every other icon keep their grey. Label fix: the span's `aria-label` and `title` come from the keys `dashboard.srcstate.opencode.ok` / `.off` (`board_i18n_en.json:58`, `board_i18n_ru.json:58`) instead of the built string, so the tooltip says `OpenCode: ok` and not `ok: ok`. Tests: `tests/board_srcstate_opencode.test.js` (`test_the_blue_marker_is_the_hook_of_the_board_css_blue_rule`, `test_the_fixed_labels_come_from_the_loaded_i18n_strings`, `test_flag_off_opencode_span_is_off_with_the_fixed_label_and_engine_disabled_in_the_title`). Docs: `ahawr-runner/docs/opencode-engine.md#colour-of-the-srcstate-icon`.
+- Tests: `test_opencode_events.py` (mapper entries and failure classes), the flag-off checks above, the cli spec checks of `test_board_providers_api.py:258`, `:264`, `:278`. Docs: `docs/opencode-engine.md`.
+- Provider form: the engine select is built from the engines registered in the providers answer (`ui.engines`, `board_providers_api.py:486`), the cli spec panel appears only for the cli engine (`board_providers_form.js`). Texts: keys `prov.engine`, `prov.cli.*` in `board_i18n_en.json`, `board_i18n_ru.json` and `BUNDLED_EN` of `board_i18n.js`.
+- Provider save and the engine: the form sends the engine it selected (`board_providers_form.js:185`); the client checks only its shape (`engineCheck`, `board_providers.js:189-191`). `_engine` (`board_providers_api.py:135-142`) refuses a name the registry lacks with the message that lists the registered engines, which the form shows in its existing error place (`failed` of `board_providers_form.js:102-106`); `_without_engine` (`:145-149`) drops the engine before the write because the providers row has no engine column. With no `engines` key in the answer (an older runner) the select keeps the options of the row or template only.
+- Tests: `test_engine_contract.py`, `test_claude_engine.py`, `test_codex_engine.py`, `test_hermes_engine.py`, `test_cli_engine.py`, `test_cli_engine_spec.py`, plus the registry checks of `test_provider_registry.py`.
+- Version: `ahawr-runner/pyproject.toml` and `api.py` `1.4.600` → `1.5.000`.
 
 ## 2026-11-17 (1.4.600)
 

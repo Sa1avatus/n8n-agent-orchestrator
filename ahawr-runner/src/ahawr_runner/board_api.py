@@ -25,6 +25,7 @@ import logging
 import re
 import threading
 import time
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -45,9 +46,11 @@ from . import (
     engine_collector,
     engine_samples,
     features_config,
+    mission_export,
     overrides_config,
     retrieval_config,
     roles_config,
+    run_views,
     stats_figures,
     thinking_config,
 )
@@ -56,6 +59,7 @@ from .board import (
     ConflictError,
     GuardError,
     InMemoryBoardStore,
+    LiveState,
     Mission,
     QueueEntry,
     get_board_store,
@@ -77,10 +81,25 @@ from .board_ready import (
     save_template,
     start_guard,
 )
-from .board_stats import lesson_block_shown, lessons_stats, lessons_stats_overall
+from .board_stats import (
+    _STATS_CACHE,
+    lesson_block_shown,
+    lessons_stats,
+    lessons_stats_overall,
+)
+from .config import RUN_TASK_LIST_PANEL_FLAG, RUNS_LIST_MAX_ROWS
 from .qa import NIGHTLY_VERDICT_PATH
 from .qa_runner import RUN_DIR_PREFIX, RUNS_DIR
 from .runs import RunManager, RunnerError
+from .provider_registry import cli_template_identity
+from .task_list import TaskView
+from .task_list_adapters import (
+    TaskSourceResult,
+    claude_task_rows,
+    codex_task_rows,
+    hermes_task_rows,
+    opencode_task_rows,
+)
 
 __all__ = ["router", "add_board_routes", "start_engine_collector"]
 
@@ -88,9 +107,56 @@ logger = logging.getLogger(__name__)
 _QA_SCREENSHOT_RE = re.compile(r"^qa-[0-9a-f]+/[A-Za-z0-9_.-]+\.png$")
 
 
-_STATS_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
-STATS_TTL_FINISHED = 600.0
-STATS_TTL_LIVE = 15.0
+# The mission card cache lives in board_stats.py as _STATS_CACHE and shares its
+# expiry window with _SUMMARY_CACHE there (SUMMARY_TTL_LIVE while a mission runs,
+# SUMMARY_TTL_FINISHED once it is finished): see the comment in board_stats.py.
+
+# The per-task stats cache keyed by (mission_id, task_key), like the mission cache:
+# the TTLs mirror SUMMARY_TTL_* in board_stats.py (live runs change per attempt,
+# finished missions do not change their runs), and the cache is pruned on every
+# write to stay bounded.
+_TASK_STATS_CACHE: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
+_TASK_STATS_LOCK = threading.Lock()
+TASK_STATS_TTL_ACTIVE_SECONDS = 15.0  # a live task's figures move with its attempts
+TASK_STATS_TTL_FINISHED_SECONDS = 21600.0  # 6 h: a finished mission's runs do not change
+TASK_STATS_CACHE_MAX_ENTRIES = 300  # bound: prune drops expired entries, then the oldest
+
+# Mission export limits: the flag of features_defaults.json that gates the two
+# routes, the run list one document carries, and the size of the event pages the
+# export builder walks per run.  The event walk itself is bounded by
+# mission_export.MAX_EVENT_PAGES and mission_export.EVENT_PAGE_DELAY_SECONDS.
+MISSION_EXPORT_FLAG = "mission_export"
+EXPORT_RUNS_DEFAULT = 200  # runs of one mission in one export document
+EXPORT_RUNS_MAX = 1000  # a mission with a longer history is answered with its newest runs
+EXPORT_EVENT_PAGES_DEFAULT = 20  # pages of one run's event stream
+EXPORT_EVENT_PAGE_SIZE = 100  # events per page of that stream
+
+
+def _task_stats_ttl(store: BoardStore, state_key: str) -> float:
+    """The cache TTL for one task: long once the mission is finished, short while it runs."""
+    live = store.get_live_state(state_key)
+    return (
+        TASK_STATS_TTL_FINISHED_SECONDS
+        if live is not None and live.status in ("completed", "failed")
+        else TASK_STATS_TTL_ACTIVE_SECONDS
+    )
+
+
+def _task_stats_cache_put(key: tuple[str, str], payload: dict[str, Any]) -> None:
+    """Store one successful task's figures, pruning expired and oldest entries to the cap."""
+    now = time.monotonic()
+    with _TASK_STATS_LOCK:
+        _TASK_STATS_CACHE[key] = (now, payload)
+        expired = [
+            k for k, (stored_at, _) in _TASK_STATS_CACHE.items()
+            if now - stored_at > TASK_STATS_TTL_FINISHED_SECONDS
+        ]
+        for k in expired:
+            del _TASK_STATS_CACHE[k]
+        overflow = len(_TASK_STATS_CACHE) - TASK_STATS_CACHE_MAX_ENTRIES
+        if overflow > 0:
+            for k, _ in sorted(_TASK_STATS_CACHE.items(), key=lambda item: item[1][0])[:overflow]:
+                del _TASK_STATS_CACHE[k]
 
 # The live-state fields that mark a mission as started; reset_run_state clears them (a mission with
 # none of them and no update time counts as never run, see board.never_ran).
@@ -402,13 +468,144 @@ def _flag_off_answer() -> HTTPException:
     return HTTPException(status_code=404)
 
 
-def _require_mission_on_board(store: BoardStore, mission_id: str) -> None:
+def _require_mission_on_board(store: BoardStore, mission_id: str) -> Mission:
     """The run routes' mission check: an empty path segment is a 400, a mission
-    with no board row the same 404 envelope the other "not found" answers carry."""
+    with no board row the same 404 envelope the other "not found" answers carry.
+    The board row comes back so the caller does not fetch it a second time."""
     if not mission_id.strip():
         raise ValueError("mission id must not be empty")
-    if store.get_mission(mission_id) is None:
+    mission = store.get_mission(mission_id)
+    if mission is None:
         raise KeyError(f"mission {mission_id!r} is not on the board")
+    return mission
+
+
+def _export_limit(body: dict[str, Any], key: str, default: int, minimum: int, maximum: int) -> int:
+    """One bounded limit of the export body: the default when the key is absent,
+    a 400 when it is not a whole number inside ``minimum``..``maximum``."""
+    value = default if body.get(key) is None else body[key]
+    if isinstance(value, bool) or not isinstance(value, int) or not minimum <= value <= maximum:
+        raise ValueError(f"{key} must be a whole number between {minimum} and {maximum}")
+    return value
+
+
+def _export_plan(plan: dict[str, Any]) -> dict[str, Any]:
+    """The live plan in the shape the export builder reads: the board's task edges are
+    keyed ``dependencies``, the builder reads ``depends_on``; every other task field is
+    carried as it is.  An empty plan answers with no tasks, not with an error."""
+    raw_tasks = plan.get("tasks") or []
+    if not isinstance(raw_tasks, list):
+        raise ValueError("plan tasks must be a list")
+    tasks = [
+        {**task, "depends_on": task.get("depends_on") or task.get("dependencies")}
+        for task in raw_tasks
+        if isinstance(task, dict)
+    ]
+    return {"summary": plan.get("summary"), "tasks": tasks}
+
+
+def _export_run_records(manager: Any, run_ids: list[str], max_runs: int) -> list[dict[str, Any]]:
+    """The run records of a mission: the newest ``max_runs`` of its run ids.
+
+    An id the live state or an event row carried with no run row is skipped.  The
+    newest are those with the highest created_at, run_id breaking ties: the one key
+    the export builder sorts the document by, so the same mission answers the same
+    runs in the same order on every call."""
+    records = [manager.store.get_run(run_id) for run_id in run_ids]
+    found = [run for run in records if run]
+    found.sort(
+        key=lambda run: (str(run.get("created_at") or ""), str(run.get("run_id") or "")),
+        reverse=True,
+    )
+    return found[:max_runs]
+
+
+def _export_lineage(store: BoardStore, state_key: str) -> dict[str, dict[str, Any]]:
+    """The lineage refs of the runs of one mission, read from the board's event log.
+
+    The dispatcher stores no ``task_id``, ``attempt`` or ``parent_run`` with a run, but every
+    event row of the board names the task, the attempt and the worker and reviewer run of it; a
+    reviewer's parent is the worker run of the same row. The latest row naming a run wins."""
+    refs: dict[str, dict[str, Any]] = {}
+    for event in store.events(state_key):
+        task_id = str(event.get("task_id") or "")
+        raw_attempt = event.get("task_attempt")
+        attempt = int(raw_attempt) if isinstance(raw_attempt, int | float) else None
+        worker = str(event.get("worker_run_id") or "")
+        reviewer = str(event.get("reviewer_run_id") or "")
+        if worker.startswith("run_"):
+            refs[worker] = {"task_id": task_id, "attempt": attempt}
+        if reviewer.startswith("run_"):
+            refs[reviewer] = {"task_id": task_id, "attempt": attempt,
+                              "parent_run": worker if worker.startswith("run_") else ""}
+    return refs
+
+
+def _with_lineage(
+    runs: list[dict[str, Any]], mission_id: str, refs: dict[str, dict[str, Any]], manager: Any
+) -> list[dict[str, Any]]:
+    """The run records with the refs the store did not keep: mission, task, attempt, parent run
+    and the engine of the provider. A value the record already carries is never replaced."""
+    enriched: list[dict[str, Any]] = []
+    for run in runs:
+        merged = dict(run)
+        merged.setdefault("mission_id", mission_id)
+        if not merged.get("mission_id"):
+            merged["mission_id"] = mission_id
+        for key, value in refs.get(str(run.get("run_id") or ""), {}).items():
+            if value not in (None, "") and not merged.get(key):
+                merged[key] = value
+        if not merged.get("engine"):
+            engine = _panel_engine(manager, str(run.get("provider") or ""))
+            merged["engine"] = "opencode" if engine == "cli" else engine
+        enriched.append(merged)
+    return enriched
+
+
+def _export_event_fetcher(manager: Any) -> Callable[[str, int], dict[str, Any]]:
+    """The page reader of one run's event stream, in the shape the export builder walks.
+
+    shortcut: the local log read answers every entry after the cursor, so the page is
+    sliced here; upgrade to a range read of the log once the stream is served
+    paginated."""
+
+    def fetch_page(run_id: str, cursor: int) -> dict[str, Any]:
+        entries, _ = manager.events.read(run_id, after=cursor)
+        page = entries[:EXPORT_EVENT_PAGE_SIZE]
+        return {"events": page, "next": cursor + len(page)}
+
+    return fetch_page
+
+
+def _mission_export_document(
+    store: BoardStore,
+    manager: Any,
+    mission: Mission,
+    max_runs: int,
+    max_event_pages: int,
+) -> dict[str, Any]:
+    """One mission's export document: the board row, the live plan, the newest
+    ``max_runs`` run records and, when the pages are read, the event manifest.
+
+    ``max_event_pages`` of 0 leaves the event streams unread (no fetcher), so the
+    document carries no manifest; the walk of each stream is bounded by
+    ``mission_export.MAX_EVENT_PAGES`` and delayed by its own seconds."""
+    state_key = mission.state_namespace
+    runs = _export_run_records(
+        manager, board_stats._mission_run_ids(store, state_key), max_runs
+    )
+    runs = _with_lineage(runs, mission.mission_id, _export_lineage(store, state_key), manager)
+    return mission_export.build_mission_export(
+        mission.model_dump(),
+        _export_plan(_live_plan(store, state_key)),
+        runs,
+        generated_at=now(),
+        fetch_page=_export_event_fetcher(manager) if max_event_pages else None,
+        max_event_pages=max_event_pages,
+        event_delay_seconds=0.0,  # shortcut: the in-process log read needs no wait;
+        # upgrade to mission_export.EVENT_PAGE_DELAY_SECONDS once pages come from a
+        # remote source
+    )
 
 
 def _run_expected_version(body: dict[str, Any], store: BoardStore) -> str | None:
@@ -1063,7 +1260,7 @@ def _config_defaults(store: BoardStore) -> dict[str, Any]:
     except Exception:
         return {}
     try:
-        roles = board_ready._parse_roles(row.get("roles_json"))
+        roles = roles_config.parse_roles(row.get("roles_json"))
     except ValueError:
         roles = {}
     try:
@@ -1139,11 +1336,16 @@ def _refresh_task_list(store: BoardStore, state_key: str) -> list[dict[str, Any]
             _TASKLIST_REFRESHING.discard(state_key)
 
 
-def _cached_task_list(store: BoardStore, state_key: str) -> list[dict[str, Any]]:
+def _cached_task_list(
+    store: BoardStore,
+    state_key: str,
+    live_states: dict[str, LiveState] | None = None,
+) -> list[dict[str, Any]]:
     """_mission_task_list for the summary: kept 6 h for a finished mission and 5 s for the
     others. An expired entry is answered at once and recomputed in the background, so only the
-    very first read of a mission waits (reading the tasks of 176 missions took 24 s)."""
-    live = store.get_live_state(state_key)
+    very first read of a mission waits (reading the tasks of 176 missions took 24 s).
+    ``live_states`` is the caller's Live State rows read once for every mission."""
+    live = store.get_live_state(state_key) if live_states is None else live_states.get(state_key)
     if live is None:
         ttl = TASKLIST_PENDING_SECONDS
     elif live.status in ("completed", "failed"):
@@ -1516,6 +1718,186 @@ def delete_mission(request: Request, mission_id: str,
     return {"deleted": mission_id}
 
 
+#: the columns of a live state or an event-log row that name a run
+_RUN_ID_FIELDS = ("worker_run_id", "reviewer_run_id", "architect_run_id")
+#: seconds a run-to-mission answer is reused: the event log of every mission is read to build it
+RUN_MISSIONS_TTL_SECONDS = 30
+_RUN_MISSIONS_CACHE: dict[int, tuple[float, dict[str, dict[str, str]]]] = {}
+
+
+def _run_missions(store: BoardStore) -> dict[str, dict[str, str]]:
+    """``{run_id: {mission_id, name}}`` for every run named by a live state or an event-log row."""
+    cached = _RUN_MISSIONS_CACHE.get(id(store))
+    if cached is not None and time.monotonic() - cached[0] < RUN_MISSIONS_TTL_SECONDS:
+        return cached[1]
+    found: dict[str, dict[str, str]] = {}
+    by_key = {m.state_namespace: m for m in store.list_missions()}
+
+    def note(state_key: str, row: dict[str, Any]) -> None:
+        mission = by_key.get(state_key)
+        if mission is None:
+            return
+        for field in _RUN_ID_FIELDS:
+            run_id = str(row.get(field) or "")
+            if run_id.startswith("run_"):
+                found[run_id] = {"mission_id": mission.mission_id, "name": mission.name}
+
+    for state in store.list_live_states():
+        note(state.state_key, state.model_dump())
+    for state_key in by_key:
+        for event in store.events(state_key):
+            note(state_key, event)
+    _RUN_MISSIONS_CACHE.clear()  # one entry per store: a replaced store must not pile up
+    _RUN_MISSIONS_CACHE[id(store)] = (time.monotonic(), found)
+    return found
+
+
+# ------------------------------------------------------------------ run task-list panel
+#: The engines whose adapter answers with a TaskSourceResult (docs/task-list-panel.md
+#: section 4).  Claude is not in the table: its task records are the task tools in the
+#: same event entries, so a run whose log carries none is the empty state of section 5,
+#: not the unsupported one.
+_PANEL_ADAPTERS: dict[str, Callable[..., TaskSourceResult]] = {
+    "codex": codex_task_rows,
+    "hermes": hermes_task_rows,
+    "cli": opencode_task_rows,  # provider_registry.py:50 names the OpenCode engine "cli"
+}
+
+#: engine names the panel knows under another spelling: ``run_views.source_of`` calls the
+#: Claude engine "claude-code", and an engine no adapter knows is the default Claude
+#: engine (config.py:211-212), so a name here is never left unresolved.
+_PANEL_ENGINE_ALIASES: dict[str, str] = {"claude-code": "claude", "opencode": "cli"}
+
+#: a run in one of these statuses is still going, so a panel with no rows yet is loading
+_PANEL_LIVE_STATUSES: frozenset[str] = frozenset({"queued", "running"})
+
+#: statuses that count in neither the progress nor the total (docs/task-list-panel.md
+#: section 2), so they reach neither ``completed_count`` nor ``total_count``.
+_PANEL_UNCOUNTED_STATUSES: frozenset[str] = frozenset({"cancelled", "deleted"})
+
+#: a run in one of these statuses is finished: its task rows cannot change any more, so
+#: the panel answers the saved final payload and the browser stops re-fetching it.
+_PANEL_FINAL_STATUSES: frozenset[str] = frozenset(
+    {"completed", "failed", "interrupted", "cancelled"}
+)
+
+#: the payload saved for every finished run, keyed by run id and checked against the
+#: manager that read it (the panel must never show a payload from a detached manager).
+#: At most PANEL_FINAL_CACHE_MAX_RUNS finished runs are kept; the cache is dropped whole
+#: when it fills, a shortcut acceptable because a finished payload never changes.
+_PANEL_FINAL_CACHE: dict[str, tuple[Any, dict[str, Any]]] = {}
+PANEL_FINAL_CACHE_MAX_RUNS = 400  # finished run payloads held in memory
+
+
+def _panel_engine(manager: Any, provider: str) -> str:
+    """The adapter engine of one run's provider (docs/task-list-panel.md section 4).
+
+    The provider row's own ``engine`` when the manager can read the registry, otherwise
+    the provider name; a name no adapter knows is the default engine, the one every
+    provider config falls back to."""
+    profile_fn = getattr(manager, "provider_profile", None)
+    engine = ""
+    if callable(profile_fn):
+        profile = profile_fn(provider)
+        engine = str(getattr(profile, "engine", "") or "").strip().lower()
+    # a manager that cannot read the registry (the dashboard container) still knows a provider
+    # named after a cli template (opencode, opencodestrata) by its name, the way the runner does
+    if not engine:
+        engine = cli_template_identity({"name": provider})
+    name = engine or (provider or "").strip().lower()
+    name = _PANEL_ENGINE_ALIASES.get(name, name)
+    return name if name in _PANEL_ADAPTERS else "claude"
+
+
+def _panel_source(manager: Any, run: dict[str, Any]) -> TaskSourceResult:
+    """The task rows one run reports, read from the run's own event entries.
+
+    A failing read or a malformed artifact raises: the caller answers with the error
+    state, never with an empty list (docs/task-list-panel.md section 5).  Nothing here
+    writes: the run row and the event log are only read."""
+    run_id = str(run.get("run_id") or "")
+    provider = str(run.get("provider") or "")
+    engine = _panel_engine(manager, provider)
+    entries, _ = manager.events.read(run_id)
+    if engine == "claude":
+        return TaskSourceResult(
+            state="supported",
+            rows=claude_task_rows(entries, run_id=run_id, provider=provider, engine=engine),
+        )
+    adapter = _PANEL_ADAPTERS.get(engine)
+    if adapter is None:
+        return TaskSourceResult(state="unsupported", rows=[])
+    return adapter(entries, run_id=run_id, provider=provider, engine=engine)
+
+
+def _panel_task_entities(rows: list[TaskView]) -> list[TaskView]:
+    """The distinct task entities the counters are derived from.
+
+    One entity per provider task id, the row reported last for that id winning, so a
+    task the provider named twice reaches the counters once and never as a flat row per
+    event.  A row with no task id is a tool call or a tool result the provider never
+    resolved into a task: it is an entity only when it carries a status the mapping
+    table named; with an ``unknown`` status the source confirmed no distinct task, so
+    the row is not an entity at all (docs/task-list-panel.md section 2)."""
+    confirmed: dict[str, TaskView] = {}
+    unresolved: list[TaskView] = []
+    for row in rows:
+        if row.task_id:
+            confirmed[row.task_id] = row
+        elif row.status != "unknown":
+            unresolved.append(row)
+    return list(confirmed.values()) + unresolved
+
+
+def _run_task_list_payload(manager: Any, run: dict[str, Any]) -> dict[str, Any]:
+    """The panel answer for one run, in exactly one of the four states of
+    docs/task-list-panel.md section 5, in the precedence order error > unsupported >
+    empty; ``loading`` only while the run is still going with no rows yet.
+
+    The payload's ``tasks`` are those reconciled entities themselves
+    (``_panel_task_entities``), one row per provider task id, and
+    ``completed_count`` and ``total_count`` count the very same set: a task reported
+    twice reaches the rows and the counters once, never as one flat row per event
+    (section 2).  ``unknown`` enters the total only when the source confirmed a
+    distinct task, and ``unknown`` is never completed.  Every state answers carry the
+    ``run_id`` and ``session_id`` they were read for, so the panel can tell a payload of
+    another run apart from its own (run and session isolation, docs section 5)."""
+    run_id = str(run.get("run_id") or "")
+    provider = str(run.get("provider") or "")
+    engine = _panel_engine(manager, provider)
+    session_id = str(run.get("session_id") or run.get("claude_session_id") or "")
+    final = run.get("status") in _PANEL_FINAL_STATUSES
+    try:
+        source = _panel_source(manager, run)
+    except (RunnerError, OSError, ValueError) as exc:
+        logger.warning("run task list for run %s could not be read: %s", run_id, exc)
+        return {"run_id": run_id, "session_id": session_id,
+                "provider": provider, "engine": engine,
+                "state": "error", "final": final, "error": str(exc)}
+    if source.state == "unsupported":
+        # section 5: an unsupported source shows no rows and no totals
+        return {"run_id": run_id, "session_id": session_id,
+                "provider": provider, "engine": engine,
+                "state": "unsupported", "final": final,
+                "message": f"task list not supported by {engine}"}
+    rows = source.rows
+    if not rows and run.get("status") in _PANEL_LIVE_STATUSES:
+        return {"run_id": run_id, "session_id": session_id,
+                "provider": provider, "engine": engine,
+                "state": "loading", "final": final,
+                "message": "waiting for task events"}
+    entities = _panel_task_entities(rows)
+    return {"run_id": run_id, "session_id": session_id,
+            "provider": provider, "engine": engine,
+            "state": "empty" if not rows else "ready", "final": final,
+            "message": "" if rows else f"no tasks reported by {provider}",
+            "tasks": [entity.model_dump() for entity in entities],
+            "completed_count": sum(1 for entity in entities
+                                   if entity.status == "completed"),
+            "total_count": sum(1 for entity in entities
+                               if entity.status not in _PANEL_UNCOUNTED_STATUSES)}
+
+
 def _register_status_and_missions_routes(router: APIRouter) -> None:
     """Register the first group of the board router: the status and the
     missions routes (routes 1-8 of the router).
@@ -1537,6 +1919,39 @@ def _register_status_and_missions_routes(router: APIRouter) -> None:
     router.delete("/missions/{mission_id}")(delete_mission)
 
 
+def _filter_option_values(values: Iterable[str]) -> list[str]:
+    """Distinct non-empty values sorted: unknown values stay verbatim, no whitelist
+    is applied here, so a value the registry or roles_json never knew still reaches the UI."""
+    return sorted({str(value).strip() for value in values if str(value or "").strip()})
+
+
+def _filter_options(store: BoardStore, manager: RunManager, registry: Any) -> dict[str, Any]:
+    """The distinct values for the board run filters: sources, providers, roles, statuses.
+
+    Providers come from the registry's merged profiles plus the provider names stored in
+    the run records; sources come from the run records alone: the ``source`` the runner
+    stored in the summary, else ``run_views.source_of`` (a remote run manager has no
+    provider profiles).
+    The two lists stay separate: a provider name never lands in ``sources`` and an engine
+    name never lands in ``providers``. Roles come from the stored ``roles_json`` and the
+    roles the runs used; statuses from the stored run status values."""
+    runs = manager.store.list_runs(RUNS_LIST_MAX_ROWS)
+    providers = set(registry.profiles()) if registry is not None else set()
+    providers.update(str(run.get("provider") or "") for run in runs)
+    sources = {
+        str(run.get("source") or "") or run_views.source_of(run.get("provider"), manager)
+        for run in runs
+    }
+    roles = set(roles_config.parse_roles(store.hermes_config().get("roles_json")))
+    roles.update(str(run.get("role") or "") for run in runs)
+    return {
+        "sources": _filter_option_values(sources),
+        "providers": _filter_option_values(providers),
+        "roles": _filter_option_values(roles),
+        "statuses": _filter_option_values(str(run.get("status") or "") for run in runs),
+    }
+
+
 def _build_router() -> APIRouter:
     """The mission board as an APIRouter under ``/api/board``.
 
@@ -1549,11 +1964,32 @@ def _build_router() -> APIRouter:
     # ------------------------------------------------------------------ status and missions
     _register_status_and_missions_routes(router)
 
+    # ------------------------------------------------------------------ filter options
+    @router.get("/filter-options")
+    def filter_options(request: Request) -> dict[str, Any]:
+        """The values the board run filters offer: sources, providers, roles, statuses.
+
+        A store that is unavailable or a run manager that is not mounted answers 503 with
+        the runner's error envelope (``{"status": "failed", "error": {...}}``), never with
+        an empty success."""
+        store = _store_guard(request)
+        registry = getattr(request.app.state, "provider_registry", None)
+        manager = getattr(request.app.state, "manager", None)
+        if manager is None or getattr(manager, "store", None) is None:
+            raise RuntimeError("filter-options: the run manager with its run store is not mounted")
+        return _filter_options(store, manager, registry)
+
     # ------------------------------------------------------------------ live state
     @router.get("/live-states")
     def list_live_states(request: Request) -> dict[str, Any]:
         store = _store_guard(request)
         return {"live_states": [s.model_dump() for s in store.list_live_states()]}
+
+    @router.get("/run-missions")
+    def run_missions(request: Request) -> dict[str, Any]:
+        """The mission of every run the board knows: the run ids of the live states and of the
+        whole event log, so a run keeps its mission tag after the mission moved on."""
+        return {"runs": _run_missions(_store_guard(request))}
 
     @router.get("/live-states/{state_key}")
     def get_live_state(request: Request, state_key: str) -> dict[str, Any]:
@@ -1982,6 +2418,58 @@ def _build_router() -> APIRouter:
             "version": _queue_version(store),
         }
 
+    # ------------------------------------------------------------------ mission export
+    # Both routes are mounted always: with ``mission_export`` off they answer exactly
+    # like a path nothing mounted (``_flag_off_answer``), so the board behaves
+    # byte-for-byte as before the routes existed.  They read only: no run, no plan,
+    # no queue position and no changelog row is touched, and the single-run export
+    # routes of the dashboard (``/api/runs/{run_id}/export``) stay untouched.
+    @router.get("/missions/{mission_id}/export", response_model=None)
+    def mission_export_get(
+        request: Request,
+        mission_id: str,
+        max_runs: int = Query(EXPORT_RUNS_DEFAULT, ge=1, le=EXPORT_RUNS_MAX),
+        max_event_pages: int = Query(
+            EXPORT_EVENT_PAGES_DEFAULT, ge=0, le=mission_export.MAX_EVENT_PAGES
+        ),
+    ) -> dict[str, Any]:
+        """One mission as one JSON document: the board row, the live plan, its run
+        records (newest ``max_runs`` of them) and, when the event pages are read, the
+        manifest of each run's stream."""
+        store = _store_guard(request)
+        if not _feature_enabled(store, mission_id, MISSION_EXPORT_FLAG):
+            raise _flag_off_answer()
+        _require_dashboard_header(request)
+        mission = _require_mission_on_board(store, mission_id)
+        manager = getattr(request.app.state, "manager", None)
+        if manager is None or getattr(manager, "store", None) is None:
+            raise RuntimeError("no run manager is attached to the dashboard")
+        return _mission_export_document(store, manager, mission, max_runs, max_event_pages)
+
+    @router.post("/missions/{mission_id}/export", response_model=None)
+    def mission_export_post(
+        request: Request, mission_id: str, body: dict[str, Any]
+    ) -> dict[str, Any]:
+        """The same document, with the limits of the body: ``max_runs`` and
+        ``max_event_pages`` (0 leaves the event streams unread)."""
+        store = _store_guard(request)
+        if not _feature_enabled(store, mission_id, MISSION_EXPORT_FLAG):
+            raise _flag_off_answer()
+        _require_dashboard_header(request)
+        mission = _require_mission_on_board(store, mission_id)
+        max_runs = _export_limit(body, "max_runs", EXPORT_RUNS_DEFAULT, 1, EXPORT_RUNS_MAX)
+        max_event_pages = _export_limit(
+            body,
+            "max_event_pages",
+            EXPORT_EVENT_PAGES_DEFAULT,
+            0,
+            mission_export.MAX_EVENT_PAGES,
+        )
+        manager = getattr(request.app.state, "manager", None)
+        if manager is None or getattr(manager, "store", None) is None:
+            raise RuntimeError("no run manager is attached to the dashboard")
+        return _mission_export_document(store, manager, mission, max_runs, max_event_pages)
+
     # ------------------------------------------------------------------ rollback
     @router.post("/changelog/{changelog_id}/rollback")
     def rollback_entry(request: Request, changelog_id: int, who: str = Query("")) -> dict[str, Any]:
@@ -2323,15 +2811,32 @@ def _build_router() -> APIRouter:
         mission = store.get_mission(mission_id)
         if mission is None:
             raise KeyError(f"mission {mission_id!r} not found")
-        # a finished mission does not change: its figures (every run's events are read) are kept for 10 minutes,
-        # a running one for 15 seconds, so a board with many cards does not re-read the runner for each refresh
+        # T021: the card cache and the figures cache of board_stats.py expire in one
+        # window (SUMMARY_TTL_LIVE while the mission runs, SUMMARY_TTL_FINISHED once
+        # it is finished), so when the summary route filled _SUMMARY_CACHE first,
+        # mission_figures stored the same card in _STATS_CACHE and this request is
+        # answered without a second mission_card_stats.
+        live = store.get_live_state(mission.state_namespace)
+        status = live.status if live is not None else None
+        ttl = (
+            board_stats.SUMMARY_TTL_FINISHED
+            if status in ("completed", "failed")
+            else board_stats.SUMMARY_TTL_LIVE
+        )
         hit = _STATS_CACHE.get(mission_id)
-        if hit is not None:
-            age = time.monotonic() - hit[0]
-            if age < (STATS_TTL_FINISHED if hit[1].get("status") in ("completed", "failed") else STATS_TTL_LIVE):
-                return hit[1]
-        result = board_stats.mission_card_stats(request.app.state.manager, store, mission.state_namespace)
-        _STATS_CACHE[mission_id] = (time.monotonic(), result)
+        if hit is not None and time.monotonic() - hit[0] < ttl:
+            return hit[1]
+        result = board_stats.mission_card_stats(
+            request.app.state.manager, store, mission.state_namespace
+        )
+        stamp = time.monotonic()
+        _STATS_CACHE[mission_id] = (stamp, result)
+        # write-through: the figures are derived from this very card, so the summary
+        # route answers from _SUMMARY_CACHE in the same window without recomputing
+        board_stats._SUMMARY_CACHE[mission_id] = (
+            stamp,
+            board_stats._figures_from_card(result),
+        )
         return result
 
     @router.get("/missions/{mission_id}/tasks/{task_key}/stats")
@@ -2343,7 +2848,18 @@ def _build_router() -> APIRouter:
         views = store.task_views(mission.state_namespace)
         if not any(v.task_id == task_key for v in views):
             raise KeyError(f"task {task_key!r} not found")
-        return board_stats.task_stats(request.app.state.manager, store, mission.state_namespace, task_key)
+        # the cache is checked before the heavy compute: only a successful (200)
+        # result is stored, guards and compute errors raise before the store
+        key = (mission_id, task_key)
+        ttl = _task_stats_ttl(store, mission.state_namespace)
+        with _TASK_STATS_LOCK:
+            hit = _TASK_STATS_CACHE.get(key)
+        if hit is not None and time.monotonic() - hit[0] < ttl:
+            return hit[1]
+        manager = request.app.state.manager
+        result = board_stats.task_stats(manager, store, mission.state_namespace, task_key)
+        _task_stats_cache_put(key, result)
+        return result
 
     # the stats detail behind the stats_popup flag: the bench figures of a mission
     # (per-task rows), of a task (per-attempt rows) and of a project
@@ -2422,6 +2938,52 @@ def _build_router() -> APIRouter:
             getattr(request.app.state, "manager", None), store, mission.state_namespace
         )
 
+    @router.get("/runs/{run_id}/task-list")
+    def run_task_list(request: Request, run_id: str,
+                      session_id: str = Query("")) -> dict[str, Any]:
+        """The task-list panel of one run (docs/task-list-panel.md): only the rows the
+        provider's own task records give, never the board plan.  Read-only: nothing here
+        writes a run, a task status or a queue position.  A finished run is answered from
+        the payload saved at its first read, so its panel shows the saved final state
+        without re-opening the event log.  The flag and the dashboard header checks are
+        the board's own, so with ``run_task_list_panel`` off the path behaves
+        byte-for-byte as if it were not mounted (404)."""
+        store = _store_guard(request)
+        if not _feature_enabled(store, None, RUN_TASK_LIST_PANEL_FLAG):
+            raise _flag_off_answer()
+        _require_dashboard_header(request)
+        run_id = run_id.strip()
+        if not run_id:
+            raise ValueError("run_id must not be empty")
+        manager = getattr(request.app.state, "manager", None)
+        if manager is None:
+            return {"run_id": run_id, "provider": "", "engine": "",
+                    "state": "error", "error": "no run manager is attached"}
+        run = manager.store.get_run(run_id)
+        if run is None:
+            raise KeyError(f"run {run_id!r} not found")
+        if session_id:
+            sessions = {str(run.get("session_id") or ""),
+                        str(run.get("claude_session_id") or "")}
+            if session_id.strip() not in sessions:
+                raise KeyError(f"run {run_id!r} is not in session {session_id!r}")
+        if run.get("status") in _PANEL_FINAL_STATUSES:
+            hit = _PANEL_FINAL_CACHE.get(run_id)
+            if hit is not None and hit[0] is manager:
+                return hit[1]  # the saved final state: the event log is not read again
+            payload = _run_task_list_payload(manager, run)
+            if payload.get("state") == "error":
+                # A failed read is not a saved state: it is not cached, so the next
+                # request can still answer with the rows if the read succeeds.
+                return payload
+            if len(_PANEL_FINAL_CACHE) >= PANEL_FINAL_CACHE_MAX_RUNS:
+                # shortcut: the cache is dropped whole when full; upgrade to a
+                # per-entry eviction if finished runs ever outgrow the bound
+                _PANEL_FINAL_CACHE.clear()
+            _PANEL_FINAL_CACHE[run_id] = (manager, payload)
+            return payload
+        return _run_task_list_payload(manager, run)
+
     # ------------------------------------------------------------------ summary
     @router.get("/summary")
     def summary(request: Request) -> dict[str, Any]:
@@ -2440,11 +3002,13 @@ def _build_router() -> APIRouter:
         queue_of = {e.mission_id: e.position for e in store.queue()}
         times = store.mission_times()
         numbers = store.mission_numbers()
+        # one read of every Live State row (each carries its plan) instead of two reads per mission
+        live_states = {row.state_key: row for row in store.list_live_states()}
         missions: list[dict[str, Any]] = []
         for mission in store.list_missions():
             state_key = mission.state_namespace
             figures = board_stats.cached_mission_figures(
-                manager, store, state_key, mission.mission_id
+                manager, store, state_key, mission.mission_id, live_states
             )
             missions.append(
                 {
@@ -2457,7 +3021,7 @@ def _build_router() -> APIRouter:
                     "started_at": (times.get(state_key) or {}).get("first"),
                     "last_at": (times.get(state_key) or {}).get("last"),
                     "project": board_stats._mission_project(mission.working_directory, rules),
-                    "tasks": _cached_task_list(store, state_key),
+                    "tasks": _cached_task_list(store, state_key, live_states),
                     "attempts": figures["attempts"],
                     "hours": figures["hours"],
                     "tokens": figures["tokens"],

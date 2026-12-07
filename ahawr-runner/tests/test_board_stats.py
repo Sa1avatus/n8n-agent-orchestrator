@@ -6,19 +6,27 @@ fixtures mirror ``test_mission_stats.py`` (a fresh ``InMemoryBoardStore``, a
 
 from __future__ import annotations
 
+import inspect
 import json
+from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
-from ahawr_runner import board_stats
+from ahawr_runner import board_stats, mission_stats
 from ahawr_runner.board import InMemoryBoardStore, Mission
 from ahawr_runner.board_stats import _max_attempts, mission_card_stats, task_stats
 from ahawr_runner.config import Settings
 from ahawr_runner.events import EventLog
+from ahawr_runner.mission_stats import StatsSnapshot, stats_for_runs, token_totals
 from ahawr_runner.runs import RunManager
 from ahawr_runner.store import Store
+from tests.test_mission_stats import count_batch_calls, enable_batch_flag
 
 PRICING_ENV = {
     "CLAUDE_RUNNER_LOCAL_PRICE_SONNET": "2,10,0.2,4",
@@ -26,6 +34,46 @@ PRICING_ENV = {
     "CLAUDE_RUNNER_LOCAL_PRICE_THINKING_OFF": "haiku",
     "CLAUDE_RUNNER_LOCAL_PRICE_THINKING_ON": "sonnet",
 }
+
+#: the response shape of the mission card and of the task figures: the keys and
+#: their order as the routes serialize them (the byte fixtures of
+#: ``tests/test_board_stats_detail.py`` recorded the same keys before the
+#: snapshot refactor, and the tests below compare against those bytes)
+RUN_HEAD_KEYS = (
+    "runs", "worker_hours", "reviewer_minutes", "architect_minutes",
+    "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens",
+    "cost_estimate_usd", "cost_real_usd", "cost_usd",
+)
+THINKING_KEYS = (
+    "tok_per_s", "tok_per_s_local", "tok_per_s_cloud", "cache_ratio",
+    "compactions", "thinking_runs", "thinking_off_runs", "thinking_tokens",
+    "thinking_off_tokens", "thinking_steps", "max_attempts_per_task",
+)
+MISSION_CARD_KEYS = (
+    "state_key", "mission_id", "status", *RUN_HEAD_KEYS, "local_cost_usd",
+    *THINKING_KEYS, "roles", "tasks",
+)
+TASK_STATS_KEYS = (
+    "state_key", "mission_id", "task_id", "status", *RUN_HEAD_KEYS,
+    *THINKING_KEYS, "attempts", "attempt_seconds", "attempts_detail",
+    "last_review_score", "last_review_reason",
+)
+#: the figures payload a summary card row reads, then the two extra speed keys
+#: the figures carry for the card
+SUMMARY_FIGURE_KEYS = (
+    "attempts", "hours", "tokens", "cache_ratio", "cost", "tok_s", "thinking_share",
+)
+MISSION_FIGURE_KEYS = (
+    "attempts", "hours", "tokens", "cache_ratio", "cost", "tok_s", "tok_s_local",
+    "tok_s_cloud", "thinking_share",
+)
+#: the figures a summary card row reads for the mission the detail fixtures seed,
+#: byte for byte as the routes answered before the snapshot refactor (the same
+#: values ``MISSION_STATS_BYTES`` implies through the card's own keys)
+SUMMARY_FIGURES_BYTES = (
+    '{"attempts":2,"hours":0.25,"tokens":220000,"cache_ratio":0.091,"cost":1.1,'
+    '"tok_s":10000.0,"tok_s_local":10000.0,"tok_s_cloud":0.0,"thinking_share":1.0}'
+)
 
 
 @pytest.fixture
@@ -96,6 +144,34 @@ def _write_run_events(log: EventLog, run_id: str, entries: list[dict]) -> None:
     for entry in entries:
         log.add(run_id, entry)
     log.close(run_id)
+
+
+@contextmanager
+def _counted_fetches(
+    manager: RunManager,
+) -> Iterator[tuple[list[str], list[str]]]:
+    """Count the run-record and event-log reads made inside the block: yields the
+    two lists of ids fetched (``get_run`` calls and ``events.read`` calls)."""
+    get_calls: list[str] = []
+    read_calls: list[str] = []
+    original_get_run = manager.store.get_run
+    original_read = manager.events.read
+
+    def counted_get_run(run_id: str) -> dict[str, Any] | None:
+        get_calls.append(run_id)
+        return original_get_run(run_id)
+
+    def counted_read(
+        run_id: str, after: int = 0
+    ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+        read_calls.append(run_id)
+        return original_read(run_id, after)
+
+    with (
+        patch.object(manager.store, "get_run", counted_get_run),
+        patch.object(manager.events, "read", counted_read),
+    ):
+        yield get_calls, read_calls
 
 
 class TestBoardStats:
@@ -225,6 +301,37 @@ class TestBoardStats:
             "attempts": 0, "last_review_score": None, "last_review_reason": None,
         }
 
+    def test_thinking_split_consumes_the_entries_it_is_handed(self, run_manager):
+        """The entries path does not read history: the manager's event log would
+        raise if the split fetched it, and the run-id fallback still works."""
+        entries = [
+            {"kind": "thinking_state", "t": 100, "thinking": "on"},
+            {"kind": "step", "step": 1, "started": 110, "input_tokens": 100_000,
+             "output_tokens": 10_000, "cache_read_tokens": 0, "cache_write_tokens": 0},
+            {"kind": "thinking_switch", "t": 200, "thinking": "off"},
+            {"kind": "step", "step": 2, "started": 210, "input_tokens": 100_000,
+             "output_tokens": 10_000, "cache_read_tokens": 0, "cache_write_tokens": 0},
+        ]
+        expected = (1, 1, 110_000, 110_000)
+
+        class _NoHistory:
+            def read(self, run_id: str, limit: int) -> list[Any]:
+                raise AssertionError(
+                    "_thinking_split must not read history when entries are given"
+                )
+
+        split_from_entries = board_stats._thinking_split(
+            SimpleNamespace(events=_NoHistory(), store=None), "run_w1", entries
+        )
+        assert split_from_entries == expected
+
+        _add_run(
+            run_manager.store, "run_w1", "s1", "worker",
+            datetime(2026, 1, 1, 10, 0), datetime(2026, 1, 1, 10, 10), 0.0,
+        )
+        _write_run_events(run_manager.events, "run_w1", entries)
+        assert board_stats._thinking_split(run_manager, "run_w1") == expected
+
     def test_a_run_in_neither_the_live_row_nor_the_events_is_not_counted(
         self, board, run_manager
     ):
@@ -237,6 +344,375 @@ class TestBoardStats:
         stats = mission_card_stats(run_manager, board, "sk1")
         assert stats["runs"] == 4
         assert stats["cost_estimate_usd"] == pytest.approx(3.5)
+
+    def test_the_card_reads_each_run_and_event_log_once(
+        self, board: InMemoryBoardStore, run_manager: RunManager
+    ) -> None:
+        """Duplicate-call prevention: one snapshot feeds the aggregates, the token
+        sums, the thinking split and the cost of the card, so every run record and
+        every event log is fetched exactly once."""
+        _seed_board(board)
+        self._link(board, run_manager.store, run_manager)
+        with _counted_fetches(run_manager) as (get_calls, read_calls):
+            card = mission_card_stats(run_manager, board, "sk1")
+
+        # the linked runs plus the session's compaction: figures, tokens, thinking
+        # and cost all come from the same loaded set
+        assert card["runs"] == 4
+        assert card["input_tokens"] == 400_000
+        assert card["thinking_steps"] == 4
+        assert card["compactions"] == 1
+        # shortcut: the store's ``list_runs`` walks the session rows through
+        # ``get_run``, so each linked id is read twice (once directly, once as a
+        # session row); upgrade to a count when the store reads rows without get_run
+        assert Counter(get_calls) == {
+            "run_r1": 2, "run_w1": 2, "run_w2": 2, "run_c1": 1,
+        }, get_calls
+        assert len(get_calls) == 7
+        assert Counter(read_calls) == {
+            "run_r1": 1, "run_w1": 1, "run_w2": 1, "run_c1": 1,
+        }, read_calls
+
+    def test_the_shared_snapshot_stops_the_figures_from_refetching(
+        self, board: InMemoryBoardStore, run_manager: RunManager
+    ) -> None:
+        """The helpers take the snapshot the caller already built: handed one they
+        fetch nothing, without one each of them re-reads the runs and the events."""
+        _seed_board(board)
+        self._link(board, run_manager.store, run_manager)
+        run_ids = board_stats._mission_run_ids(board, "sk1")
+        snapshot = StatsSnapshot(run_manager, run_ids)
+
+        with _counted_fetches(run_manager) as (get_calls, read_calls):
+            shared_stats = stats_for_runs(run_manager, run_ids, snapshot=snapshot)
+            shared_tokens = token_totals(run_manager, run_ids, snapshot=snapshot)
+        assert get_calls == []
+        assert read_calls == []
+
+        with _counted_fetches(run_manager) as (get_calls, read_calls):
+            own_stats = stats_for_runs(run_manager, run_ids)
+            own_tokens = token_totals(run_manager, run_ids)
+
+        assert shared_stats == own_stats
+        assert shared_tokens == own_tokens
+        # without the snapshot each helper builds its own, so every run record and
+        # event log is read twice: the same 7/4 fetches as the card, doubled
+        assert len(get_calls) == 14 and Counter(get_calls) == {
+            "run_r1": 4, "run_w1": 4, "run_w2": 4, "run_c1": 2,
+        }, get_calls
+        assert len(read_calls) == 8 and Counter(read_calls) == {
+            "run_r1": 2, "run_w1": 2, "run_w2": 2, "run_c1": 2,
+        }, read_calls
+
+    def test_the_card_response_shape_is_unchanged(
+        self, board: InMemoryBoardStore, run_manager: RunManager
+    ) -> None:
+        """The card answers with the keys, in the order and with the value types the
+        stats route recorded before the snapshot refactor (the byte fixtures of
+        ``tests/test_board_stats_detail.py``). The import is inside the test: that
+        module imports its fixtures from this one, so a module-level import cycles."""
+        _seed_board(board)
+        self._link(board, run_manager.store, run_manager)
+        from tests.test_board_stats_detail import MISSION_STATS_BYTES
+
+        card = mission_card_stats(run_manager, board, "sk1")
+        recorded = json.loads(MISSION_STATS_BYTES)
+        assert tuple(card) == MISSION_CARD_KEYS
+        assert tuple(card) == tuple(recorded)
+        for key, previous_value in recorded.items():
+            assert type(card[key]) is type(previous_value), key
+        assert tuple(card["roles"]["worker"]) == ("label", "runs", "minutes", "cost_usd", "model")
+        assert tuple(card["tasks"]["T001"]) == (
+            "attempts", "last_review_score", "last_review_reason",
+        )
+
+    def test_the_figures_of_a_mission_are_not_recomputed(
+        self, board: InMemoryBoardStore, run_manager: RunManager
+    ) -> None:
+        """The second figures call for the same mission within the live TTL answers
+        from the cache and fetches nothing; the figures carry the keys the summary
+        card row reads plus the two speed keys."""
+        _seed_board(board)
+        self._link(board, run_manager.store, run_manager)
+        board_stats._SUMMARY_CACHE.clear()
+        # the first call builds the card once (3 linked ids plus the 4 session rows
+        # ``list_runs`` walks through ``get_run``)
+        with _counted_fetches(run_manager) as (get_calls, read_calls):
+            figures = board_stats.mission_figures(run_manager, board, "sk1", mission_id="m1")
+        assert len(get_calls) == 7, get_calls
+        assert len(read_calls) == 4, read_calls
+
+        # the second call for the same mission within the live TTL answers from the
+        # cache: no run record and no event log is read again
+        with _counted_fetches(run_manager) as (again_gets, again_reads):
+            again = board_stats.mission_figures(run_manager, board, "sk1", mission_id="m1")
+        assert again == figures
+        assert again_gets == [] and again_reads == []
+        assert tuple(figures) == MISSION_FIGURE_KEYS
+        assert figures["hours"] == pytest.approx(0.25)
+        assert figures["tokens"] == 440_000
+        assert figures["thinking_share"] == pytest.approx(0.75)
+
+    def test_a_cold_cache_answers_with_the_card_keys_all_null(
+        self, board: InMemoryBoardStore, run_manager: RunManager,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A cold summary cache answers at once with null figures (the keys the card
+        row reads), and a card read that fails keeps the same keys all null: the
+        row never gets a missing key, and the refresh runs in the background."""
+        board_stats._SUMMARY_CACHE.clear()
+        submitted: list[Any] = []
+        monkeypatch.setattr(
+            board_stats._REFRESH_POOL, "submit", lambda *args: submitted.append(args)
+        )
+        cold = board_stats.cached_mission_figures(run_manager, board, "sk1", "m1")
+        assert cold == dict(board_stats._NULL_FIGURES)
+        assert tuple(cold) == SUMMARY_FIGURE_KEYS
+        assert len(submitted) == 1
+        board_stats._REFRESHING.discard("sk1")
+
+        def failing_card(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+            raise RuntimeError("the runner is unreachable")
+
+        monkeypatch.setattr(board_stats, "mission_card_stats", failing_card)
+        board_stats._SUMMARY_CACHE.clear()
+        failed = board_stats.mission_figures(
+            run_manager, board, "sk1", force=True, mission_id="m1"
+        )
+        assert tuple(failed) == MISSION_FIGURE_KEYS
+        assert all(value is None for value in failed.values())
+
+    def test_the_recorded_bytes_of_the_card_and_the_task_are_answered_again(
+        self, settings: Settings
+    ) -> None:
+        """Response-shape preservation: the card and the task figures serialize to
+        exactly the bytes the stats routes recorded before the snapshot refactor, in
+        the key order of the tuples above.  Starlette writes JSON with the compact
+        separators, so the comparison uses them; the seed of the fixtures is reused
+        from ``test_board_stats_detail`` (the import is inside the test: that module
+        imports its fixtures from this one, so a module-level import cycles)."""
+        from tests.test_board_stats_detail import MISSION_STATS_BYTES, TASK_STATS_BYTES, _seed
+
+        board, manager = _seed(settings)
+        card = mission_card_stats(manager, board, "sk1")
+        task = task_stats(manager, board, "sk1", "T001")
+
+        assert json.dumps(card, separators=(",", ":")) == MISSION_STATS_BYTES
+        assert json.dumps(task, separators=(",", ":")) == TASK_STATS_BYTES
+        assert tuple(card) == MISSION_CARD_KEYS
+        assert tuple(task) == TASK_STATS_KEYS
+
+    def test_the_summary_figures_answer_with_the_recorded_bytes(
+        self, settings: Settings
+    ) -> None:
+        """The figures the summary cards read keep the byte-for-byte values the
+        pre-refactor card fixture implies: the six keys the row displays plus the
+        two speed keys, and a warm cache answers a repeated call without fetching."""
+        from tests.test_board_stats_detail import MISSION_STATS_BYTES, _seed
+
+        board_stats._SUMMARY_CACHE.clear()
+        board, manager = _seed(settings)
+        with _counted_fetches(manager) as (get_calls, read_calls):
+            figures = board_stats.mission_figures(manager, board, "sk1", mission_id="m1")
+        assert len(get_calls) == 6 and len(read_calls) == 3, (get_calls, read_calls)
+
+        figures_bytes = json.dumps(figures, separators=(",", ":"))
+        assert figures_bytes == SUMMARY_FIGURES_BYTES
+        assert tuple(figures) == MISSION_FIGURE_KEYS
+        assert all(key in figures for key in SUMMARY_FIGURE_KEYS)
+
+        recorded_card = json.loads(MISSION_STATS_BYTES)
+        implied = {
+            "attempts": sum(t["attempts"] for t in recorded_card["tasks"].values()),
+            "hours": recorded_card["worker_hours"],
+            "tokens": recorded_card["input_tokens"] + recorded_card["output_tokens"],
+            "cache_ratio": recorded_card["cache_ratio"],
+            "cost": recorded_card["cost_usd"],
+            "tok_s": recorded_card["tok_per_s"],
+            "tok_s_local": recorded_card["tok_per_s_local"],
+            "tok_s_cloud": recorded_card["tok_per_s_cloud"],
+            "thinking_share": (
+                recorded_card["thinking_runs"] / recorded_card["thinking_steps"]
+                if recorded_card["thinking_steps"] else None
+            ),
+        }
+        assert json.dumps(implied, separators=(",", ":")) == figures_bytes
+
+        with _counted_fetches(manager) as (again_gets, again_reads):
+            cached = board_stats.cached_mission_figures(manager, board, "sk1", "m1")
+        assert cached == figures
+        assert again_gets == [] and again_reads == []
+
+    def test_repeated_figure_calls_on_one_snapshot_fetch_nothing(
+        self, board: InMemoryBoardStore, run_manager: RunManager
+    ) -> None:
+        """Duplicate-call prevention for the figures of one mission and one task:
+        the snapshot built once feeds every helper, so calling the helpers several
+        times for the same mission or task reads nothing again, while the helpers
+        handed no snapshot each build their own."""
+        _seed_board(board)
+        self._link(board, run_manager.store, run_manager)
+        run_ids = board_stats._mission_run_ids(board, "sk1")
+        task_events = board_stats._task_events(board, "sk1", "T001")
+        task_ids = board_stats._task_run_ids(board, "sk1", "T001", task_events)
+
+        with _counted_fetches(run_manager) as (get_calls, read_calls):
+            snapshot = StatsSnapshot(run_manager, run_ids)
+        # four run records, plus the session rows ``list_runs`` walks through get_run
+        assert len(get_calls) == 7 and len(read_calls) == 4, (get_calls, read_calls)
+        runs_by_id = {run["run_id"]: run for run in snapshot.expanded_runs}
+
+        with _counted_fetches(run_manager) as (get_calls, read_calls):
+            for _ in range(3):
+                shared_stats = stats_for_runs(run_manager, run_ids, snapshot=snapshot)
+                shared_tokens = token_totals(run_manager, run_ids, snapshot=snapshot)
+                for run in snapshot.expanded_runs:
+                    board_stats._thinking_split(
+                        run_manager, run["run_id"], snapshot.events[run["run_id"]]
+                    )
+                shared_seconds = board_stats._run_seconds(
+                    run_manager, task_ids, runs_by_id=runs_by_id
+                )
+                board_stats._task_run_ids(board, "sk1", "T001", task_events)
+                board_stats._attempt_reference_runs(board, "sk1", "T001", 1, task_events)
+        assert get_calls == [] and read_calls == []
+        assert shared_stats["runs"] == 4
+        assert shared_seconds == pytest.approx(1200.0)
+
+        with _counted_fetches(run_manager) as (own_gets, own_reads):
+            own_stats = stats_for_runs(run_manager, run_ids)
+            own_tokens = token_totals(run_manager, run_ids)
+            own_seconds = board_stats._run_seconds(run_manager, task_ids)
+        assert own_stats == shared_stats and own_tokens == shared_tokens
+        assert own_seconds == pytest.approx(shared_seconds)
+        assert len(own_gets) == 17 and len(own_reads) == 8, (own_gets, own_reads)
+
+    def test_the_card_figures_are_identical_with_the_batch_and_with_the_reads(
+        self, board: InMemoryBoardStore, run_manager: RunManager,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """The regression for the batch wiring: the card built from one batch answer
+        carries the same tokens, cost, minutes, compactions and thinking split as the
+        card built from the per-run reads of the same records."""
+        _seed_board(board)
+        self._link(board, run_manager.store, run_manager)
+        plain_card = mission_card_stats(run_manager, board, "sk1")
+
+        enable_batch_flag(run_manager)
+        batch_calls = count_batch_calls(run_manager, monkeypatch)
+        card = mission_card_stats(run_manager, board, "sk1")
+
+        assert batch_calls == [board_stats._mission_run_ids(board, "sk1")]
+        assert card == plain_card
+        for key in (
+            "input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens",
+            "cost_usd", "cost_estimate_usd", "cost_real_usd", "local_cost_usd",
+            "worker_hours", "reviewer_minutes", "architect_minutes", "compactions",
+            "cache_ratio", "tok_per_s", "tok_per_s_local", "tok_per_s_cloud",
+            "thinking_runs", "thinking_off_runs", "thinking_steps",
+            "thinking_tokens", "thinking_off_tokens", "runs",
+        ):
+            assert card[key] == plain_card[key], key
+        # the fixture's own figures, not just the equality of the two paths
+        assert card["runs"] == 4
+        assert card["compactions"] == 1
+        assert card["input_tokens"] == 400_000
+        assert card["output_tokens"] == 40_000
+        assert card["cache_read_tokens"] == 50_000
+        assert card["thinking_runs"] == 3
+        assert card["thinking_off_runs"] == 1
+        assert card["thinking_tokens"] == 380_000
+        assert card["thinking_off_tokens"] == 110_000
+
+    def test_the_task_figures_are_identical_with_the_batch_and_with_the_reads(
+        self, board: InMemoryBoardStore, run_manager: RunManager,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """The per-task figures through the batch path, including the per-attempt
+        seconds built from the snapshot's records and the thinking split."""
+        _seed_board(board)
+        self._link(board, run_manager.store, run_manager)
+        plain_task = task_stats(run_manager, board, "sk1", "T001")
+
+        enable_batch_flag(run_manager)
+        batch_calls = count_batch_calls(run_manager, monkeypatch)
+        task = task_stats(run_manager, board, "sk1", "T001")
+
+        assert batch_calls == [board_stats._task_run_ids(board, "sk1", "T001")]
+        assert task == plain_task
+        for key in ("input_tokens", "output_tokens", "cost_usd", "compactions",
+                    "thinking_runs", "thinking_off_runs", "thinking_tokens",
+                    "thinking_off_tokens", "cache_ratio", "runs"):
+            assert task[key] == plain_task[key], key
+        # attempt 0 counts run_w1 (10 min) plus run_r1 (5 min), attempt 1 only run_w2
+        # (5 min): the shared reviewer run is counted on the first attempt only
+        assert task["attempt_seconds"] == plain_task["attempt_seconds"]
+        assert task["attempt_seconds"] == [pytest.approx(900.0), pytest.approx(300.0)]
+        assert task["runs"] == 4  # the two worker runs, the reviewer, the compaction
+        assert task["compactions"] == 1
+
+    def test_ids_of_several_chunks_answer_the_same_card_figures(
+        self, board: InMemoryBoardStore, run_manager: RunManager,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Chunked batches in the card: one id per slice, the compaction of the shared
+        session reported by two of the slices and counted once."""
+        _seed_board(board)
+        self._link(board, run_manager.store, run_manager)
+        plain_card = mission_card_stats(run_manager, board, "sk1")
+
+        enable_batch_flag(run_manager)
+        batch_calls = count_batch_calls(run_manager, monkeypatch)
+        monkeypatch.setattr(mission_stats, "BATCH_RUN_IDS_MAX", 1)
+        card = mission_card_stats(run_manager, board, "sk1")
+
+        run_ids = board_stats._mission_run_ids(board, "sk1")
+        assert batch_calls == [[run_id] for run_id in run_ids]
+        assert card == plain_card
+        assert card["runs"] == 4
+        assert card["compactions"] == 1
+
+    def test_the_ids_asked_of_the_batch_are_the_ids_the_board_collects(
+        self, board: InMemoryBoardStore, run_manager: RunManager,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """The collection side of the wiring: the ids handed to the batch are the ids
+        the board collects (the Live State row plus the event rows, only ``run_``
+        values), the task asks its own subset, and a run the Live State names only is
+        in the card figures and not in the task figures."""
+        _seed_board(board)
+        self._link(board, run_manager.store, run_manager)
+        base = datetime(2026, 1, 1, 12, 0)
+        # a run no event row links: only the Live State names it
+        _add_run(run_manager.store, "run_live", "s3", "worker", base,
+                 base + timedelta(minutes=2), 0.3)
+        board.upsert_live_state(
+            "sk1", None, plan={"tasks": [{"id": "T001"}, {"id": "T002"}]},
+            task_index=0, task_attempt=1, status="active",
+            worker_run_id="run_live", worker_status="completed",
+        )
+        # an id that is not a runner id: the collector keeps real run ids only
+        board.append_event("sk1", _event(
+            "sk1", task_id="T001", task_index=0, task_attempt=1,
+            event_type="worker_completed", worker_run_id="no_runner_id",
+            worker_status="completed",
+        ))
+
+        enable_batch_flag(run_manager)
+        batch_calls = count_batch_calls(run_manager, monkeypatch)
+        mission_ids = board_stats._mission_run_ids(board, "sk1")
+        task_ids = board_stats._task_run_ids(board, "sk1", "T001")
+        card = mission_card_stats(run_manager, board, "sk1")
+        task = task_stats(run_manager, board, "sk1", "T001")
+
+        assert batch_calls == [mission_ids, task_ids]  # one call each, with the collected ids
+        assert "run_live" in mission_ids
+        assert "no_runner_id" not in mission_ids  # not a run id, never asked
+        assert set(task_ids) <= set(mission_ids)
+        assert "run_live" not in task_ids  # the task asks only the ids its rows link
+        assert "no_runner_id" not in task_ids
+        assert card["runs"] == 5  # the four linked runs plus the Live State-only run
+        assert task["runs"] == 4
 
 
 class TestTaskStats:
@@ -403,6 +879,117 @@ class TestTaskStats:
         assert empty["attempt_seconds"] == []
         assert empty["cost_estimate_usd"] == 0.0
         assert empty["last_review_score"] is None
+
+    def test_task_stats_fetches_the_runs_through_the_snapshot(
+        self, board: InMemoryBoardStore, run_manager: RunManager
+    ) -> None:
+        """Every run record and event log is read by the snapshot build: the
+        per-attempt time and the thinking split reuse them instead of fetching."""
+        _seed_board(board)
+        store = run_manager.store
+        self._link(board, store, run_manager)
+        sites: list[str] = []
+        original_get_run = store.get_run
+        original_read = run_manager.events.read
+
+        def chain() -> str:
+            """The stats module on the call stack that asked for the fetch."""
+            for frame in inspect.stack()[2:]:
+                name = frame.filename.rsplit("/", 1)[-1]
+                if "board_stats" in name or "mission_stats" in name:
+                    return f"{name}:{frame.function}"
+            return "unknown"
+
+        def counted_run(run_id: str) -> dict[str, Any] | None:
+            sites.append(f"run {run_id} via {chain()}")
+            return original_get_run(run_id)
+
+        def counted_read(
+            run_id: str, after: int = 0
+        ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+            sites.append(f"events {run_id} via {chain()}")
+            return original_read(run_id, after)
+
+        with (
+            patch.object(store, "get_run", counted_run),
+            patch.object(run_manager.events, "read", counted_read),
+        ):
+            stats = task_stats(run_manager, board, "sk1", "T001")
+
+        assert stats["runs"] == 2
+        # no run record or event log is read from board_stats itself
+        assert not any("board_stats.py" in site for site in sites), sites
+
+    def test_the_task_figures_fetch_each_run_and_event_log_once(
+        self, board: InMemoryBoardStore, run_manager: RunManager
+    ) -> None:
+        """Duplicate-call prevention for the task figures: the aggregates, the token
+        sums, the thinking split, the cost and the per-attempt time all read the one
+        snapshot, so each run record and event log is fetched exactly once."""
+        _seed_board(board)
+        self._link(board, run_manager.store, run_manager)
+        with _counted_fetches(run_manager) as (get_calls, read_calls):
+            stats = task_stats(run_manager, board, "sk1", "T001")
+
+        assert stats["runs"] == 2
+        assert stats["attempt_seconds"] == [pytest.approx(360.0)]
+        # the two linked runs read once each, plus the 2 rows ``list_runs`` walks
+        # through ``get_run`` when the snapshot expands the session
+        assert Counter(get_calls) == {"run_r1": 2, "run_w1": 2}, get_calls
+        assert len(get_calls) == 4
+        assert Counter(read_calls) == {"run_r1": 1, "run_w1": 1}, read_calls
+
+    def test_the_task_response_shape_is_unchanged(
+        self, board: InMemoryBoardStore, run_manager: RunManager
+    ) -> None:
+        """The task figures answer with the keys, order and value types the per-task
+        route recorded before the snapshot refactor."""
+        _seed_board(board)
+        self._link(board, run_manager.store, run_manager)
+        from tests.test_board_stats_detail import TASK_STATS_BYTES
+
+        stats = task_stats(run_manager, board, "sk1", "T001")
+        recorded = json.loads(TASK_STATS_BYTES)
+        assert tuple(stats) == TASK_STATS_KEYS
+        assert tuple(stats) == tuple(recorded)
+        for key, previous_value in recorded.items():
+            assert type(stats[key]) is type(previous_value), key
+        assert tuple(stats["attempts_detail"][0]) == ("attempt", "seconds", "runs")
+
+    def test_the_task_figures_answer_identically_when_the_ids_are_chunked(
+        self, board: InMemoryBoardStore, run_manager: RunManager,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """Chunked batches in the task path: two runs of the same session asked in
+        separate slices both report that session's compaction, and it is counted once."""
+        _seed_board(board)
+        self._link(board, run_manager.store, run_manager)
+        base = datetime(2026, 1, 1, 9, 0)
+        # a second worker run of run_w1's session, and that session's compaction run
+        _add_run(run_manager.store, "run_w2", "s1", "worker", base + timedelta(minutes=10),
+                 base + timedelta(minutes=14), 1.0)
+        _add_run(run_manager.store, "run_c1", "s1", "compact", base,
+                 base + timedelta(minutes=1), 0.1, kind="compact")
+        _write_run_events(run_manager.events, "run_c1", [{"kind": "compact", "t": 1}])
+        board.append_event("sk1", _event(
+            "sk1", task_id="T001", task_index=0, task_attempt=1,
+            event_type="worker_completed", worker_run_id="run_w2",
+            worker_status="completed",
+        ))
+        plain_task = task_stats(run_manager, board, "sk1", "T001")
+
+        enable_batch_flag(run_manager)
+        batch_calls = count_batch_calls(run_manager, monkeypatch)
+        monkeypatch.setattr(mission_stats, "BATCH_RUN_IDS_MAX", 1)
+        task = task_stats(run_manager, board, "sk1", "T001")
+
+        run_ids = board_stats._task_run_ids(board, "sk1", "T001")
+        assert batch_calls == [[run_id] for run_id in run_ids]  # one slice per id
+        assert task == plain_task
+        assert task["runs"] == 4  # two worker runs, the reviewer, the compaction once
+        assert task["compactions"] == 1
+        assert task["attempt_seconds"] == plain_task["attempt_seconds"]
+        assert task["attempts_detail"] == plain_task["attempts_detail"]
 
 
 class TestRunLinkage:
@@ -608,6 +1195,94 @@ def test_expired_task_list_is_answered_from_the_cache_and_recomputed_in_backgrou
     assert board_api._cached_task_list(store, "m3") == stale
     assert len(submitted) == 1
     board_api._TASKLIST_REFRESHING.discard("m3")
+
+
+def test_a_mission_that_never_started_is_idle_and_cached_long() -> None:
+    from types import SimpleNamespace
+
+    from ahawr_runner import board_stats
+
+    def live(worker: str | None, index: float | None) -> SimpleNamespace:
+        return SimpleNamespace(
+            worker_run_id=worker, reviewer_run_id=None, architect_run_id=None, task_index=index
+        )
+
+    fresh, running, planned = live(None, None), live("run_1", 2), live(None, 0)
+    assert board_stats.is_idle(fresh) is True
+    assert board_stats.is_idle(running) is False
+    assert board_stats.is_idle(planned) is False  # it has a task position: a run began
+    assert board_stats.is_idle(None) is False  # no Live State row: the pending rule applies
+    assert board_stats._summary_ttl("active", fresh) == board_stats.SUMMARY_TTL_IDLE
+    assert board_stats._summary_ttl("active", running) == board_stats.SUMMARY_TTL_LIVE
+    assert board_stats._summary_ttl("completed", running) == board_stats.SUMMARY_TTL_FINISHED
+    idle, finished = board_stats.SUMMARY_TTL_IDLE, board_stats.SUMMARY_TTL_FINISHED
+    assert board_stats.SUMMARY_TTL_LIVE < idle < finished
+
+
+def test_a_mission_with_a_single_run_id_is_running_and_cached_short() -> None:
+    from types import SimpleNamespace
+
+    from ahawr_runner import board_stats
+
+    def live(worker: str | None, reviewer: str | None, architect: str | None) -> SimpleNamespace:
+        return SimpleNamespace(
+            worker_run_id=worker,
+            reviewer_run_id=reviewer,
+            architect_run_id=architect,
+            task_index=None,
+        )
+
+    worker_only, reviewer_only, architect_only = (
+        live("run_1", None, None),
+        live(None, "rev_2", None),
+        live(None, None, "arch_3"),
+    )
+    for row in (worker_only, reviewer_only, architect_only):
+        assert board_stats.is_idle(row) is False  # one stored run id: a run is in flight
+        assert board_stats._summary_ttl("active", row) == board_stats.SUMMARY_TTL_LIVE
+    assert board_stats.is_idle(None) is False  # no Live State row: the pending rule applies
+    assert board_stats._summary_ttl("active", None) == board_stats.SUMMARY_TTL_LIVE
+
+
+def test_a_mission_finished_quietly_keeps_the_finished_ttl_not_the_idle_one() -> None:
+    """The status rule runs before the idle rule: a completed mission whose Live
+    State row holds no run ids still gets the 6 h window, not the 5 min idle one."""
+    from types import SimpleNamespace
+
+    from ahawr_runner import board_stats
+
+    quiet_row = SimpleNamespace(
+        worker_run_id=None, reviewer_run_id=None, architect_run_id=None, task_index=None
+    )
+    ran_row = SimpleNamespace(
+        worker_run_id="run_1", reviewer_run_id="rev_1", architect_run_id=None, task_index=4
+    )
+    assert board_stats.is_idle(quiet_row) is True
+    assert board_stats.is_idle(ran_row) is False
+    for status in ("completed", "failed"):
+        assert board_stats._summary_ttl(status, quiet_row) == board_stats.SUMMARY_TTL_FINISHED
+        assert board_stats._summary_ttl(status, ran_row) == board_stats.SUMMARY_TTL_FINISHED
+    assert board_stats._summary_ttl("completed", quiet_row) > board_stats.SUMMARY_TTL_IDLE
+
+
+def test_a_mission_stopped_before_starting_is_idle_and_cached_idle_long() -> None:
+    """Statuses outside the finished set fall through to the idle rule: an idle row
+    caches 5 min, a row that still carries a run id caches 15 s."""
+    from types import SimpleNamespace
+
+    from ahawr_runner import board_stats
+
+    idle_row = SimpleNamespace(
+        worker_run_id=None, reviewer_run_id=None, architect_run_id=None, task_index=None
+    )
+    started_row = SimpleNamespace(
+        worker_run_id="run_9", reviewer_run_id=None, architect_run_id=None, task_index=None
+    )
+    assert board_stats.is_idle(idle_row) is True
+    for status in ("queued", "stopped", None):
+        assert board_stats._summary_ttl(status, idle_row) == board_stats.SUMMARY_TTL_IDLE
+    assert board_stats.is_idle(started_row) is False
+    assert board_stats._summary_ttl("stopped", started_row) == board_stats.SUMMARY_TTL_LIVE
 
 
 def test_refreshing_figures_does_not_list_all_missions_again(

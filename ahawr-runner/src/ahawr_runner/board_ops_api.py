@@ -12,8 +12,9 @@ response or log.
 
 Routes (prefix ``/api/board/ops``):
 
-- ``GET /status`` — agent status, the process panel and the
-  ``actions_enabled`` flag (the UI disables actions while the agent is stale).
+- ``GET /status`` — agent status, the queue runtime status (``queue_status``,
+  contract T005), the process panel and the ``actions_enabled`` flag (the UI
+  disables actions while the agent is stale).
 - ``GET /watchers`` — parsed watchdog, the VM memory series, the
   ``queue_watch`` notifications and the ``tg_relay`` status; the ``tg_relay``
   token and chat_id are reported by :func:`presence` only.
@@ -54,6 +55,7 @@ from __future__ import annotations
 
 import os
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Query, Request
@@ -61,7 +63,8 @@ from fastapi.responses import JSONResponse
 
 from . import board_ops_actions, board_ops_parsers, board_ops_settings, board_ops_state
 from .board import ConflictError, now
-from .board_api import STORE_RETRY_SECONDS
+from .board_api import STORE_RETRY_SECONDS, _feature_enabled
+from .board_api import _store_guard as _board_store_guard
 from .board_common import (
     _error,
     _on_conflict,
@@ -84,6 +87,7 @@ from .board_ops_redact import presence, sanitize_result
 from .board_ops_store import Command, OpsStore
 from .board_ops_store_pg import UnavailableOpsStore, get_ops_store
 from .board_pg import DSN_ENV, _redact_dsn
+from .board_queue_status import QUEUE_STALE_AFTER_SECONDS, derive_queue_status
 
 __all__ = ["router", "add_ops_routes"]
 
@@ -173,6 +177,96 @@ def _raw(value: Any) -> str:
     return text if isinstance(text, str) else ""
 
 
+#: The queue-native commands (docs/board-ops.md "Action routing") whose rows
+#: are the control records of the queue status derivation: a done
+#: ``stop_mission`` / ``restart_queue`` row is the explicit stop, a
+#: ``pause_at_boundary`` row the boundary pause and a failed row the failure.
+_QUEUE_COMMANDS = frozenset(
+    {"stop_mission", "resume", "restart_queue", "restart_queue_watch", "pause_at_boundary"}
+)
+#: The actions whose done row stops the queue explicitly: the STOPPED work
+#: state needs one (board_queue_status.py "control keys").
+_QUEUE_STOP_ACTIONS = frozenset({"stop_mission", "restart_queue"})
+#: The derived work states in which the queue_ctl service is alive (docs/board-ops.md
+#: "Queue state model"): the mission runs or the loop idles, and paused — the
+#: service is alive, only the work is paused.
+_QUEUE_SERVICE_ALIVE_WORK = frozenset({"busy", "idle", "paused"})
+
+
+def _stamp_older_than(stamp: str | None, heartbeat_at: str | None) -> bool:
+    """True when ``stamp`` is strictly older than ``heartbeat_at`` (both
+    parseable ISO-8601 stamps); a missing or unparseable stamp is not proven
+    older, so the record it belongs to is kept."""
+    if stamp is None or heartbeat_at is None:
+        return False
+    try:
+        return datetime.fromisoformat(stamp) < datetime.fromisoformat(heartbeat_at)
+    except ValueError:
+        return False
+
+
+def _queue_control(store: OpsStore, heartbeat_at: str | None) -> dict[str, Any]:
+    """The control records of the queue status derivation
+    (:mod:`ahawr_runner.board_queue_status`, "control keys") over one journal
+    read (newest first), counting only the records still in effect: the walk
+    stops at the first terminal row (``done`` or ``failed``) of a queue
+    action, so a newer done ``resume`` or ``restart_queue`` row clears any
+    older error, pause or stop.  A failed row is the failure record only
+    while its stamp (``finished_at``, else ``requested_at``) is not older
+    than the heartbeat being evaluated; a ``pause_at_boundary`` row flags the
+    pause only while no done ``resume`` is newer than it (a newer done
+    ``resume`` stops the walk first).  The mission and task details are not
+    resolved here: their ids come from the heartbeat itself."""
+    control: dict[str, Any] = {}
+    for command in store.list_commands():
+        if command.action not in _QUEUE_COMMANDS:
+            continue
+        if command.status == "failed":
+            # the failure record only while it is not older than the
+            # heartbeat being evaluated: a newer heartbeat supersedes it
+            stamp = command.finished_at or command.requested_at
+            if not _stamp_older_than(stamp, heartbeat_at):
+                control["error"] = {"reason": (command.result_json or {}).get("reason")}
+            break
+        if command.status == "done":
+            if command.action in _QUEUE_STOP_ACTIONS:
+                control["stop"] = {"action": command.action, "status": command.status}
+            elif command.action == "pause_at_boundary":
+                control["pause"] = {"action": command.action, "status": command.status}
+            # a done resume (and any other done row) clears the older records
+            break
+        if command.action == "pause_at_boundary":
+            # an unfinished boundary pause still flags the pause: a done
+            # resume newer than it would have stopped the walk above
+            control.setdefault("pause", {"action": command.action, "status": command.status})
+    return control
+
+
+def _queue_panel(queue: dict[str, Any], queue_status: dict[str, Any]) -> dict[str, Any]:
+    """The panel ``queue`` value over the derived queue status (contract T005):
+    the work state upper-cased (``IDLE``, ``STALE``, …) and the liveness of
+    the queue_ctl service — ``True`` while the service runs (``busy``,
+    ``idle``) and while it is paused (only the work is paused), ``None``
+    while the state is unknowable (``stale``), ``False`` when it is known
+    not running (``stopped``, ``error``).  The snapshot ``queue.alive`` of
+    the retired host process probe is never read (docs/board-ops.md "Root
+    cause of 'Queue stopped'"); only its ``last_event_age_s`` is kept."""
+    work = queue_status["work"]
+    if work in _QUEUE_SERVICE_ALIVE_WORK:
+        alive: bool | None = True
+    elif work == "stale":
+        alive = None
+    else:  # stopped, error: known not running
+        alive = False
+    return {
+        "alive": alive,
+        "state": work.upper(),
+        "mission": queue_status["mission"]["id"],
+        "task": queue_status["task"]["id"],
+        "last_event_age_s": queue.get("last_event_age_s"),
+    }
+
+
 # ---------------------------------------------------------------------------
 # routers
 # ---------------------------------------------------------------------------
@@ -185,11 +279,28 @@ def _build_router() -> APIRouter:
     @router.get("/status")
     def status(request: Request) -> dict[str, Any]:
         store = _store_guard(request)
-        heartbeat = _agent_heartbeat(store)
+        # One heartbeat read for both statuses: the agent liveness and the
+        # queue runtime status ride on the same board.agent row (the additive
+        # queue fields are in its host_info_json).
+        heartbeat = store.get_agent()
+        heartbeat_at = heartbeat.heartbeat_at if heartbeat is not None else None
         snapshot = _latest_snapshot(store)
         panel_now = _panel_now(store, snapshot)
         panel = board_ops_state.process_panel(snapshot, _worker_runs(request))
-        alive = board_ops_state.agent_status(heartbeat, panel_now)
+        alive = board_ops_state.agent_status(heartbeat_at, panel_now)
+        # The queue runtime status (contract T005, docs/board-ops.md "Queue
+        # state model"): the additive heartbeat fields plus the control
+        # records — a missing or stale heartbeat is STALE/UNKNOWN, never the
+        # 'stopped' guess of the retired host process probe.
+        queue_status = derive_queue_status(
+            heartbeat.model_dump() if heartbeat is not None else None,
+            _queue_control(store, heartbeat_at),
+            datetime.now(UTC),
+            QUEUE_STALE_AFTER_SECONDS,
+        )
+        # The panel queue value follows the derivation, not the snapshot's
+        # queue.alive (the host process-list guess, no publisher left).
+        panel["queue"] = _queue_panel(panel["queue"], queue_status)
         tg_relay = panel.get("tg_relay") or {}
         # The panel carries the tg_relay section raw (token and chat_id); the
         # response must expose them by presence only.
@@ -209,9 +320,10 @@ def _build_router() -> APIRouter:
             {
                 "agent": {
                     "status": alive,
-                    "heartbeat_at": heartbeat,
+                    "heartbeat_at": heartbeat_at,
                     "actions_enabled": alive == "alive",
                 },
+                "queue_status": queue_status,
                 "process_panel": panel,
                 "actions_enabled": alive == "alive",
             }
@@ -250,7 +362,8 @@ def _build_router() -> APIRouter:
                     ),
                 },
                 "queue_log_tail": store.get_queue_log(limit=200),
-            }
+            },
+            cap_total=False,
         )
 
     # ------------------------------------------------------------------ environment
@@ -371,6 +484,14 @@ def _build_router() -> APIRouter:
         who = body.get("who", "")
         if not isinstance(who, str):
             who = ""
+        if action in board_ops_actions.OPS_TOOLS_ACTIONS and not _feature_enabled(
+            _board_store_guard(request), None, board_ops_actions.OPS_TOOLS_FLAG
+        ):
+            return _error(
+                ValueError(f"{action}: the {board_ops_actions.OPS_TOOLS_FLAG} flag is off"),
+                "validation",
+                422,
+            )
         pairs = _verified_pairs(store)
         errors = board_ops_actions.validate_action(action, args, pairs)
         if errors:
@@ -477,7 +598,8 @@ def _build_router() -> APIRouter:
             limit=limit,
         )
         return sanitize_result(
-            {"commands": [_command_dict(c) for c in rows], "count": len(rows)}
+            {"commands": [_command_dict(c) for c in rows], "count": len(rows)},
+            cap_total=False,
         )
 
     # ------------------------------------------------------------ commands: repeat

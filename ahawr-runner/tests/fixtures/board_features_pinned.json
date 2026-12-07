@@ -8,7 +8,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -19,27 +19,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "empty_object": {
@@ -50,7 +50,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -61,27 +61,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "absent_column": {
@@ -92,7 +92,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -103,27 +103,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "partial_object": {
@@ -134,7 +134,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -145,27 +145,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 100,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "mission_override": {
@@ -176,7 +176,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -187,27 +187,27 @@
           "max_total_tasks": 50
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 200,
         "max_splits": 2,
         "max_total_tasks": 50,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     }
   },
@@ -220,7 +220,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -231,27 +231,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "empty_object": {
@@ -262,7 +262,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -273,27 +273,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "absent_column": {
@@ -304,7 +304,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -315,27 +315,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "partial_object": {
@@ -346,7 +346,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -357,27 +357,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
           "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "mission_override": {
@@ -388,7 +388,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -399,27 +399,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
           "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     }
   },
@@ -432,7 +432,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -443,27 +443,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "empty_object": {
@@ -474,7 +474,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -485,27 +485,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "absent_column": {
@@ -516,7 +516,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -527,27 +527,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "partial_object": {
@@ -569,16 +569,16 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
@@ -589,7 +589,7 @@
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "mission_override": {
@@ -611,16 +611,16 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
@@ -631,7 +631,7 @@
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     }
   },
@@ -644,133 +644,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
-          "max_tasks": 15,
-          "max_tasks_hard": 30
-        },
-        "adaptive_split": {
           "enabled": true,
-          "split_steps": 150,
-          "max_splits": 6,
-          "max_total_tasks": 40
-        },
-        "run_hygiene": {
-          "enabled": false
-        },
-        "event_schema_version": {
-          "enabled": false
-        },
-        "stats_popup": {
-          "enabled": false
-        },
-        "stats_engine_sampler": {
-          "enabled": false
-        }
-      },
-      "flatten": {
-        "plan_no_truncate": 0,
-        "max_tasks": 15,
-        "max_tasks_hard": 30,
-        "adaptive_split": 1,
-        "split_steps": 150,
-        "max_splits": 6,
-        "max_total_tasks": 40,
-        "run_hygiene": 0
-      }
-    },
-    "empty_object": {
-      "inputs": [
-        "{}",
-        "{}"
-      ],
-      "errors": [],
-      "resolved": {
-        "plan_no_truncate": {
-          "enabled": false,
-          "max_tasks": 15,
-          "max_tasks_hard": 30
-        },
-        "adaptive_split": {
-          "enabled": true,
-          "split_steps": 150,
-          "max_splits": 6,
-          "max_total_tasks": 40
-        },
-        "run_hygiene": {
-          "enabled": false
-        },
-        "event_schema_version": {
-          "enabled": false
-        },
-        "stats_popup": {
-          "enabled": false
-        },
-        "stats_engine_sampler": {
-          "enabled": false
-        }
-      },
-      "flatten": {
-        "plan_no_truncate": 0,
-        "max_tasks": 15,
-        "max_tasks_hard": 30,
-        "adaptive_split": 1,
-        "split_steps": 150,
-        "max_splits": 6,
-        "max_total_tasks": 40,
-        "run_hygiene": 0
-      }
-    },
-    "absent_column": {
-      "inputs": [
-        null,
-        null
-      ],
-      "errors": [],
-      "resolved": {
-        "plan_no_truncate": {
-          "enabled": false,
-          "max_tasks": 15,
-          "max_tasks_hard": 30
-        },
-        "adaptive_split": {
-          "enabled": true,
-          "split_steps": 150,
-          "max_splits": 6,
-          "max_total_tasks": 40
-        },
-        "run_hygiene": {
-          "enabled": false
-        },
-        "event_schema_version": {
-          "enabled": false
-        },
-        "stats_popup": {
-          "enabled": false
-        },
-        "stats_engine_sampler": {
-          "enabled": false
-        }
-      },
-      "flatten": {
-        "plan_no_truncate": 0,
-        "max_tasks": 15,
-        "max_tasks_hard": 30,
-        "adaptive_split": 1,
-        "split_steps": 150,
-        "max_splits": 6,
-        "max_total_tasks": 40,
-        "run_hygiene": 0
-      }
-    },
-    "partial_object": {
-      "inputs": [
-        "{\"run_hygiene\":{\"enabled\":true}}",
-        null
-      ],
-      "errors": [],
-      "resolved": {
-        "plan_no_truncate": {
-          "enabled": false,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -784,17 +658,143 @@
           "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
+        "max_tasks": 15,
+        "max_tasks_hard": 30,
+        "adaptive_split": 1,
+        "split_steps": 150,
+        "max_splits": 6,
+        "max_total_tasks": 40,
+        "run_hygiene": 1
+      }
+    },
+    "empty_object": {
+      "inputs": [
+        "{}",
+        "{}"
+      ],
+      "errors": [],
+      "resolved": {
+        "plan_no_truncate": {
+          "enabled": true,
+          "max_tasks": 15,
+          "max_tasks_hard": 30
+        },
+        "adaptive_split": {
+          "enabled": true,
+          "split_steps": 150,
+          "max_splits": 6,
+          "max_total_tasks": 40
+        },
+        "run_hygiene": {
+          "enabled": true
+        },
+        "event_schema_version": {
+          "enabled": true
+        },
+        "stats_popup": {
+          "enabled": true
+        },
+        "stats_engine_sampler": {
+          "enabled": true
+        }
+      },
+      "flatten": {
+        "plan_no_truncate": 1,
+        "max_tasks": 15,
+        "max_tasks_hard": 30,
+        "adaptive_split": 1,
+        "split_steps": 150,
+        "max_splits": 6,
+        "max_total_tasks": 40,
+        "run_hygiene": 1
+      }
+    },
+    "absent_column": {
+      "inputs": [
+        null,
+        null
+      ],
+      "errors": [],
+      "resolved": {
+        "plan_no_truncate": {
+          "enabled": true,
+          "max_tasks": 15,
+          "max_tasks_hard": 30
+        },
+        "adaptive_split": {
+          "enabled": true,
+          "split_steps": 150,
+          "max_splits": 6,
+          "max_total_tasks": 40
+        },
+        "run_hygiene": {
+          "enabled": true
+        },
+        "event_schema_version": {
+          "enabled": true
+        },
+        "stats_popup": {
+          "enabled": true
+        },
+        "stats_engine_sampler": {
+          "enabled": true
+        }
+      },
+      "flatten": {
+        "plan_no_truncate": 1,
+        "max_tasks": 15,
+        "max_tasks_hard": 30,
+        "adaptive_split": 1,
+        "split_steps": 150,
+        "max_splits": 6,
+        "max_total_tasks": 40,
+        "run_hygiene": 1
+      }
+    },
+    "partial_object": {
+      "inputs": [
+        "{\"run_hygiene\":{\"enabled\":true}}",
+        null
+      ],
+      "errors": [],
+      "resolved": {
+        "plan_no_truncate": {
+          "enabled": true,
+          "max_tasks": 15,
+          "max_tasks_hard": 30
+        },
+        "adaptive_split": {
+          "enabled": true,
+          "split_steps": 150,
+          "max_splits": 6,
+          "max_total_tasks": 40
+        },
+        "run_hygiene": {
+          "enabled": true
+        },
+        "event_schema_version": {
+          "enabled": true
+        },
+        "stats_popup": {
+          "enabled": true
+        },
+        "stats_engine_sampler": {
+          "enabled": true
+        }
+      },
+      "flatten": {
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
@@ -812,7 +812,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -826,17 +826,17 @@
           "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
@@ -856,7 +856,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -867,27 +867,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "empty_object": {
@@ -898,7 +898,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -909,27 +909,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "absent_column": {
@@ -940,7 +940,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -951,27 +951,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "partial_object": {
@@ -982,7 +982,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -993,27 +993,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
           "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "mission_override": {
@@ -1024,7 +1024,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -1035,27 +1035,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
           "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     }
   },
@@ -1068,7 +1068,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -1079,27 +1079,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "empty_object": {
@@ -1110,7 +1110,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -1121,27 +1121,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "absent_column": {
@@ -1152,7 +1152,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -1163,27 +1163,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
-          "enabled": false
+          "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "partial_object": {
@@ -1194,7 +1194,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -1205,27 +1205,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
           "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     },
     "mission_override": {
@@ -1236,7 +1236,7 @@
       "errors": [],
       "resolved": {
         "plan_no_truncate": {
-          "enabled": false,
+          "enabled": true,
           "max_tasks": 15,
           "max_tasks_hard": 30
         },
@@ -1247,27 +1247,27 @@
           "max_total_tasks": 40
         },
         "run_hygiene": {
-          "enabled": false
+          "enabled": true
         },
         "event_schema_version": {
-          "enabled": false
+          "enabled": true
         },
         "stats_popup": {
           "enabled": true
         },
         "stats_engine_sampler": {
-          "enabled": false
+          "enabled": true
         }
       },
       "flatten": {
-        "plan_no_truncate": 0,
+        "plan_no_truncate": 1,
         "max_tasks": 15,
         "max_tasks_hard": 30,
         "adaptive_split": 1,
         "split_steps": 150,
         "max_splits": 6,
         "max_total_tasks": 40,
-        "run_hygiene": 0
+        "run_hygiene": 1
       }
     }
   }

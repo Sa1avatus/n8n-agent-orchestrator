@@ -22,6 +22,7 @@ _SRC = str(Path(__file__).resolve().parent.parent / "src")
 if _SRC not in sys.path:
     sys.path.insert(0, _SRC)
 
+from ahawr_runner.board_agent.commands import QUEUE_LOG_NAME, resolve_queue_log_path  # noqa: E402
 from ahawr_runner.board_ops_redact import scrub  # noqa: E402
 from ahawr_runner.guard_queue import (  # noqa: E402
     NOTICE_LIMIT_PER_HOUR,
@@ -31,7 +32,8 @@ from ahawr_runner.guard_queue import (  # noqa: E402
 from ahawr_runner.guards import Notifier  # noqa: E402
 
 OPS_DIR = Path(__file__).resolve().parents[2] / "data-tables" / "ops"
-QUEUE_LOG = OPS_DIR / "real_queue.log"
+# same resolver as the board agent: the host checkout path when the file exists there
+QUEUE_LOG: Path | None = resolve_queue_log_path()
 WATCH_LOG = OPS_DIR / "queue_watch.log"
 ABSENT_STATE_PATH = Path(tempfile.gettempdir()) / "replay-absent" / "queue_state.json"
 MISSION = "ahawr-worker-attempt-chain"
@@ -64,6 +66,8 @@ class NoEvents:
 
 
 def window_rows() -> list[dict[str, Any]]:
+    if QUEUE_LOG is None:
+        raise ValueError(f"no readable queue log: {QUEUE_LOG_NAME} is not on the host")
     lines = QUEUE_LOG.read_text(encoding="utf-8").splitlines()
     if len(lines) < WINDOW_END_LINE:
         raise ValueError(f"{QUEUE_LOG.name} has {len(lines)} lines, expected {WINDOW_END_LINE}")

@@ -607,7 +607,7 @@ async function s10stats() {
   try {
     const offBox = makeBox();
     globalThis.BoardStatsPopup = loadFresh();
-    await withStubs(docFor(offBox), statsFetch(""), () => BM.BoardMission("m1"));
+    await withStubs(docFor(offBox), statsFetch('{"stats_popup":{"enabled":false}}'), () => BM.BoardMission("m1"));
     check("no Statistics button on the mission card when stats_popup is off",
       offBox.children.length === 0);
 

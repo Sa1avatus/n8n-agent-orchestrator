@@ -65,7 +65,14 @@ CREATE TABLE IF NOT EXISTS runs (
     created_at TEXT NOT NULL,
     started_at TEXT,
     finished_at TEXT,
-    owner_pid INTEGER
+    owner_pid INTEGER,
+    mission_id TEXT,
+    task_id TEXT,
+    attempt INTEGER,
+    parent_run TEXT,
+    architect_run TEXT,
+    execution_id TEXT,
+    task_index INTEGER
 );
 CREATE INDEX IF NOT EXISTS runs_by_session ON runs(session_id, status);
 """
@@ -97,6 +104,16 @@ class Store:
             ("think_variant", "TEXT"),
             ("think_mode", "TEXT"),
             ("owner_pid", "INTEGER"),
+            # mission lineage of a run: NULL until the dispatcher carries it
+            ("mission_id", "TEXT"),
+            ("task_id", "TEXT"),
+            ("attempt", "INTEGER"),
+            ("parent_run", "TEXT"),
+            ("architect_run", "TEXT"),
+            # the execution identity of the mission run: the dispatch's execution id (NULL when
+            # the dispatch does not name one) and the task's 0-based position in the plan
+            ("execution_id", "TEXT"),
+            ("task_index", "INTEGER"),
         ):
             if (
                 column not in have

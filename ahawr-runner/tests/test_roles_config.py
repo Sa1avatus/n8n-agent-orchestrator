@@ -14,6 +14,7 @@ from ahawr_runner.roles_config import (
     flatten,
     legacy_role,
     merge,
+    qa_agent_config,
     qa_layers,
     qa_project_apps,
     resolve,
@@ -242,6 +243,111 @@ def test_qa_only_options_are_unknown_for_other_roles() -> None:
     roles = {"worker": {"1": "anthropic/haiku", "options": {"mode": "off"}}}
     report = validate_roles(roles, PROVIDERS)
     assert report.errors == ("role 'worker': unknown option 'mode'",)
+
+
+class _RolesBoard:
+    """A board whose only config is roles_json: global text and one mission's text."""
+
+    def __init__(self, global_roles: str, mission_roles: dict[str, str] | None = None) -> None:
+        self._hermes = {"roles_json": global_roles}
+        self._missions = mission_roles or {}
+
+    def hermes_config(self) -> dict[str, Any]:
+        return dict(self._hermes)
+
+    def mission_config(self, mission_id: str) -> dict[str, Any]:
+        return {"roles_json": self._missions[mission_id]} if mission_id in self._missions else {}
+
+
+def test_qa_agent_config_mission_roles_override_the_global_role() -> None:
+    board = _RolesBoard(
+        json.dumps({"qa_agent": {"1": "anthropic/haiku", "options": {"fallback": "openrouter/x"}}}),
+        {"m1": json.dumps({"qa_agent": {"1": "strata/qwen3.8-flash-next-q2_0"}})},
+    )
+    config = qa_agent_config(board, "m1")
+    assert config.provider == "strata"
+    assert config.model == "qwen3.8-flash-next-q2_0"
+    assert config.model_spec == "strata/qwen3.8-flash-next-q2_0"
+    # the merge replaces the whole role, so the global role's fallback goes with it
+    assert config.fallbacks == []
+
+
+def test_qa_agent_config_fallbacks_come_from_the_same_resolved_role() -> None:
+    mission = json.dumps(
+        {
+            "qa_agent": {
+                "1": "strata/qwen3.8-flash-next-q2_0",
+                "options": {"fallback": ["local/qwen", "openrouter/x"]},
+            }
+        }
+    )
+    board = _RolesBoard(json.dumps({"qa_agent": "anthropic/haiku"}), {"m1": mission})
+    config = qa_agent_config(board, "m1")
+    assert config.model_spec == "strata/qwen3.8-flash-next-q2_0"
+    assert config.fallbacks == ["local/qwen", "openrouter/x"]
+
+
+def test_qa_agent_config_fallbacks_drop_the_primary_and_repeats() -> None:
+    mission = json.dumps(
+        {
+            "qa_agent": {
+                "1": "strata/qwen3.8-flash-next-q2_0",
+                "options": {
+                    "fallback": [
+                        "strata/qwen3.8-flash-next-q2_0",
+                        "local/qwen",
+                        "strata/qwen3.8-flash-next-q2_0",
+                        "openrouter/x",
+                        "local/qwen",
+                    ]
+                },
+            }
+        }
+    )
+    board = _RolesBoard(json.dumps({"qa_agent": "anthropic/haiku"}), {"m1": mission})
+    config = qa_agent_config(board, "m1")
+    assert config.model_spec == "strata/qwen3.8-flash-next-q2_0"
+    assert config.fallbacks == ["local/qwen", "openrouter/x"]
+
+
+def test_qa_agent_config_without_a_mission_reads_the_global_role() -> None:
+    board = _RolesBoard(
+        json.dumps(
+            {
+                "qa_agent": {
+                    "1": "strata/qwen3.8-flash-next-q2_0",
+                    "options": {"fallback": ["local/qwen", "openrouter/x"]},
+                }
+            }
+        )
+    )
+    config = qa_agent_config(board)
+    assert (config.provider, config.model, config.model_spec) == (
+        "strata",
+        "qwen3.8-flash-next-q2_0",
+        "strata/qwen3.8-flash-next-q2_0",
+    )
+    assert config.fallbacks == ["local/qwen", "openrouter/x"]
+
+
+def test_qa_agent_config_single_fallback_reads_as_one_model() -> None:
+    board = _RolesBoard(json.dumps({"qa_agent": {"1": "strata/x", "options": {"fallback": "o/y"}}}))
+    assert qa_agent_config(board, "unknown-mission").fallbacks == ["o/y"]
+
+
+def test_qa_agent_config_without_a_fallback_option_is_empty() -> None:
+    board = _RolesBoard(json.dumps({"qa_agent": "strata/x"}))
+    assert qa_agent_config(board).fallbacks == []
+
+
+def test_qa_agent_config_missing_role_raises_instead_of_a_default() -> None:
+    with pytest.raises(ValueError, match="no model configured for role 'qa_agent'"):
+        qa_agent_config(_RolesBoard("{}"))
+
+
+def test_qa_agent_config_model_without_a_name_raises() -> None:
+    with pytest.raises(ValueError, match="not written as provider/model"):
+        qa_agent_config(_RolesBoard(json.dumps({"qa_agent": "strata"})), "m1")
 
 
 REGISTRY_ENV = {

@@ -9,20 +9,37 @@ unescaped (board.js uses ``esc()`` for every ``innerHTML`` value)."""
 
 from __future__ import annotations
 
+import asyncio
 import copy
+import inspect
 import json
 import threading
+import time
 from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
 from typing import Any, cast
 
+import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from ahawr_runner import board_api
+from ahawr_runner import board_api, board_stats, mission_export, stats_figures
 from ahawr_runner.board import ConflictError, InMemoryBoardStore, LiveState, Mission, QueueEntry
 from ahawr_runner.board_pg import _MISSIONS_TABLE, PgBoardStore
+from ahawr_runner.config import Settings
 from ahawr_runner.qa_runner import build_verdict
+from ahawr_runner.remote_manager import NOT_FOUND_TTL_SECONDS, RemoteRunManager
+from ahawr_runner.runs import RunnerError
+
+# The task stats cache and its TTLs for the tests below. mypy strict resolves
+# ahawr_runner from the site-packages copy that predates the cache, so these
+# names are read through the module dict instead of attribute access.
+TASK_STATS_CACHE: dict[tuple[str, str], tuple[float, dict[str, Any]]] = board_api.__dict__[
+    "_TASK_STATS_CACHE"
+]
+TASK_STATS_TTL_ACTIVE: float = board_api.__dict__["TASK_STATS_TTL_ACTIVE_SECONDS"]
+TASK_STATS_TTL_FINISHED: float = board_api.__dict__["TASK_STATS_TTL_FINISHED_SECONDS"]
+_TASK_STATS_TTL = board_api.__dict__["_task_stats_ttl"]
 
 
 async def _run_lifespan(app) -> None:
@@ -82,12 +99,148 @@ class TestUnavailableStore:
             assert r.json()["code"] == "unavailable"
 
 
+class TestFilterOptions:
+    async def test_filter_options_offer_unknown_stored_values(self, settings):
+        """Stored run values the registry and roles_json never knew stay in the lists
+        (no whitelist truncation), and the sources stay separate from the providers."""
+        from ahawr_runner.api import create_app
+        app = create_app(settings)
+        store = InMemoryBoardStore()
+        app.state.board_store = store
+        store.update_hermes_config(None, roles_json=json.dumps({"worker": {}}))
+        # the run store is open only while the lifespan is active, so seed and read inside it
+        async with app.router.lifespan_context(app):
+            app.state.manager.store.create_run(
+                run_id="r-1", session_id="s1", claude_session_id="s1", role="qa-extra",
+                provider="mystery-engine", status="done", model="m", cwd=str(settings.data_dir),
+                input="x", created_at="2026-01-01T00:00:00+00:00",
+            )
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as c:
+                r = await c.get("/api/board/filter-options")
+        assert r.status_code == 200
+        body = r.json()
+        assert "mystery-engine" in body["providers"]
+        assert "qa-extra" in body["roles"]
+        assert "done" in body["statuses"]
+        # the engine vocabulary the records resolve to, never the provider names merged in
+        assert body["sources"] == ["claude-code"]
+        assert "mystery-engine" not in body["sources"]
+
+    async def test_filter_options_reads_runs_with_the_arguments_of_the_remote_store(
+        self, settings
+    ):
+        """The dashboard mounts a remote run store whose list_runs takes (limit, session_id):
+        a call with role and status positionals raised a TypeError and a 500."""
+        from ahawr_runner.api import create_app
+        app = create_app(settings)
+        app.state.board_store = InMemoryBoardStore()
+        async with app.router.lifespan_context(app):
+            def remote_list_runs(limit, session_id=None):
+                return [{"provider": "p-1", "role": "worker", "status": "done", "source": "codex"}]
+
+            app.state.manager.store.list_runs = remote_list_runs
+            app.state.manager.provider_profile = None  # a remote manager has no profiles
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as c:
+                r = await c.get("/api/board/filter-options")
+        assert r.status_code == 200
+        assert "p-1" in r.json()["providers"]
+        assert r.json()["sources"] == ["codex"]
+
+    async def test_filter_options_failure_answers_error_envelope(
+        self, settings, monkeypatch: pytest.MonkeyPatch
+    ):
+        """An unavailable store answers the runner error envelope, not empty lists."""
+        from ahawr_runner.api import create_app
+        # the stub is built when the routes are attached, so the DSN must be absent
+        # before create_app, not after
+        monkeypatch.delenv("DASHBOARD_BOARD_PG_DSN", raising=False)
+        app = create_app(settings)
+        async with app.router.lifespan_context(app):
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as c:
+                r = await c.get("/api/board/filter-options")
+        assert r.status_code == 503
+        payload = r.json()
+        assert payload["status"] == "failed"
+        assert payload["code"] == "unavailable"
+        assert "providers" not in payload
+
+    async def test_filter_options_collapse_repeats_and_drop_blanks(
+        self, settings: Settings) -> None:
+        """Each stored value reaches the lists exactly once: duplicate runs do not
+        repeat it, and blank provider/role/status values are dropped, not kept as "".
+        The lists stay sorted, and a provider name never lands in ``sources``."""
+        from ahawr_runner.api import create_app
+        app = create_app(settings)
+        app.state.board_store = InMemoryBoardStore()
+        async with app.router.lifespan_context(app):
+            run_store = app.state.manager.store
+            for run_id, provider, role, status in (
+                ("r-1", "mystery-engine", "qa-extra", "done"),
+                ("r-2", "mystery-engine", "qa-extra", "done"),
+                ("r-3", " ", "", ""),
+            ):
+                run_store.create_run(
+                    run_id=run_id, session_id=f"s-{run_id}", claude_session_id=run_id,
+                    role=role, provider=provider, status=status, model="m",
+                    cwd=str(settings.data_dir), input="x",
+                    created_at="2026-01-01T00:00:00+00:00",
+                )
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as c:
+                r = await c.get("/api/board/filter-options")
+        assert r.status_code == 200
+        body = r.json()
+        for key in ("sources", "providers", "roles", "statuses"):
+            assert body[key] == sorted(set(body[key]))  # distinct and already sorted
+        assert body["providers"].count("mystery-engine") == 1
+        assert "" not in body["statuses"] and "" not in body["providers"]
+        # the unknown provider and the blank one both resolve to the claude-code engine,
+        # and the engine list never carries a provider name
+        assert body["sources"] == ["claude-code"]
+        assert not set(body["providers"]) & set(body["sources"])
+
+    async def test_filter_options_registry_lookup_failure_answers_envelope(
+        self, settings: Settings) -> None:
+        """A registry whose profile lookup raises answers the 503 error envelope with a
+        non-empty message, never an empty sources/providers success payload."""
+        from ahawr_runner.api import create_app
+
+        class FailingRegistry:
+            def profiles(self) -> list[str]:
+                raise RuntimeError("provider registry lookup failed")
+
+        app = create_app(settings)
+        app.state.board_store = InMemoryBoardStore()
+        # the registry is mounted by the lifespan, so the stub replaces it inside it
+        async with app.router.lifespan_context(app):
+            app.state.provider_registry = FailingRegistry()
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://test") as c:
+                r = await c.get("/api/board/filter-options")
+        assert r.status_code == 503
+        payload = r.json()
+        assert payload["status"] == "failed"
+        assert payload["code"] == "unavailable"
+        assert payload["error"]["message"] == "provider registry lookup failed"
+        assert "providers" not in payload and "sources" not in payload
+
+
 class TestMissions:
     async def test_list_missions(self, board_client):
         r = await board_client.get("/api/board/missions")
         assert r.status_code == 200
         assert len(r.json()["missions"]) == 1
         assert r.json()["missions"][0]["mission_id"] == "m1"
+
+    async def test_list_missions_brief_drops_the_long_texts(self, board_client):
+        full = (await board_client.get("/api/board/missions")).json()["missions"][0]
+        brief = (await board_client.get("/api/board/missions?brief=1")).json()["missions"][0]
+        assert {"objective", "rules", "acceptance_criteria"} <= set(full)
+        assert not {"objective", "rules", "acceptance_criteria"} & set(brief)
+        assert brief["mission_id"] == full["mission_id"] and brief["name"] == full["name"]
 
     async def test_get_mission(self, board_client):
         r = await board_client.get("/api/board/missions/m1")
@@ -553,6 +706,107 @@ class TestThinking:
         assert len(r.json()["thompson"]) == 1
 
 
+# T023: the fake runner behind RemoteRunManager for the request-count tests: every
+# GET the manager makes lands in ``calls``, so the tests can pin how often a cold
+# key reached the runner instead of being fetched once per asking thread.
+RUN_A: dict[str, Any] = {
+    "run_id": "run_a",
+    "status": "completed",
+    "role": "worker",
+    "session_id": "s_a",
+    "provider": "anthropic",
+    "model": "claude",
+    "kind": "run",
+    "title": "Task one",
+    "started_at": "2026-01-01T10:00:00+00:00",
+    "finished_at": "2026-01-01T10:20:00+00:00",
+    "cost_usd": 2.0,
+}
+COMPACT_A: dict[str, Any] = {
+    "run_id": "compact_a",
+    "kind": "compact",
+    "status": "completed",
+    "role": "worker",
+    "session_id": "s_a",
+    "provider": "anthropic",
+    "model": "claude",
+    "started_at": "2026-01-01T10:05:00+00:00",
+    "finished_at": "2026-01-01T10:10:00+00:00",
+    "cost_usd": 0.1,
+}
+EVENT_PAGES: dict[str, list[dict[str, Any]]] = {
+    "run_a": [{"kind": "step", "seq": 1, "input_tokens": 100, "output_tokens": 20,
+               "generation_ms": 2000}],
+    "compact_a": [{"kind": "compact", "seq": 1}],
+}
+FAKE_RUNNER_DELAY_SECONDS = 0.02  # seconds the fake runner waits: threads overlap on cold keys
+CONCURRENT_STATS_THREADS = 4  # threads hitting the mission stats route at the same time
+JOIN_TIMEOUT_SECONDS = 10.0  # bound on every thread join: the test cannot hang on a deadlock
+
+
+def _seed_stats_board(run_ids: list[str]) -> InMemoryBoardStore:
+    """Mission m1/sk1 with a queued live state and one board event linking each run id."""
+    store = InMemoryBoardStore()
+    store._missions["m1"] = Mission(mission_id="m1", state_namespace="sk1", name="Card")
+    store._queue["m1"] = QueueEntry(position=0, mission_id="m1", enabled=True)
+    store._queue_order.append("m1")
+    store.upsert_live_state(
+        "sk1", None, plan={"tasks": [{"id": "T1", "objective": "one"}]}, status="queued"
+    )
+    for run_id in run_ids:
+        store.append_event(
+            "sk1",
+            {
+                "state_key": "sk1",
+                "created_at": "2026-01-01T00:00:00+00:00",
+                "task_id": "T1",
+                "worker_run_id": run_id,
+            },
+        )
+    return store
+
+
+def _fake_runner_handler(calls: list[str]) -> Any:
+    """A counting fake runner: records every request path; the short delay makes the
+    concurrent threads genuinely contend on the same cold key."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        calls.append(path)
+        time.sleep(FAKE_RUNNER_DELAY_SECONDS)
+        if path == "/v1/runs/run_a":
+            return httpx.Response(200, json=RUN_A)
+        if path == "/v1/runs/run_missing":
+            return httpx.Response(404, json={"detail": "unknown run"})
+        if path.endswith("/events"):
+            run_id = path.split("/")[3]  # /v1/runs/{run_id}/events
+            after = int(request.url.params.get("after", "0"))
+            entries = EVENT_PAGES.get(run_id, []) if after == 0 else []
+            return httpx.Response(
+                200,
+                json={"run": {"status": "completed"}, "events": entries, "next": len(entries)},
+            )
+        if path == "/v1/runs":
+            return httpx.Response(200, json={"runs": [COMPACT_A]})
+        return httpx.Response(404)
+
+    return handler
+
+
+async def _stats_app(settings: Settings, run_ids: list[str], calls: list[str]) -> Any:
+    """A runner app with the seeded board store, whose manager is a RemoteRunManager
+    over the counting fake runner (the stats route reads runs through it)."""
+    from ahawr_runner.api import create_app
+
+    app = create_app(settings)
+    app.state.board_store = _seed_stats_board(run_ids)
+    await _run_lifespan(app)
+    app.state.manager = RemoteRunManager(
+        "http://fake-runner", transport=httpx.MockTransport(_fake_runner_handler(calls))
+    )
+    return app
+
+
 class TestStats:
     async def test_mission_stats(self, board_client):
         r = await board_client.get("/api/board/missions/m1/stats")
@@ -571,6 +825,337 @@ class TestStats:
         r = await board_client.get("/api/board/missions/m1/tasks/T9/stats")
         assert r.status_code == 404
         assert r.json()["code"] == "not_found"
+
+    async def test_concurrent_stats_requests_fetch_a_cold_key_only_once(
+        self, settings: Settings
+    ) -> None:
+        """T023: four threads asking for the same cold mission card at once. The fake
+        runner delays every answer so the threads genuinely overlap, and the per-key
+        locks of RemoteRunManager let exactly one of them reach the runner."""
+        board_stats._SUMMARY_CACHE.clear()
+        board_api.__dict__["_STATS_CACHE"].clear()
+        calls: list[str] = []
+        app = await _stats_app(settings, ["run_a"], calls)
+
+        async def ask() -> tuple[int, dict[str, Any]]:
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+                r = await c.get("/api/board/missions/m1/stats")
+                return r.status_code, r.json()
+
+        results: list[tuple[int, dict[str, Any]]] = []
+        threads = [
+            threading.Thread(target=lambda: results.append(asyncio.run(ask())))
+            for _ in range(CONCURRENT_STATS_THREADS)
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=JOIN_TIMEOUT_SECONDS)
+        assert not any(thread.is_alive() for thread in threads), "a stats thread hung"
+
+        assert len(results) == CONCURRENT_STATS_THREADS
+        assert all(status == 200 for status, _ in results)
+        cards = {json.dumps(card, sort_keys=True) for _, card in results}
+        assert len(cards) == 1, "concurrent requests returned different cards"
+        # cold keys: the run record, its events and the session list each reached the runner once
+        assert calls.count("/v1/runs/run_a") == 1
+        assert calls.count("/v1/runs/run_a/events") == 2  # one page, then the empty page
+        assert calls.count("/v1/runs/compact_a/events") == 2
+        assert calls.count("/v1/runs") == 1  # the compaction search of session s_a
+
+    async def test_a_confirmed_404_is_not_asked_again_inside_the_negative_ttl(
+        self, settings: Settings
+    ) -> None:
+        """T023: a run id the runner answered 404 for is not re-fetched while the
+        negative TTL of ``RemoteRunManager`` is still open."""
+        board_stats._SUMMARY_CACHE.clear()
+        board_api.__dict__["_STATS_CACHE"].clear()
+        calls: list[str] = []
+        app = await _stats_app(settings, ["run_a", "run_missing"], calls)
+
+        async def ask() -> tuple[int, dict[str, Any]]:
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+                r = await c.get("/api/board/missions/m1/stats")
+                return r.status_code, r.json()
+
+        first = await ask()
+        assert first[0] == 200
+        assert calls.count("/v1/runs/run_missing") == 1
+        board_api.__dict__["_STATS_CACHE"].clear()
+        board_stats._SUMMARY_CACHE.clear()
+        started = time.monotonic()
+        second = await ask()
+        assert second[0] == 200
+        assert time.monotonic() - started < NOT_FOUND_TTL_SECONDS
+        assert second[1] == first[1]
+        assert calls.count("/v1/runs/run_missing") == 1, "the confirmed 404 was re-fetched"
+        assert calls.count("/v1/runs/run_a") == 1
+        assert calls.count("/v1/runs") == 1
+
+    async def test_summary_then_card_computes_the_card_only_once(
+        self, board_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """T021: the figures path stores the card it built in _STATS_CACHE, so the
+        card route does not recompute it after the summary route, and the card
+        route writes the figures through to _SUMMARY_CACHE for the summary route."""
+        board_stats._SUMMARY_CACHE.clear()
+        board_api._STATS_CACHE.clear()
+        board_stats._REFRESHING.clear()
+        calls: list[str] = []
+
+        def stub_card(
+            manager: Any, store: Any, state_key: str, mission_id: str | None = None
+        ) -> dict[str, Any]:
+            calls.append(state_key)
+            return {
+                "mission_id": "m1",
+                "status": "queued",
+                "tasks": {"T1": {"attempts": 2}},
+                "worker_hours": 1.5,
+                "input_tokens": 100,
+                "output_tokens": 20,
+                "cache_ratio": 0.5,
+                "cost_usd": 2.0,
+                "tok_per_s": 8.0,
+                "tok_per_s_local": 5.0,
+                "tok_per_s_cloud": 3.0,
+                "thinking_steps": 4,
+                "thinking_runs": 1,
+            }
+
+        monkeypatch.setattr(board_stats, "mission_card_stats", stub_card)
+        # the background figures refresh runs synchronously to keep the test
+        # deterministic; the refresh lock must become reentrant, because the inline
+        # call happens while cached_mission_figures already holds it.
+        monkeypatch.setattr(board_stats, "_REFRESH_LOCK", threading.RLock())
+        monkeypatch.setattr(
+            board_stats._REFRESH_POOL, "submit", lambda fn, *args: fn(*args)
+        )
+        summary = await board_client.get("/api/board/summary")
+        card = await board_client.get("/api/board/missions/m1/stats")
+        assert summary.status_code == 200
+        assert card.json()["worker_hours"] == 1.5
+        assert calls == ["sk1"]  # the card route answered from _STATS_CACHE
+        # the reverse order: the card route wrote the figures through to _SUMMARY_CACHE
+        board_stats._SUMMARY_CACHE.clear()
+        board_api._STATS_CACHE.clear()
+        await board_client.get("/api/board/missions/m1/stats")
+        summary_rows = (await board_client.get("/api/board/summary")).json()["missions"]
+        row = next(r for r in summary_rows if r["mission_id"] == "m1")
+        assert row["hours"] == 1.5
+        assert len(calls) == 2  # the summary row came from the write-through, not a compute
+
+    async def test_task_stats_cache_answers_from_cache_and_stores_only_success(
+        self, board_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """T020: the task stats route caches per (mission_id, task_key) and stores only
+        a successful (200) result."""
+        board_api._TASK_STATS_CACHE.clear()
+        calls: list[float] = []
+
+        def stub(manager: Any, store: Any, state_key: str, task_id: str) -> dict[str, Any]:
+            calls.append(1.0)
+            return {"task_id": task_id, "runs": float(len(calls))}
+
+        monkeypatch.setattr(board_stats, "task_stats", stub)
+        first = (await board_client.get("/api/board/missions/m1/tasks/T1/stats")).json()
+        second = (await board_client.get("/api/board/missions/m1/tasks/T1/stats")).json()
+        assert first == second == {"task_id": "T1", "runs": 1.0}
+        assert len(calls) == 1  # the second answer came from the cache
+        # a failed compute is never stored: a 503 leaves the cache empty
+        board_api._TASK_STATS_CACHE.clear()
+
+        def failing(manager: Any, store: Any, state_key: str, task_id: str) -> None:
+            raise RuntimeError("runner unreachable")
+
+        monkeypatch.setattr(board_stats, "task_stats", failing)
+        r = await board_client.get("/api/board/missions/m1/tasks/T1/stats")
+        assert r.status_code == 503
+        assert not board_api._TASK_STATS_CACHE
+
+    async def test_task_stats_cache_is_bounded_and_expiry_shows_updates(
+        self, board_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """T020: an expired entry is recomputed (the TTL makes task updates visible)
+        and every write keeps the cache at TASK_STATS_CACHE_MAX_ENTRIES."""
+        board_api._TASK_STATS_CACHE.clear()
+        calls: list[float] = []
+
+        def stub(manager: Any, store: Any, state_key: str, task_id: str) -> dict[str, Any]:
+            calls.append(1.0)
+            return {"task_id": task_id, "runs": float(len(calls))}
+
+        monkeypatch.setattr(board_stats, "task_stats", stub)
+        # a stale entry must not shadow the fresh figures: the 15 s TTL is what expires it
+        board_api._TASK_STATS_CACHE[("m1", "T1")] = (0.0, {"task_id": "T1", "runs": 99.0})
+        r = (await board_client.get("/api/board/missions/m1/tasks/T1/stats")).json()
+        assert r == {"task_id": "T1", "runs": 1.0}
+        # writes past the cap prune the oldest: the store never grows above MAX_ENTRIES
+        for i in range(board_api.TASK_STATS_CACHE_MAX_ENTRIES + 100):
+            board_api._task_stats_cache_put((f"m9_{i}", f"T{i}"), {"task_id": f"T{i}"})
+        assert len(board_api._TASK_STATS_CACHE) <= board_api.TASK_STATS_CACHE_MAX_ENTRIES
+        board_api._TASK_STATS_CACHE.clear()
+
+    async def test_task_stats_show_a_new_attempt_after_the_entry_expires(
+        self, board_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """T022: a task attempt added after the cached entry expires becomes
+        visible: an entry older than TASK_STATS_TTL_ACTIVE_SECONDS is never served."""
+        cache: dict[tuple[str, str], tuple[float, dict[str, Any]]] = TASK_STATS_CACHE
+        cache.clear()
+        calls: list[int] = []
+
+        def stub(manager: Any, store: Any, state_key: str, task_id: str) -> dict[str, Any]:
+            calls.append(1)
+            return {"task_id": task_id, "attempts": 2.0}  # the run now has two attempts
+
+        monkeypatch.setattr(board_stats, "task_stats", stub)
+        cache[("m1", "T1")] = (
+            time.monotonic() - TASK_STATS_TTL_ACTIVE - 1.0,
+            {"task_id": "T1", "attempts": 1.0},
+        )
+        r = (await board_client.get("/api/board/missions/m1/tasks/T1/stats")).json()
+        assert r == {"task_id": "T1", "attempts": 2.0}  # the fresh attempt is visible
+        assert len(calls) == 1  # the expired entry was recomputed, not served
+        cache.clear()
+
+    async def test_active_mission_ttl_expires_fast(
+        self, board_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """T022: a running mission caches for TASK_STATS_TTL_ACTIVE_SECONDS only:
+        a fresh entry answers from the cache, one past the TTL recomputes."""
+        cache: dict[tuple[str, str], tuple[float, dict[str, Any]]] = TASK_STATS_CACHE
+        cache.clear()
+        active_ttl = TASK_STATS_TTL_ACTIVE
+        probe = InMemoryBoardStore()
+        probe.upsert_live_state("sk1", None, status="queued")
+        assert _TASK_STATS_TTL(probe, "sk1") == active_ttl
+        calls: list[int] = []
+
+        def stub(manager: Any, store: Any, state_key: str, task_id: str) -> dict[str, Any]:
+            calls.append(1)
+            return {"task_id": task_id, "attempts": len(calls)}
+
+        monkeypatch.setattr(board_stats, "task_stats", stub)
+        cache[("m1", "T1")] = (time.monotonic(), {"task_id": "T1", "attempts": 0})
+        r = (await board_client.get("/api/board/missions/m1/tasks/T1/stats")).json()
+        assert r == {"task_id": "T1", "attempts": 0}
+        assert not calls  # inside the window the entry answered without computing
+        cache[("m1", "T1")] = (
+            time.monotonic() - active_ttl - 1.0,
+            {"task_id": "T1", "attempts": 0},
+        )
+        r = (await board_client.get("/api/board/missions/m1/tasks/T1/stats")).json()
+        assert r == {"task_id": "T1", "attempts": 1}  # past the TTL it recomputes
+        cache.clear()
+
+    async def test_finished_mission_ttl_stays_long(
+        self, board_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """T022: a completed mission keeps the entry TASK_STATS_TTL_FINISHED_SECONDS:
+        past the active TTL but inside the finished one it still answers from cache."""
+        cache: dict[tuple[str, str], tuple[float, dict[str, Any]]] = TASK_STATS_CACHE
+        cache.clear()
+        live = (await board_client.get("/api/board/live-states/sk1")).json()
+        r = await board_client.post(
+            "/api/board/live-states/sk1",
+            json={"expected_version": live["live_state"]["updated_at"], "status": "completed"},
+        )
+        assert r.status_code == 200
+        finished_ttl = TASK_STATS_TTL_FINISHED
+        active_ttl = TASK_STATS_TTL_ACTIVE
+        probe = InMemoryBoardStore()
+        probe.upsert_live_state("sk1", None, status="completed")
+        assert _TASK_STATS_TTL(probe, "sk1") == finished_ttl
+        calls: list[int] = []
+
+        def stub(manager: Any, store: Any, state_key: str, task_id: str) -> dict[str, Any]:
+            calls.append(1)
+            return {"task_id": task_id, "attempts": len(calls)}
+
+        monkeypatch.setattr(board_stats, "task_stats", stub)
+        cache[("m1", "T1")] = (
+            time.monotonic() - active_ttl - 1.0,
+            {"task_id": "T1", "attempts": 7},
+        )
+        r = (await board_client.get("/api/board/missions/m1/tasks/T1/stats")).json()
+        assert r == {"task_id": "T1", "attempts": 7}
+        assert not calls  # the finished entry lives past the active TTL
+        cache[("m1", "T1")] = (
+            time.monotonic() - finished_ttl - 1.0,
+            {"task_id": "T1", "attempts": 7},
+        )
+        r = (await board_client.get("/api/board/missions/m1/tasks/T1/stats")).json()
+        assert r == {"task_id": "T1", "attempts": 1}
+        assert len(calls) == 1  # only past the finished TTL does it recompute
+        cache.clear()
+
+    async def test_transient_error_answer_is_not_cached(
+        self, board_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """T022: a transient 503 from the compute is never stored; the next success
+        recomputes and is cached. The status codes and the header guard stay pinned."""
+        cache: dict[tuple[str, str], tuple[float, dict[str, Any]]] = TASK_STATS_CACHE
+        cache.clear()
+
+        def failing(manager: Any, store: Any, state_key: str, task_id: str) -> None:
+            raise RuntimeError("runner unreachable")
+
+        monkeypatch.setattr(board_stats, "task_stats", failing)
+        r = await board_client.get("/api/board/missions/m1/tasks/T1/stats")
+        assert r.status_code == 503
+        assert r.json()["code"] == "unavailable"
+        assert not cache
+        # a missing task raises before the compute: a plain 404, nothing cached
+        r = await board_client.get("/api/board/missions/m1/tasks/T9/stats")
+        assert r.status_code == 404
+        assert r.json()["code"] == "not_found"
+        assert not cache
+        # GET stats needs no dashboard header; a header-gated write still answers 403
+        r = await board_client.put("/api/board/project-rules", json={"rules": []})
+        assert r.status_code == 403
+        assert r.json()["code"] == "guard"
+        r = await board_client.get("/api/board/missions/m1/tasks/T1/stats")
+        assert r.status_code == 503  # still a transient 503, not a header 403
+
+        def ok(manager: Any, store: Any, state_key: str, task_id: str) -> dict[str, Any]:
+            return {"task_id": task_id, "attempts": 1.0}
+
+        monkeypatch.setattr(board_stats, "task_stats", ok)
+        r = (await board_client.get("/api/board/missions/m1/tasks/T1/stats")).json()
+        assert r == {"task_id": "T1", "attempts": 1.0}
+        assert cache[("m1", "T1")][1] == {"task_id": "T1", "attempts": 1.0}
+        cache.clear()
+
+    async def test_stats_detail_routes_recompute_never_touch_the_cache(
+        self, board_client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """T022: the bench detail routes (stats_popup is on by default) are never
+        served from the task stats cache: every call computes the figures afresh."""
+        cache: dict[tuple[str, str], tuple[float, dict[str, Any]]] = TASK_STATS_CACHE
+        cache.clear()
+        calls: list[str] = []
+
+        def mission_figures(manager: Any, store: Any, state_key: str) -> dict[str, Any]:
+            calls.append("mission")
+            return {"mission_id": "m1", "seq": len(calls)}
+
+        def task_figures(
+            manager: Any, store: Any, state_key: str, task_id: str
+        ) -> dict[str, Any]:
+            calls.append("task")
+            return {"task_id": task_id, "seq": len(calls)}
+
+        monkeypatch.setattr(stats_figures, "mission_figures", mission_figures)
+        monkeypatch.setattr(stats_figures, "task_figures", task_figures)
+        r = (await board_client.get("/api/board/missions/m1/stats/detail")).json()
+        assert r["seq"] == 1
+        r = (await board_client.get("/api/board/missions/m1/stats/detail")).json()
+        assert r["seq"] == 2  # recomputed, never answered from a stored entry
+        r = (await board_client.get("/api/board/missions/m1/tasks/T1/stats/detail")).json()
+        assert r["seq"] == 3
+        assert not cache  # the detail routes never write _TASK_STATS_CACHE
+        cache.clear()
 
 
 class TestStartBlockedOnError:
@@ -1157,6 +1742,37 @@ class TestSummary:
     position, project, tasks, cached figures) and the projects (stored rules
     plus the default).  A failing or absent runner gives null figures and
     HTTP 200."""
+
+    def test_summary_helpers_use_the_live_states_they_are_given(self):
+        """The Live State rows carry whole plans: one read of all rows serves every mission,
+        a read per mission made the summary of 340 missions take 15 s."""
+        import time
+
+        from ahawr_runner import board_api, board_stats
+        from ahawr_runner.board import InMemoryBoardStore
+
+        class SingleReadCounter(InMemoryBoardStore):
+            reads = 0
+
+            def get_live_state(self, state_key):
+                self.reads += 1
+                return super().get_live_state(state_key)
+
+        store = SingleReadCounter()
+        store.upsert_live_state("zsk", None, plan={"tasks": [{"id": "T1", "objective": "o"}]},
+                                status="completed")
+        live_states = {row.state_key: row for row in store.list_live_states()}
+        board_api._cached_task_list(store, "zsk", live_states)  # the cold read fills the cache
+        board_stats._SUMMARY_CACHE["zm"] = (time.monotonic(), {"attempts": 1})
+        store.reads = 0
+
+        tasks = board_api._cached_task_list(store, "zsk", live_states)
+        figures = board_stats.cached_mission_figures(object(), store, "zsk", "zm", live_states)
+
+        assert [task["id"] for task in tasks] == ["T1"]
+        assert figures == {"attempts": 1}
+        assert store.reads == 0
+        board_stats._SUMMARY_CACHE.pop("zm", None)
 
     async def test_summary_shape_with_a_failing_manager(self, settings):
         """With a manager that raises, the figures are nulls but the route
@@ -2116,6 +2732,7 @@ _BOARD_ROUTE_ORDER: list[tuple[str, str]] = [
     ("POST", "/api/board/missions/create"),
     ("POST", "/api/board/missions/{mission_id}"),
     ("DELETE", "/api/board/missions/{mission_id}"),
+    ("GET", "/api/board/filter-options"),
     ("GET", "/api/board/live-states"),
     ("GET", "/api/board/live-states/{state_key}"),
     ("POST", "/api/board/live-states/{state_key}"),
@@ -2137,6 +2754,8 @@ _BOARD_ROUTE_ORDER: list[tuple[str, str]] = [
     ("POST", "/api/board/missions/{mission_id}/enable"),
     ("POST", "/api/board/missions/{mission_id}/run-next"),
     ("POST", "/api/board/missions/{mission_id}/run-now"),
+    ("GET", "/api/board/missions/{mission_id}/export"),
+    ("POST", "/api/board/missions/{mission_id}/export"),
     ("POST", "/api/board/changelog/{changelog_id}/rollback"),
     ("GET", "/api/board/templates"),
     ("POST", "/api/board/templates/{name}"),
@@ -2167,6 +2786,7 @@ _BOARD_ROUTE_ORDER: list[tuple[str, str]] = [
     ("GET", "/api/board/missions/{mission_id}/tasks/{task_key}/stats/detail"),
     ("GET", "/api/board/projects/{project}/stats"),
     ("GET", "/api/board/missions/{mission_id}/timeline"),
+    ("GET", "/api/board/runs/{run_id}/task-list"),
     ("GET", "/api/board/summary"),
     ("POST", "/api/board/thinking/policy"),
     ("POST", "/api/board/thinking/variant"),
@@ -2406,3 +3026,1132 @@ def test_task_attempts_reads_the_event_log_once() -> None:
     Counting.reads = 0
     assert board_api._task_attempts(store, "sk") == {"T001": 2, "T002": 1, "T003": 0}
     assert Counting.reads == 2  # one for the attempts, one inside task_views
+
+
+class _PanelRunStore:
+    """A run store that answers only ``get_run``: any other attribute access is a write
+    the task-list route must never make (docs/task-list-panel.md: read-only panel)."""
+
+    def __init__(self, run: dict[str, Any] | None) -> None:
+        self._run = run
+
+    def get_run(self, run_id: str) -> dict[str, Any] | None:
+        if self._run is not None and self._run.get("run_id") == run_id:
+            return dict(self._run)
+        return None
+
+    def __getattr__(self, name: str) -> Any:
+        raise AssertionError(f"the task-list route touched store.{name}")
+
+
+class _PanelProfile:
+    def __init__(self, engine: str) -> None:
+        self.engine = engine
+
+
+class _PanelEvents:
+    """The event log of one run; ``fail`` makes the read raise, the error state."""
+
+    def __init__(self, entries: list[dict[str, Any]], fail: bool = False) -> None:
+        self._entries = entries
+        self._fail = fail
+
+    def read(self, run_id: str) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+        if self._fail:
+            raise RunnerError("unavailable", f"run {run_id}: the event log could not be read")
+        return list(self._entries), None
+
+
+class _CountingPanelEvents(_PanelEvents):
+    """The same log, counting how many times it was opened: a finished run answered from
+    its saved payload must not read the log again (T024)."""
+
+    def __init__(self, entries: list[dict[str, Any]], fail: bool = False) -> None:
+        super().__init__(entries, fail=fail)
+        self.reads = 0
+
+    def read(self, run_id: str) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+        self.reads += 1
+        return super().read(run_id)
+
+
+class _TruncatedPanelEvents(_PanelEvents):
+    """A log whose read raises the ValueError a cut-off transcript line raises
+    (task_list_adapters._transcript_lines): the route answers the error state, never an
+    empty task list (docs/task-list-panel.md section 5)."""
+
+    def read(self, run_id: str) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+        raise ValueError("truncated transcript line: not valid JSON")
+
+
+class _PanelManager:
+    """A run manager exposing the two reads the panel needs: the run row and its events."""
+
+    def __init__(
+        self,
+        run: dict[str, Any] | None,
+        entries: list[dict[str, Any]],
+        *,
+        engine: str | None = None,
+        fail: bool = False,
+        count_reads: bool = False,
+    ) -> None:
+        self.store = _PanelRunStore(run)
+        # Any: the counting stub adds a `reads` counter the plain stub does not have.
+        self.events: Any = (_CountingPanelEvents(entries, fail=fail)
+                            if count_reads else _PanelEvents(entries, fail=fail))
+        self._engine = engine
+
+    def provider_profile(self, provider: str) -> Any:
+        return None if self._engine is None else _PanelProfile(self._engine)
+
+
+#: The task-tool calls of one Claude run: a create answered with JSON, an update, a
+#: status word the mapping table has no entry for ("done" stays unknown), a cancelled
+#: task, and a tool answer in prose (never a row, docs/task-list-panel.md section 1).
+_PANEL_TASK_EVENTS = [
+    {"kind": "tool_use", "id": "c1", "name": "TaskCreate", "t": 1,
+     "input": {"task_id": "T1", "title": "one", "status": "pending"}},
+    {"kind": "tool_result", "id": "c1", "t": 2,
+     "text": json.dumps({"task_id": "T1", "status": "completed"})},
+    {"kind": "tool_use", "id": "c2", "name": "TaskUpdate", "t": 3,
+     "input": {"task_id": "T2", "title": "two", "status": "in_progress"}},
+    {"kind": "tool_use", "id": "c3", "name": "TaskCreate", "t": 4,
+     "input": {"task_id": "T3", "title": "three", "status": "done"}},
+    {"kind": "tool_use", "id": "c4", "name": "TaskUpdate", "t": 5,
+     "input": {"task_id": "T4", "title": "four", "status": "cancelled"}},
+    {"kind": "tool_result", "id": "c9", "t": 6, "text": "Task #1 created successfully"},
+]
+
+#: The dedup regression fixture the route is tested against below: four task ids, each
+#: created with a title and updated with a status only (tests/fixtures/
+#: tasklist_dedup_regression.json, the shape the real provider stream answered).
+TASKLIST_FIXTURE = Path(__file__).parent / "fixtures" / "tasklist_dedup_regression.json"
+
+
+def _panel_fixture_events() -> list[dict[str, Any]]:
+    """The fixture's event log, re-read per call so a test may mutate its own copy."""
+    payload: dict[str, Any] = json.loads(TASKLIST_FIXTURE.read_text(encoding="utf-8"))
+    events: list[dict[str, Any]] = payload["events"]
+    return events
+
+
+DASH_HEADER = {"X-AHAWR-Dashboard": "1"}
+FLAG_ON = '{"run_task_list_panel": {"enabled": true}}'
+# features_defaults.json ships run_task_list_panel off, so both sides of the gate are
+# spelled out explicitly: an empty features_json already falls back to off.
+FLAG_OFF = '{"run_task_list_panel": {"enabled": false}}'
+
+
+@asynccontextmanager
+async def _panel_client(settings, manager, *, flag_on: bool = False):
+    """An app with a stub run manager and the board store, the panel flag as given."""
+    from ahawr_runner.api import create_app
+
+    store = InMemoryBoardStore()
+    store.update_hermes_config(None, features_json=FLAG_ON if flag_on else FLAG_OFF)
+    app = create_app(settings)
+    app.state.board_store = store
+    await _run_lifespan(app)
+    app.state.manager = manager
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client, store
+
+
+class TestRunTaskListPanel:
+    """GET /api/board/runs/{run_id}/task-list (docs/task-list-panel.md): the flag gate,
+    the dashboard header, the four states of section 5, and totals from provider rows
+    only, never from the board plan or from a reason sentence."""
+
+    async def test_flag_off_answers_404(self, settings):
+        """With ``run_task_list_panel`` off the path behaves as if it were not mounted."""
+        manager = _PanelManager({"run_id": "r1", "provider": "claude", "status": "completed"},
+                               _PANEL_TASK_EVENTS)
+        async with _panel_client(settings, manager) as (c, _store):
+            r = await c.get("/api/board/runs/r1/task-list", headers=DASH_HEADER)
+        assert r.status_code == 404
+
+    async def test_only_get_is_mounted(self, settings):
+        manager = _PanelManager({"run_id": "r1", "provider": "claude", "status": "completed"},
+                                _PANEL_TASK_EVENTS)
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            r = await c.post("/api/board/runs/r1/task-list", headers=DASH_HEADER, json={})
+        assert r.status_code == 405
+
+    async def test_missing_dashboard_header_is_403(self, settings):
+        manager = _PanelManager({"run_id": "r1", "provider": "claude", "status": "completed"},
+                                _PANEL_TASK_EVENTS)
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r1/task-list")
+        assert r.status_code == 403
+        assert r.json()["code"] == "guard"
+
+    async def test_claude_rows_counts_and_provenance(self, settings):
+        """Every row comes from a task-tool record; "done" is unknown, a cancelled task
+        counts in neither the progress nor the total (sections 2 and 7)."""
+        run = {"run_id": "r1", "provider": "claude", "status": "completed", "session_id": "s-1"}
+        manager = _PanelManager(run, _PANEL_TASK_EVENTS, engine="claude-code")
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r1/task-list", headers=DASH_HEADER)
+        assert r.status_code == 200
+        body = r.json()
+        assert body["state"] == "ready"
+        assert body["final"] is True  # the run is completed: this payload is the last one
+        assert body["run_id"] == "r1" and body["engine"] == "claude"
+        assert body["session_id"] == "s-1"
+        assert len(body["tasks"]) == 4
+        assert body["completed_count"] == 1
+        assert body["total_count"] == 3  # T4 cancelled is out of the total
+        statuses = {task["task_id"]: task["status"] for task in body["tasks"]}
+        assert statuses == {"T1": "completed", "T2": "in_progress",
+                           "T3": "unknown", "T4": "cancelled"}
+        row = next(t for t in body["tasks"] if t["task_id"] == "T3")
+        assert row["raw_status"] == "done"
+        assert row["source_kind"] == "event" and row["run_id"] == "r1"
+
+    async def test_finished_run_with_no_rows_is_empty(self, settings):
+        """A finished run whose log carries no task records is empty, not an error."""
+        run = {"run_id": "r2", "provider": "claude", "status": "completed"}
+        manager = _PanelManager(run, [{"kind": "text", "text": "no task tools here"}])
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r2/task-list", headers=DASH_HEADER)
+        assert r.status_code == 200
+        body = r.json()
+        assert body["state"] == "empty"
+        assert body["tasks"] == []
+        assert body["completed_count"] == 0 and body["total_count"] == 0
+        assert "claude" in body["message"]
+
+    async def test_live_run_with_no_rows_is_loading(self, settings):
+        run = {"run_id": "r3", "provider": "claude", "status": "running"}
+        manager = _PanelManager(run, [])
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r3/task-list", headers=DASH_HEADER)
+        body = r.json()
+        assert body["state"] == "loading"
+        assert body["final"] is False  # the run is live: the bounded retry keeps polling
+        assert "waiting for task events" in body["message"]
+
+    async def test_engines_without_a_task_source_are_unsupported(self, settings):
+        """hermes and the cli engine answer unsupported with no rows and no totals,
+        never as an empty list (section 5)."""
+        for provider in ("hermes", "cli"):
+            run = {"run_id": "r4", "provider": provider, "status": "completed"}
+            manager = _PanelManager(run, [{"kind": "text",
+                                           "text": "the gateway reports the run finished"}])
+            async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+                r = await c.get("/api/board/runs/r4/task-list", headers=DASH_HEADER)
+            body = r.json()
+            assert body["state"] == "unsupported", provider
+            assert body["message"] == f"task list not supported by {provider}"
+            assert "tasks" not in body
+            assert "completed_count" not in body and "total_count" not in body
+
+    async def test_unreadable_event_log_answers_error(self, settings):
+        """A failing read is the error state, never an empty or partial list."""
+        run = {"run_id": "r5", "provider": "claude", "status": "completed"}
+        manager = _PanelManager(run, _PANEL_TASK_EVENTS, fail=True)
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r5/task-list", headers=DASH_HEADER)
+        assert r.status_code == 200
+        body = r.json()
+        assert body["state"] == "error"
+        assert "could not be read" in body["error"]
+        assert "tasks" not in body
+
+    async def test_finished_run_answers_from_the_saved_payload(self, settings: Any) -> None:
+        """A finished run's rows are read once and saved: the second request for the same
+        run answers the saved payload without opening the event log again (T024)."""
+        run = {"run_id": "r11", "provider": "claude", "status": "completed",
+               "session_id": "s-11"}
+        manager = _PanelManager(run, _PANEL_TASK_EVENTS, engine="claude-code",
+                                count_reads=True)
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            first = (await c.get("/api/board/runs/r11/task-list", headers=DASH_HEADER)).json()
+            second = (await c.get("/api/board/runs/r11/task-list", headers=DASH_HEADER)).json()
+        assert first["state"] == "ready" and first["final"] is True
+        assert second == first
+        assert manager.events.reads == 1  # the log is opened only on the first read
+
+    async def test_a_live_run_is_read_again_on_every_request(self, settings: Any) -> None:
+        """Only finished runs keep a saved payload: a live run answers fresh every time,
+        so rows that arrive late still reach the panel (T024, the other side)."""
+        run = {"run_id": "r12", "provider": "claude", "status": "running",
+               "session_id": "s-12"}
+        manager = _PanelManager(run, _PANEL_TASK_EVENTS, engine="claude-code",
+                                count_reads=True)
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            first = (await c.get("/api/board/runs/r12/task-list", headers=DASH_HEADER)).json()
+            second = (await c.get("/api/board/runs/r12/task-list", headers=DASH_HEADER)).json()
+        assert first["state"] == "ready" and first["final"] is False
+        assert second["final"] is False
+        assert manager.events.reads == 2
+
+    async def test_a_failed_read_of_a_finished_run_is_not_saved(self, settings: Any) -> None:
+        """The error state of a finished run is not frozen into the cache: the saved
+        payload rule applies only to data that was actually read (T024)."""
+        run = {"run_id": "r13", "provider": "claude", "status": "failed"}
+        manager = _PanelManager(run, _PANEL_TASK_EVENTS, fail=True, count_reads=True)
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            first = (await c.get("/api/board/runs/r13/task-list", headers=DASH_HEADER)).json()
+            second = (await c.get("/api/board/runs/r13/task-list", headers=DASH_HEADER)).json()
+        assert first["state"] == "error" and first["final"] is True
+        assert second["state"] == "error"
+        assert manager.events.reads == 2  # the error is re-read, not the saved payload
+
+    async def test_unknown_run_is_404(self, settings):
+        manager = _PanelManager(None, [])
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/nope/task-list", headers=DASH_HEADER)
+        assert r.status_code == 404
+        assert r.json()["code"] == "not_found"
+
+    async def test_session_filter_keeps_only_the_matching_run(self, settings):
+        run = {"run_id": "r6", "provider": "claude", "status": "completed",
+               "session_id": "s-1", "claude_session_id": "cs-1"}
+        manager = _PanelManager(run, _PANEL_TASK_EVENTS)
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            ok = await c.get("/api/board/runs/r6/task-list", headers=DASH_HEADER,
+                             params={"session_id": "cs-1"})
+            other = await c.get("/api/board/runs/r6/task-list", headers=DASH_HEADER,
+                                params={"session_id": "s-9"})
+        assert ok.status_code == 200 and ok.json()["state"] == "ready"
+        assert other.status_code == 404 and other.json()["code"] == "not_found"
+
+    async def test_every_state_answers_the_run_and_session_it_was_read_for(self, settings):
+        """The payload carries run_id and session_id in all four states, so the panel can
+        tell its own payload from a stale one of another run (docs section 5)."""
+        run = {"run_id": "r8", "provider": "hermes", "status": "completed",
+               "session_id": "s-8", "claude_session_id": "cs-8"}
+        manager = _PanelManager(run, [{"kind": "text",
+                                       "text": "the gateway reports the run finished"}])
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r8/task-list", headers=DASH_HEADER,
+                            params={"session_id": "cs-8"})
+        body = r.json()
+        assert body["state"] == "unsupported"
+        assert body["run_id"] == "r8" and body["session_id"] == "s-8"
+
+        loading = {"run_id": "r9", "provider": "claude", "status": "running", "session_id": "s-9"}
+        async with _panel_client(settings, _PanelManager(loading, []), flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r9/task-list", headers=DASH_HEADER)
+        body = r.json()
+        assert body["state"] == "loading"
+        assert body["run_id"] == "r9" and body["session_id"] == "s-9"
+
+        broken = {"run_id": "r10", "provider": "claude", "status": "completed",
+                 "session_id": "s-10"}
+        async with _panel_client(settings, _PanelManager(broken, [], fail=True),
+                                 flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r10/task-list", headers=DASH_HEADER)
+        body = r.json()
+        assert body["state"] == "error"
+        assert body["run_id"] == "r10" and body["session_id"] == "s-10"
+
+    async def test_the_route_writes_nothing(self, settings):
+        """The panel reads: no run write, no task status, no queue or board change."""
+        run = {"run_id": "r7", "provider": "claude", "status": "completed"}
+        manager = _PanelManager(run, _PANEL_TASK_EVENTS)
+        async with _panel_client(settings, manager, flag_on=True) as (c, store):
+            before = store.changelog()
+            r = await c.get("/api/board/runs/r7/task-list", headers=DASH_HEADER)
+            assert r.status_code == 200
+            assert store.changelog() == before
+            assert manager.store.get_run("r7") == run
+
+    async def test_characterize_ready_payload_row_count_and_counters(self, settings) -> None:
+        """Characterization of the ready payload with a small inline event log: the two
+        rows of one task are two distinct entities, one with a confirmed task id and one
+        without.  A task created without a task id and updated later with an id answers
+        two rows (the same duplicate pinned in tests/test_task_list.py), so the counters
+        count both entities: the id-less row carries a status the table named."""
+        events = [
+            {"kind": "tool_use", "id": "c1", "name": "TaskCreate", "t": 1,
+             "input": {"subject": "one", "status": "pending"}},
+            {"kind": "tool_use", "id": "c2", "name": "TaskUpdate", "t": 2,
+             "input": {"task_id": "T1", "title": "one", "status": "completed"}},
+            {"kind": "tool_result", "id": "c9", "t": 3,
+             "text": "Task #1 created successfully"},
+        ]
+        run = {"run_id": "r18", "provider": "claude", "status": "completed",
+              "session_id": "s-18"}
+        manager = _PanelManager(run, events)
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r18/task-list", headers=DASH_HEADER)
+        assert r.status_code == 200
+        body = r.json()
+        assert body["state"] == "ready" and body["final"] is True
+        assert body["run_id"] == "r18" and body["session_id"] == "s-18"
+        assert body["provider"] == "claude" and body["engine"] == "claude"
+        assert body["message"] == ""
+        assert len(body["tasks"]) == 2  # the entities: the confirmed T1 row then the id-less row
+        assert [task["task_id"] for task in body["tasks"]] == ["T1", None]
+        assert [task["status"] for task in body["tasks"]] == ["completed", "pending"]
+        assert [task["raw_status"] for task in body["tasks"]] == ["completed", "pending"]
+        assert body["completed_count"] == 1  # derived from the rows, not the event lines
+        assert body["total_count"] == 2  # two entities: the id-less create row and T1
+        assert set(body["tasks"][0]) == {
+            "task_id", "title", "status", "raw_status", "provider", "engine", "run_id",
+            "source_kind", "source_reference", "observed_at", "owner", "dependencies",
+            "created_at", "updated_at", "provider_fields",
+        }
+
+    async def test_counters_count_task_entities_not_events_or_rows(self, settings: Any) -> None:
+        """T010: the counters read the distinct task entities of the reconciled rows, not
+        the rows or the events.  One task id reported by two events is one entity, a tool
+        result that no task id resolves is no entity when its status is unknown, and an
+        unknown status enters the total only when the source confirmed a distinct task
+        (docs/task-list-panel.md section 2)."""
+        events = [
+            {"kind": "tool_use", "id": "e1", "name": "TaskUpdate", "t": 1,
+             "input": {"task_id": "T1", "title": "alpha", "status": "completed"}},
+            {"kind": "tool_use", "id": "e2", "name": "TaskUpdate", "t": 2,
+             "input": {"task_id": "T1", "title": "alpha again", "status": "completed"}},
+            {"kind": "tool_result", "id": "e1", "t": 3, "content": {"status": "archived"}},
+            {"kind": "tool_use", "id": "e3", "name": "TaskCreate", "t": 4,
+             "input": {"subject": "beta", "status": "archived"}},
+            {"kind": "tool_use", "id": "e4", "name": "TaskCreate", "t": 5,
+             "input": {"task_id": "T2", "title": "gamma", "status": "archived"}},
+        ]
+        run = {"run_id": "r19", "provider": "claude", "status": "completed",
+               "session_id": "s-19"}
+        manager = _PanelManager(run, events)
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r19/task-list", headers=DASH_HEADER)
+        assert r.status_code == 200
+        body = r.json()
+        assert body["state"] == "ready"
+        assert len(body["tasks"]) == 2  # T022: the payload lists the entities, not the four rows
+        assert [task["task_id"] for task in body["tasks"]] == ["T1", "T2"]
+        assert body["completed_count"] == 1  # T1 named twice reaches the progress once
+        assert body["total_count"] == 2  # T1 and T2: the two unknown id-less rows are out
+        assert body["run_id"] == "r19" and body["session_id"] == "s-19"
+
+    async def test_ready_counters_equal_the_rows_the_client_gets(self, settings: Any) -> None:
+        """T016: the counters are recomputed from the payload's own ``tasks`` rows:
+        ``total_count`` equals the number of returned rows whose status the table counts
+        and ``completed_count`` the completed ones among them; the row whose provider said
+        "done" keeps an unknown status: it enters the total, never the progress."""
+        events = [
+            {"kind": "tool_use", "id": "u1", "name": "TaskUpdate", "t": 1,
+             "input": {"task_id": "T1", "title": "one", "status": "completed"}},
+            {"kind": "tool_use", "id": "u2", "name": "TaskUpdate", "t": 2,
+             "input": {"task_id": "T2", "title": "two", "status": "done"}},
+            {"kind": "tool_use", "id": "u3", "name": "TaskUpdate", "t": 3,
+             "input": {"task_id": "T3", "title": "three", "status": "cancelled"}},
+        ]
+        run = {"run_id": "r21", "provider": "claude", "status": "completed",
+              "session_id": "s-21"}
+        manager = _PanelManager(run, events, engine="claude-code")
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r21/task-list", headers=DASH_HEADER)
+        assert r.status_code == 200
+        body = r.json()
+        assert body["state"] == "ready"
+        rows = body["tasks"]
+        assert len(rows) == 3
+        assert body["total_count"] == sum(1 for t in rows if t["status"] != "cancelled")
+        assert body["completed_count"] == sum(1 for t in rows if t["status"] == "completed")
+        assert body["completed_count"] == 1  # the "done" row is unknown: never completed
+        assert body["total_count"] == 2  # T1 and T2: the cancelled T3 is out of the total
+        assert {t["raw_status"] for t in rows} == {"completed", "done", "cancelled"}
+
+    async def test_task_list_route_answers_the_regression_fixture_with_four_tasks(
+        self, settings: Any,
+    ) -> None:
+        """GET /api/board/runs/{run_id}/task-list on the dedup regression fixture: the
+        eight records of four task ids fold into exactly four rows, all four completed,
+        and the sparse update event keeps the title the create event gave it (T013)."""
+        run = {"run_id": "r20", "provider": "claude", "status": "completed",
+              "session_id": "s-20"}
+        manager = _PanelManager(run, _panel_fixture_events(), engine="claude-code")
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r20/task-list", headers=DASH_HEADER,
+                            params={"session_id": "s-20"})
+            wrong_session = await c.get("/api/board/runs/r20/task-list", headers=DASH_HEADER,
+                                        params={"session_id": "s-other"})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["state"] == "ready"
+        assert len(body["tasks"]) == 4  # eight records, four ids: one row per task
+        assert [task["task_id"] for task in body["tasks"]] == [
+            "task-01", "task-02", "task-03", "task-04"]
+        assert body["completed_count"] == 4
+        assert body["total_count"] == 4
+        assert body["tasks"][0]["raw_status"] == "completed"
+        assert body["tasks"][0]["title"] == (
+            "Examine runs.py for CLI dispatch branch and engine registration")
+        assert wrong_session.status_code == 404  # the session filter never leaks another run
+
+
+    async def test_task_list_route_counts_a_replayed_fixture_task_once(
+        self, settings: Any,
+    ) -> None:
+        """GET /api/board/runs/{run_id}/task-list on the fixture log handed over twice
+        (the provider re-delivering every event): still four rows and 4/4, one task is
+        never duplicated."""
+        run = {"run_id": "r21", "provider": "claude", "status": "completed",
+              "session_id": "s-21"}
+        manager = _PanelManager(run, _panel_fixture_events() * 2)
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            body = (await c.get("/api/board/runs/r21/task-list",
+                                headers=DASH_HEADER)).json()
+        assert [task["task_id"] for task in body["tasks"]] == [
+            "task-01", "task-02", "task-03", "task-04"]
+        assert body["completed_count"] == 4
+        assert body["total_count"] == 4
+
+    async def test_task_list_route_fixture_with_an_unknown_status_is_not_completed(
+        self, settings: Any,
+    ) -> None:
+        """GET /api/board/runs/{run_id}/task-list on the fixture with a status word the
+        mapping table has no entry for: the task stays ``unknown``, the progress drops to
+        3 while the total stays 4 (docs/task-list-panel.md section 2)."""
+        events = _panel_fixture_events()
+        events[-1]["message"]["content"][0]["input"]["raw_status"] = "done"
+        run = {"run_id": "r22", "provider": "claude", "status": "completed",
+              "session_id": "s-22"}
+        manager = _PanelManager(run, events)
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            body = (await c.get("/api/board/runs/r22/task-list",
+                                headers=DASH_HEADER)).json()
+        assert body["state"] == "ready"
+        assert body["completed_count"] == 3
+        assert body["total_count"] == 4
+        assert body["tasks"][3]["raw_status"] == "done" and body["tasks"][3]["status"] == "unknown"
+
+    async def test_task_list_route_on_a_truncated_tail_is_error_not_a_partial_list(
+        self, settings: Any,
+    ) -> None:
+        """GET /api/board/runs/{run_id}/task-list when the end of the log is cut
+        mid-JSON: the parse failure answers the error state with its reason, and the
+        panel never answers the rows readable before the cut as if the log were
+        complete, nor an empty list (docs/task-list-panel.md sections 1, 5)."""
+        events = _panel_fixture_events()
+        events.append({"seq": 9, "timestamp": "2026-11-27T10:00:48.000Z", "type": "assistant",
+                       "message": {"content": [{"type": "tool_use", "id": "call_09",
+                                               "name": "TaskUpdate",
+                                               "input": '{"task_id": "task-05", "raw_status"'}]}})
+        events.append({"seq": 10, "type": "user",
+                       "message": {"content": [{"type": "tool_result", "tool_use_id": "call_09",
+                                               "content": '{"task_id": "task-05", "raw_'}]}})
+        run = {"run_id": "r23", "provider": "claude", "status": "completed",
+              "session_id": "s-23"}
+        manager = _PanelManager(run, events)
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            body = (await c.get("/api/board/runs/r23/task-list",
+                                headers=DASH_HEADER)).json()
+        assert body["state"] == "error"
+        assert body["state"] not in {"ready", "empty", "unsupported"}
+        assert "tasks" not in body and "completed_count" not in body and "total_count" not in body
+        assert "truncated task-list payload" in body["error"]
+
+    async def test_task_list_route_on_a_damaged_source_is_error_not_empty(
+        self, settings: Any,
+    ) -> None:
+        """GET /api/board/runs/{run_id}/task-list on a source whose read dies with the
+        ValueError a cut transcript line raises: the error state answers, with no task
+        list and no counters, never the empty state (docs/task-list-panel.md section 5)."""
+        run = {"run_id": "r24", "provider": "claude", "status": "completed",
+              "session_id": "s-24"}
+        manager = _PanelManager(run, [])
+        manager.events = _TruncatedPanelEvents([])
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r24/task-list", headers=DASH_HEADER)
+        assert r.status_code == 200
+        body = r.json()
+        assert body["state"] == "error" and body["state"] != "empty"
+        assert "tasks" not in body and "completed_count" not in body and "total_count" not in body
+        assert "truncated" in body["error"]
+
+
+class _PanelRunsStore:
+    """A run store holding several runs: it answers ``get_run`` with the live row and
+    raises on every other attribute, so a write the route makes on a run store is caught."""
+
+    def __init__(self, runs: dict[str, dict[str, Any]]) -> None:
+        self._runs = runs
+
+    def get_run(self, run_id: str) -> dict[str, Any] | None:
+        return self._runs.get(run_id)  # the live row: the isolation checks compare it after
+
+    def __getattr__(self, name: str) -> Any:
+        raise AssertionError(f"the task-list route touched store.{name}")
+
+
+class _PanelPerRunEvents:
+    """Event logs keyed by run id: a read answers only the entries of that run."""
+
+    def __init__(self, entries_by_run: dict[str, list[dict[str, Any]]]) -> None:
+        self._entries_by_run = entries_by_run
+        self.reads: list[str] = []
+
+    def read(self, run_id: str) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+        self.reads.append(run_id)
+        return list(self._entries_by_run.get(run_id, [])), None
+
+
+class _PanelMultiRunManager:
+    """A manager with several finished runs, each with its own event log: the panel must
+    answer every request with only the run it was asked for (run isolation, docs section 5)."""
+
+    def __init__(
+        self,
+        runs: dict[str, dict[str, Any]],
+        entries_by_run: dict[str, list[dict[str, Any]]],
+        *,
+        engine: str | None = None,
+    ) -> None:
+        self.store = _PanelRunsStore(runs)
+        self.events = _PanelPerRunEvents(entries_by_run)
+        self._engine = engine
+
+    def provider_profile(self, provider: str) -> Any:
+        return None if self._engine is None else _PanelProfile(self._engine)
+
+
+class TestRunTaskListIsolation:
+    """GET /api/board/runs/{run_id}/task-list pinned against run bleed-through, the
+    unknown-status rule and the read-only guarantee (T031, docs/task-list-panel.md
+    sections 2 and 5): every assertion below fails if the endpoint answers one run with
+    another run's data, calls an unknown raw status completed, or writes task state."""
+
+    async def test_two_finished_runs_never_answer_with_each_other_rows(
+        self, settings: Any,
+    ) -> None:
+        """Each request answers its own run only: no task id, run_id or row of the other
+        run reaches the payload, and each run's log is read only for its own request."""
+        run_a = {"run_id": "ra", "provider": "claude", "status": "completed", "session_id": "sa"}
+        run_b = {"run_id": "rb", "provider": "claude", "status": "completed", "session_id": "sb"}
+        events_by_run = {
+            "ra": [{"kind": "tool_use", "id": "a1", "name": "TaskCreate", "t": 1,
+                    "input": {"task_id": "A1", "title": "run a task", "status": "completed"}},
+                   {"kind": "tool_use", "id": "a2", "name": "TaskCreate", "t": 2,
+                    "input": {"task_id": "A2", "title": "second of a", "status": "pending"}}],
+            "rb": [{"kind": "tool_use", "id": "b1", "name": "TaskCreate", "t": 3,
+                    "input": {"task_id": "B1", "title": "run b task", "status": "in_progress"}},
+                   {"kind": "tool_use", "id": "b2", "name": "TaskCreate", "t": 4,
+                    "input": {"task_id": "A1", "title": "other run", "status": "pending"}}],
+        }
+        manager = _PanelMultiRunManager({"ra": run_a, "rb": run_b}, events_by_run)
+        before = json.loads(json.dumps({"runs": {"ra": run_a, "rb": run_b},
+                                        "events": events_by_run}))
+        async with _panel_client(settings, manager, flag_on=True) as (c, store):
+            changelog_before = store.changelog()
+            a = (await c.get("/api/board/runs/ra/task-list", headers=DASH_HEADER)).json()
+            b = (await c.get("/api/board/runs/rb/task-list", headers=DASH_HEADER)).json()
+            own_session = await c.get("/api/board/runs/ra/task-list", headers=DASH_HEADER,
+                                      params={"session_id": "sa"})
+            other_session = await c.get("/api/board/runs/ra/task-list", headers=DASH_HEADER,
+                                        params={"session_id": "sb"})
+        assert a["run_id"] == "ra" and b["run_id"] == "rb"
+        assert {task["task_id"] for task in a["tasks"]} == {"A1", "A2"}
+        assert {task["task_id"] for task in b["tasks"]} == {"A1", "B1"}
+        assert all(row["run_id"] == "ra" for row in a["tasks"])
+        assert all(row["run_id"] == "rb" for row in b["tasks"])
+        # the shared task id "A1" answers each run's own row, never the other run's
+        a_row = next(row for row in a["tasks"] if row["task_id"] == "A1")
+        b_row = next(row for row in b["tasks"] if row["task_id"] == "A1")
+        assert a_row["title"] == "run a task" and b_row["title"] == "other run"
+        assert a_row["run_id"] == "ra" and b_row["run_id"] == "rb"
+        assert a["completed_count"] == 1 and b["completed_count"] == 0
+        assert a["total_count"] == 2 and b["total_count"] == 2
+        assert own_session.status_code == 200  # the run's own session still answers
+        assert other_session.status_code == 404  # another run's session is not its panel
+        assert manager.events.reads == ["ra", "rb"]  # each log read only for its own run
+        assert store.changelog() == changelog_before
+        assert manager.store.get_run("ra") == before["runs"]["ra"]
+        assert manager.store.get_run("rb") == before["runs"]["rb"]
+        assert events_by_run == before["events"]  # the log rows were not mutated either
+
+    async def test_unknown_raw_status_is_never_answered_completed(self, settings: Any) -> None:
+        """A status word the mapping table has no entry for stays ``unknown``, never
+        ``completed``, and counts in the total but not in the progress (section 2)."""
+        run = {"run_id": "r14", "provider": "claude", "status": "completed", "session_id": "s-14"}
+        events = [{"kind": "tool_use", "id": "u1", "name": "TaskCreate", "t": 1,
+                   "input": {"task_id": "U1", "title": "wird word", "status": "archived"}},
+                  {"kind": "tool_use", "id": "u2", "name": "TaskUpdate", "t": 2,
+                   "input": {"task_id": "U2", "title": "done word", "status": "done"}}]
+        manager = _PanelManager(run, events)
+        async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r14/task-list", headers=DASH_HEADER)
+        assert r.status_code == 200
+        body = r.json()
+        assert body["state"] == "ready"
+        assert [task["status"] for task in body["tasks"]] == ["unknown", "unknown"]
+        assert [task["raw_status"] for task in body["tasks"]] == ["archived", "done"]
+        assert body["completed_count"] == 0
+        assert body["total_count"] == 2
+
+    async def test_unsupported_and_error_states_are_never_empty(self, settings: Any) -> None:
+        """An engine with no task source answers unsupported and an unreadable log answers
+        error: neither collapses into the empty state with a missing run payload (section 5)."""
+        unsupported_run = {"run_id": "r15", "provider": "hermes", "status": "completed",
+                           "session_id": "s-15"}
+        broken = {"run_id": "r16", "provider": "claude", "status": "completed",
+                  "session_id": "s-16"}
+        gateway = [{"kind": "text", "text": "the gateway reports the run finished"}]
+        async with _panel_client(settings, _PanelManager(unsupported_run, gateway),
+                                 flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r15/task-list", headers=DASH_HEADER)
+        body = r.json()
+        assert body["state"] == "unsupported" and body["state"] != "empty"
+        assert "tasks" not in body and "completed_count" not in body and "total_count" not in body
+        async with _panel_client(settings, _PanelManager(broken, [], fail=True),
+                                 flag_on=True) as (c, _store):
+            r = await c.get("/api/board/runs/r16/task-list", headers=DASH_HEADER)
+        body = r.json()
+        assert body["state"] == "error" and body["state"] != "empty"
+        assert "tasks" not in body
+
+    async def test_the_route_mutates_no_task_state(self, settings: Any) -> None:
+        """The panel is read-only in the strictest sense: no run row gains a field and no
+        event row changes while its payload is answered (docs: read-only panel)."""
+        run = {"run_id": "r17", "provider": "claude", "status": "completed", "session_id": "s-17"}
+        run_snapshot = copy.deepcopy(run)  # compared after, so a route write shows up
+        events = copy.deepcopy(_PANEL_TASK_EVENTS)
+        manager = _PanelMultiRunManager({"r17": run}, {"r17": events})
+        async with _panel_client(settings, manager, flag_on=True) as (c, store):
+            before = store.changelog()
+            r = await c.get("/api/board/runs/r17/task-list", headers=DASH_HEADER)
+            after = store.changelog()
+        assert r.status_code == 200 and r.json()["state"] == "ready"
+        assert store.changelog() == before == after  # nothing audited
+        assert manager.store.get_run("r17") == run_snapshot  # the row is unchanged
+        assert events == _PANEL_TASK_EVENTS  # the event log rows were not touched
+# ------------------------------------------------------------------ mission export (T036)
+# GET/POST /api/board/missions/{mission_id}/export: the flag gate (with the flag off the
+# path answers exactly as a path nothing mounted), the dashboard header, the mission
+# check, the run and event-page bounds, and the read-only guarantee.
+
+EXPORT_FLAG_ON = '{"mission_export": {"enabled": true}}'
+# features_defaults.json ships mission_export off, so a features_json that carries no
+# mission_export key answers the gate with the shipped default: off.
+EXPORT_DEFAULTS_ONLY = '{"plan_no_truncate": {"enabled": true}}'
+EXPORT_FLAG_OFF = '{"mission_export": {"enabled": false}}'
+
+
+def _export_run_rows() -> dict[str, dict[str, Any]]:
+    """Five mission runs, stored in an order that is neither their creation order nor
+    their id order: run_old oldest and linked to no task of the plan, then run_c, then
+    run_a, then run_b and run_e sharing a created_at stamp (the run_id tie-break), with
+    run_e the only run of T2 that has no engine and no parent."""
+    return {
+        "run_e": {"run_id": "run_e", "created_at": "2026-01-03T11:00:00+00:00",
+                  "task_id": "T2", "status": "completed", "role": "worker"},
+        "run_c": {"run_id": "run_c", "created_at": "2026-01-01T09:00:00+00:00",
+                  "task_id": "T1", "status": "completed", "role": "worker",
+                  "started_at": "2026-01-01T09:05:00+00:00",
+                  "finished_at": "2026-01-01T09:07:00+00:00"},
+        "run_a": {"run_id": "run_a", "created_at": "2026-01-02T10:00:00+00:00",
+                  "task_id": "T2", "status": "completed", "role": "reviewer",
+                  "parent_run": "run_c",
+                  "started_at": "2026-01-02T10:02:00+00:00",
+                  "finished_at": "2026-01-02T10:04:00+00:00"},
+        "run_b": {"run_id": "run_b", "created_at": "2026-01-03T11:00:00+00:00",
+                  "task_id": "T1", "status": "running", "role": "worker",
+                  "parent_run": "run_x"},
+        "run_old": {"run_id": "run_old", "created_at": "2025-12-31T08:00:00+00:00",
+                    "status": "failed", "role": "worker"},
+    }
+
+
+def _export_event_stream(count: int) -> list[dict[str, Any]]:
+    """A run log of ``count`` text events numbered from 0: the paging tests read it."""
+    return [{"kind": "text", "seq": index, "text": f"event {index}"} for index in range(count)]
+
+
+class _ExportEventLog(_PanelPerRunEvents):
+    """The per-run event log the export walks by cursor: ``read(run_id, after)`` answers
+    the entries at or after the cursor, the rows the base class already holds."""
+
+    def read(
+        self, run_id: str, after: int = 0
+    ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+        self.reads.append(run_id)
+        return list(self._entries_by_run.get(run_id, []))[after:], None
+
+
+class _ExportManager:
+    """The manager the export route reads: the run rows in its store and the event log
+    per run.  ``_PanelRunsStore`` raises on any other attribute, so a write the route
+    makes on a run row surfaces instead of answering a silent 200."""
+
+    def __init__(
+        self,
+        runs: dict[str, dict[str, Any]],
+        entries_by_run: dict[str, list[dict[str, Any]]],
+    ) -> None:
+        self.store = _PanelRunsStore(runs)
+        self.events = _ExportEventLog(entries_by_run)
+
+
+@asynccontextmanager
+async def _export_client(settings, manager, *, features_json: str = EXPORT_FLAG_ON):
+    """An app with one mission on the board (m1 / sk1), its live plan and the given stub
+    run manager; the event log carries a run id that has no run row at all (run_ghost)."""
+    from ahawr_runner.api import create_app
+
+    store = InMemoryBoardStore()
+    store._missions["m1"] = Mission(
+        mission_id="m1", state_namespace="sk1", name="Export source",
+        working_directory="/tmp/x", rules=["r1"], acceptance_criteria=["c1"],
+        retrieval_corpora=["corpus"], updated_at="2026-01-01T00:00:00+00:00",
+    )
+    store.update_hermes_config(None, features_json=features_json)
+    store.upsert_live_state(
+        "sk1", None,
+        plan={
+            "summary": "two tasks",
+            "tasks": [
+                {"id": "T1", "objective": "first", "dependencies": []},
+                {"id": "T2", "objective": "second", "dependencies": ["T1"]},
+            ],
+        },
+        status="queued",
+        worker_run_id="run_a",
+        reviewer_run_id="run_b",
+    )
+    store.append_event("sk1", {"worker_run_id": "run_ghost", "note": "attempt with no row"})
+    # the mission's run ids come from the live state and the event log: every run of
+    # the fixture is named there, run_ghost is named but has no run row
+    store.append_event("sk1", {"worker_run_id": "run_old", "note": "the first, failed try"})
+    store.append_event("sk1", {"worker_run_id": "run_c", "note": "first task run"})
+    store.append_event("sk1", {"reviewer_run_id": "run_e", "note": "a later review"})
+    app = create_app(settings)
+    app.state.board_store = store
+    await _run_lifespan(app)
+    app.state.manager = manager
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client, store
+
+
+class TestMissionExport:
+    """GET/POST /api/board/missions/{mission_id}/export (T036): the 200/403/404 paths,
+    the run and event-page bounds, the deterministic run order and the read-only
+    guarantee; the single-run export routes of the dashboard stay untouched."""
+
+    async def test_flag_off_answers_404_exactly_like_an_unmounted_path(
+        self, settings: Any,
+    ) -> None:
+        """With ``mission_export`` off both paths answer like a path nothing mounted: the
+        same status, the same body, no mission check and no run read in between."""
+        manager = _ExportManager(_export_run_rows(), {})
+        async with _export_client(settings, manager, features_json=EXPORT_FLAG_OFF) as (c, _store):
+            off_get = await c.get("/api/board/missions/m1/export", headers=DASH_HEADER)
+            off_post = await c.post(
+                "/api/board/missions/m1/export", headers=DASH_HEADER, json={}
+            )
+            never_mounted = await c.get("/api/board/missions/m1/export-not-a-route")
+        assert off_get.status_code == 404 and off_post.status_code == 404
+        assert off_get.json() == off_post.json() == never_mounted.json()
+        assert off_get.json() == {"detail": "Not Found"}
+        assert manager.events.reads == []  # the flag-off answer reads no run at all
+
+    async def test_shipped_default_is_off(self, settings: Any) -> None:
+        """A features_json with no mission_export key falls back to the shipped default,
+        which is off: the routes are not reachable without turning the flag on."""
+        manager = _ExportManager(_export_run_rows(), {})
+        async with _export_client(
+            settings, manager, features_json=EXPORT_DEFAULTS_ONLY
+        ) as (c, _store):
+            r = await c.get("/api/board/missions/m1/export", headers=DASH_HEADER)
+        assert r.status_code == 404
+
+    async def test_flag_on_get_answers_one_document_of_mission_plan_and_runs(
+        self, settings: Any,
+    ) -> None:
+        """The 200 document: the board row, the plan graph with the board's
+        ``dependencies`` read as ``depends_on``, every run of the mission, the
+        completeness summary."""
+        runs = _export_run_rows()
+        events = {"run_c": _export_event_stream(3), "run_a": _export_event_stream(2)}
+        manager = _ExportManager(runs, events)
+        async with _export_client(settings, manager) as (c, _store):
+            r = await c.get("/api/board/missions/m1/export", headers=DASH_HEADER)
+        assert r.status_code == 200
+        body = r.json()
+        assert body["schema_version"] == 1
+        assert body["mission_root"]["mission_id"] == "m1"
+        assert body["mission_root"]["state_namespace"] == "sk1"
+        assert body["plan"]["summary"] == "two tasks"
+        graph = body["plan"]["task_graph"]
+        assert [task["task_id"] for task in graph] == ["T1", "T2"]
+        assert graph[0]["depends_on"] == [] and graph[1]["depends_on"] == ["T1"]
+        assert graph[0]["run_ids"] == ["run_c", "run_b"]
+        assert graph[1]["run_ids"] == ["run_a", "run_e"]
+        assert [run["run_id"] for run in body["runs"]] == ["run_c", "run_a", "run_b", "run_e"]
+        # run_old names no task of the plan: it is kept, in unresolved_runs, not dropped
+        assert [run["run_id"] for run in body["unresolved_runs"]] == ["run_old"]
+        completeness = body["completeness"]
+        assert completeness["mission_id"] == "m1" and completeness["run_count"] == 5
+        assert completeness["resolved_run_count"] == 4
+        assert completeness["unresolved_run_count"] == 1
+        assert completeness["task_count"] == 2 and completeness["tasks_without_runs"] == []
+        assert completeness["orphan_parent_refs"] == ["run_x"]  # run_b's parent is not a run
+        assert completeness["generated_at"]  # the document is stamped when it is built
+        manifest = body["events_manifest"]
+        assert manifest["complete"] is True and manifest["run_count"] == 5
+        assert manifest["total_event_count"] == 5
+        counts = {entry["run_id"]: entry["event_count"] for entry in manifest["runs"]}
+        assert counts == {
+            "run_c": 3, "run_a": 2, "run_b": 0, "run_e": 0, "run_old": 0,
+        }
+
+    async def test_missing_dashboard_header_is_403_on_both_methods(
+        self, settings: Any,
+    ) -> None:
+        """The same guard the other dashboard-sent board routes use: no header, no data,
+        before any run or plan is read (the flag is on, so the gate does not hide it)."""
+        manager = _ExportManager(_export_run_rows(), {})
+        async with _export_client(settings, manager) as (c, _store):
+            get = await c.get("/api/board/missions/m1/export")
+            post = await c.post("/api/board/missions/m1/export", json={})
+        assert get.status_code == 403 and post.status_code == 403
+        assert get.json()["code"] == "guard" and post.json()["code"] == "guard"
+        assert manager.events.reads == []
+
+    async def test_an_unknown_mission_is_404_with_the_board_envelope(
+        self, settings: Any,
+    ) -> None:
+        """A mission with no board row answers the board's own not-found envelope on
+        both methods, before any run is read."""
+        manager = _ExportManager(_export_run_rows(), {})
+        async with _export_client(settings, manager) as (c, _store):
+            missing_get = await c.get("/api/board/missions/m9/export", headers=DASH_HEADER)
+            missing_post = await c.post(
+                "/api/board/missions/m9/export", headers=DASH_HEADER, json={}
+            )
+        assert missing_get.status_code == 404 and missing_post.status_code == 404
+        assert missing_get.json() == missing_post.json()
+        assert missing_get.json()["code"] == "not_found"
+        assert manager.events.reads == []
+
+    async def test_the_run_order_is_deterministic_across_calls(self, settings: Any) -> None:
+        """Two calls of the same mission answer the same runs in the same order: the
+        order is created_at then run_id, ascending, whatever order the store gave them."""
+        manager = _ExportManager(_export_run_rows(), {})
+        async with _export_client(settings, manager) as (c, _store):
+            first = (await c.get("/api/board/missions/m1/export", headers=DASH_HEADER)).json()
+            second = (await c.get("/api/board/missions/m1/export", headers=DASH_HEADER)).json()
+        assert [run["run_id"] for run in first["runs"]] == [
+            "run_c", "run_a", "run_b", "run_e"
+        ]
+        assert [run["run_id"] for run in second["runs"]] == [
+            run["run_id"] for run in first["runs"]
+        ]
+        stamps = [run["created_at"] for run in first["runs"]]
+        assert stamps == sorted(stamps)
+
+    async def test_max_runs_keeps_the_newest_runs(self, settings: Any) -> None:
+        """The bound of the run list: ``max_runs=2`` carries the two newest runs and
+        drops the older ones, in the query and in the body alike."""
+        manager = _ExportManager(_export_run_rows(), {})
+        async with _export_client(settings, manager) as (c, _store):
+            query = (
+                await c.get(
+                    "/api/board/missions/m1/export",
+                    headers=DASH_HEADER,
+                    params={"max_runs": 2},
+                )
+            ).json()
+            body = (
+                await c.post(
+                    "/api/board/missions/m1/export",
+                    headers=DASH_HEADER,
+                    json={"max_runs": 2},
+                )
+            ).json()
+        assert [run["run_id"] for run in query["runs"]] == ["run_b", "run_e"]
+        assert query["completeness"]["run_count"] == 2
+        assert [run["run_id"] for run in body["runs"]] == ["run_b", "run_e"]
+
+    async def test_a_run_id_with_no_run_row_is_skipped(self, settings: Any) -> None:
+        """run_ghost is in the live state and the event log of the mission but has no run
+        row: it is left out of the document rather than answered with a null record."""
+        manager = _ExportManager(_export_run_rows(), {})
+        async with _export_client(settings, manager) as (c, _store):
+            r = await c.get("/api/board/missions/m1/export", headers=DASH_HEADER)
+        body = r.json()
+        assert "run_ghost" not in {run["run_id"] for run in body["runs"]}
+        assert body["completeness"]["run_count"] == 5
+
+    async def test_zero_event_pages_reads_no_stream(self, settings: Any) -> None:
+        """``max_event_pages=0`` leaves every stream unread: no manifest, no reads, the
+        plain document, and the completeness summary claims nothing about events."""
+        manager = _ExportManager(_export_run_rows(), {"run_c": _export_event_stream(3)})
+        async with _export_client(settings, manager) as (c, _store):
+            r = await c.post(
+                "/api/board/missions/m1/export",
+                headers=DASH_HEADER,
+                json={"max_event_pages": 0},
+            )
+        body = r.json()
+        assert r.status_code == 200
+        assert "events_manifest" not in body
+        assert body["completeness"]["events_complete"] is None
+        assert body["completeness"]["partial_event_runs"] == []
+        assert manager.events.reads == []
+
+    async def test_the_page_bound_is_reported_as_partial_not_silently(self, settings: Any) -> None:
+        """A stream longer than the page bound stops at the bound, labelled truncated with
+        its reason, never complete; the in-process walk needs no delay, so it is quick."""
+        manager = _ExportManager(
+            _export_run_rows(), {"run_c": _export_event_stream(250)}
+        )
+        async with _export_client(settings, manager) as (c, _store):
+            started = time.monotonic()
+            r = await c.post(
+                "/api/board/missions/m1/export",
+                headers=DASH_HEADER,
+                json={"max_event_pages": 2},
+            )
+            elapsed_seconds = time.monotonic() - started
+        body = r.json()
+        entry = next(
+            item for item in body["events_manifest"]["runs"] if item["run_id"] == "run_c"
+        )
+        assert entry["pages_read"] == 2 and entry["event_count"] == 200
+        assert entry["truncated"] is True and entry["complete"] is False
+        assert "bound of 2 pages" in entry["reason"]
+        assert body["events_manifest"]["complete"] is False
+        assert body["completeness"]["partial_event_runs"] == ["run_c"]
+        assert elapsed_seconds < 1.0  # the bound of pages, not a per-page wait, ends the walk
+
+    async def test_out_of_range_limits_are_refused(self, settings: Any) -> None:
+        """The bounds of the query (422 from the route's own ``ge``/``le``) and of the
+        body (400 with the reason naming the key) refuse a limit outside 1..1000 or
+        0..MAX_EVENT_PAGES, and a non-number or a boolean alike."""
+        manager = _ExportManager(_export_run_rows(), {})
+        over_pages = mission_export.MAX_EVENT_PAGES + 1
+        async with _export_client(settings, manager) as (c, _store):
+            query_runs_low = await c.get(
+                "/api/board/missions/m1/export",
+                headers=DASH_HEADER,
+                params={"max_runs": 0},
+            )
+            query_pages_high = await c.get(
+                "/api/board/missions/m1/export",
+                headers=DASH_HEADER,
+                params={"max_event_pages": over_pages},
+            )
+        assert query_runs_low.status_code == 422
+        assert query_pages_high.status_code == 422
+        for bad_body in (
+            {"max_runs": 0},
+            {"max_runs": "two"},
+            {"max_runs": True},
+            {"max_runs": board_api.EXPORT_RUNS_MAX + 1},
+            {"max_event_pages": -1},
+            {"max_event_pages": over_pages},
+        ):
+            async with _export_client(settings, manager) as (c, _store):
+                r = await c.post(
+                    "/api/board/missions/m1/export", headers=DASH_HEADER, json=bad_body
+                )
+            assert r.status_code == 400, bad_body
+            assert r.json()["code"] == "bad_request"
+
+    async def test_the_export_reads_no_sql_and_writes_nothing(self, settings: Any) -> None:
+        """No raw query: the run ids and rows come from the store and manager methods. And
+        the route is read-only: no changelog row, no board row and no event row changes."""
+        helper_source = "".join(
+            inspect.getsource(helper)
+            for helper in (
+                board_api._export_limit,
+                board_api._export_plan,
+                board_api._export_run_records,
+                board_api._export_event_fetcher,
+                board_api._mission_export_document,
+            )
+        )
+        assert "SELECT" not in helper_source.upper()
+        assert "sql" not in helper_source.lower()
+        runs = _export_run_rows()
+        events = {"run_c": _export_event_stream(2)}
+        manager = _ExportManager(runs, events)
+        async with _export_client(settings, manager) as (c, store):
+            before = store.changelog()
+            r = await c.get("/api/board/missions/m1/export", headers=DASH_HEADER)
+            after = store.changelog()
+            log_rows = store.events("sk1")
+        assert r.status_code == 200
+        assert store.changelog() == before == after
+        assert manager.store.get_run("run_c") == runs["run_c"]  # the row was not touched
+        assert events["run_c"] == _export_event_stream(2)
+        assert any(row.get("worker_run_id") == "run_ghost" for row in log_rows)
+
+    def test_the_single_run_export_routes_stay_mounted(self) -> None:
+        """Backward compatibility: the new mission routes sit beside, not over, the
+        dashboard's own single-run and single-session export routes, and the mount is
+        unconditional: the flag gates the answer, not the path.  The board router is
+        included lazily in this FastAPI version, so the mounted set is read from the
+        app's OpenAPI paths rather than app.routes."""
+        from ahawr_runner.dashboard import DashboardSettings, create_dashboard_app
+
+        exported_paths = create_dashboard_app(DashboardSettings()).openapi()["paths"]
+        export_paths = sorted(path for path in exported_paths if path.endswith("/export"))
+        assert export_paths == [
+            "/api/board/missions/{mission_id}/export",
+            "/api/runs/{run_id}/export",
+            "/api/sessions/{session_id}/export",
+        ]
+        assert set(exported_paths["/api/runs/{run_id}/export"]) == {"get"}
+        assert set(exported_paths["/api/sessions/{session_id}/export"]) == {"get"}
+        assert set(exported_paths["/api/board/missions/{mission_id}/export"]) == {
+            "get",
+            "post",
+        }
+
+
+def test_run_missions_names_the_mission_of_every_run_in_the_live_states_and_the_event_log() -> None:
+    from types import SimpleNamespace
+
+    from ahawr_runner import board_api
+
+    mission = SimpleNamespace(state_namespace="ns1", mission_id="m-one", name="One")
+    state = SimpleNamespace(
+        state_key="ns1",
+        model_dump=lambda: {
+            "state_key": "ns1",
+            "worker_run_id": "run_live",
+            "architect_run_id": "run_arch",
+            "reviewer_run_id": "not-a-run",
+        },
+    )
+    store = SimpleNamespace(
+        list_missions=lambda: [mission],
+        list_live_states=lambda: [state],
+        events=lambda key: [{"worker_run_id": "run_old", "reviewer_run_id": "run_rev"}],
+    )
+    board_api._RUN_MISSIONS_CACHE.clear()
+    answer = board_api._run_missions(store)
+    assert set(answer) == {"run_live", "run_arch", "run_old", "run_rev"}
+    assert answer["run_old"] == {"mission_id": "m-one", "name": "One"}
+
+
+def test_mission_export_lineage_comes_from_the_event_log_and_keeps_stored_values() -> None:
+    from types import SimpleNamespace
+
+    from ahawr_runner import board_api
+
+    store = SimpleNamespace(
+        events=lambda key: [
+            {"task_id": "T001", "task_attempt": 1.0, "worker_run_id": "run_w",
+             "reviewer_run_id": "run_r"},
+        ]
+    )
+    refs = board_api._export_lineage(store, "ns")  # type: ignore[arg-type]
+    assert refs["run_w"] == {"task_id": "T001", "attempt": 1}
+    assert refs["run_r"]["parent_run"] == "run_w"
+    manager = SimpleNamespace()
+    runs = [
+        {"run_id": "run_w", "provider": "opencodestrata"},
+        {"run_id": "run_r", "provider": "anthropic", "task_id": "KEEP", "engine": "claude"},
+    ]
+    done = board_api._with_lineage(runs, "m1", refs, manager)
+    assert done[0]["task_id"] == "T001" and done[0]["mission_id"] == "m1"
+    assert done[0]["engine"] == "opencode"
+    assert done[1]["task_id"] == "KEEP" and done[1]["parent_run"] == "run_w"

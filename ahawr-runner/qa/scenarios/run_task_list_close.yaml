@@ -1,0 +1,57 @@
+# Contract qa/contracts/ahawr-run-task-list-panel/contract.md (items C6, C7):
+# the four close paths (Close button, repeat click on the Tasks button, click outside, Escape) all
+# call closePanel (board_task_list.js:140-165), which sets aria-expanded="false" on the button and
+# clears the counter; the panel's Escape listener acts only while openRunId is set
+# (board_task_list.js:261-263), so a closed panel never shadows the shell's own handlers
+# (dashboard.html:808 clears the search on Escape, dashboard.html:392 the "✕" Clear search button).
+# shortcut: the QA stack has no runner, so no run is selected and the panel never opens: the four
+# paths themselves are pinned by tests/run_task_list.test.js:241, 258, 294, 312 and
+# tests/dashboard_task_list.test.js:145-159. This scenario pins what a closed panel does to the
+# page it is on, which is reachable.
+name: Escape and the clear button keep the dashboard readable while the task-list panel is closed
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"run_task_list_panel": {"enabled": true}}'
+  - open: /
+    expect:
+      text_visible: ["AHAWR", "Select a run.", "No runs yet."]
+      request_2xx: [/static/board_task_list.js]
+      no_console_error: true
+  # the header search (placeholder "Search events (2+ chars)", dashboard.html:391) schedules
+  # /api/search after 300 ms (scheduleSearch, dashboard.html:747); the panel script is loaded
+  # and its Escape listener is installed with openRunId null, so it is a no-op here.
+  - type:
+      into: "Search run events"
+      text: task
+    expect:
+      request_2xx: [/api/search]
+      no_console_error: true
+  # Escape reaches the input's own handler (dashboard.html:808 -> clearSearch, :763-766), which
+  # redraws the list: "No runs yet." is back, so the panel listener did not swallow the key.
+  - press: Escape
+    expect:
+      text_visible: ["AHAWR", "Select a run.", "No runs yet."]
+      text_absent: ["Waiting for task events", "Could not read the task list", "Task list not supported by"]
+      no_console_error: true
+  # the "✕" button is the shell's Clear search control (aria-label "Clear search",
+  # dashboard.html:392, wired to clearSearch at :809): clicking outside a never-opened panel
+  # leaves the page intact.
+  - click: "✕"
+    expect:
+      text_visible: ["AHAWR", "Select a run."]
+      placeholder_visible: ["Search events (2+ chars)"]
+      no_console_error: true
+  # the Close button label of the panel comes from the key the i18n route must serve in both
+  # languages (board_i18n_en.json:164, board_i18n_ru.json:164; parity is checked by
+  # tests/dashboard_task_list.test.js:44-68).
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.en.run_task_list_close
+    expect:
+      no_console_error: true

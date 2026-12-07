@@ -1,0 +1,40 @@
+# Contract qa/contracts/ahawr-run-task-list-panel/contract.md (items C12, C13):
+# at max-width: 760px the dashboard panel becomes a fixed bottom sheet
+# (dashboard.html:366-367, position: fixed; left: 8px; right: 8px; bottom: 8px; max-height: 40vh),
+# the board page mirrors it full-bleed at 45vh (board.css:689), the shell re-stacks the layout at
+# the same breakpoint (dashboard.html:275-279) and the panel scrolls inside itself instead of
+# stretching the page (.run-task-list-panel { max-height: 240px; overflow-y: auto; },
+# dashboard.html:361, board.css:664).
+# shortcut: the sheet rule can only be seen with a painted panel, and the QA stack selects no run
+# (qa_stack.py:342-348), so the scenario pins the page's own scroll at the narrow viewport while the
+# sheet markup is pinned by tests/dashboard_task_list.test.js:186-192 and
+# tests/run_task_list.test.js:899. Upgrade when the QA stack can stage a run with task rows.
+name: the dashboard answers without horizontal scroll at the narrow viewport the panel sheet targets
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"run_task_list_panel": {"enabled": true}}'
+  - open: /
+    expect:
+      text_visible: ["AHAWR", "Select a run.", "No runs yet."]
+      placeholder_visible: ["Search events (2+ chars)"]
+      request_2xx: [/static/board_task_list.js]
+      no_horizontal_scroll: true
+      no_console_error: true
+  # 390x844 is below the 760 px breakpoint, where the panel sheet rule kicks in (dashboard.html:366).
+  - viewport: {width: 390, height: 844}
+    expect:
+      text_visible: ["AHAWR", "Select a run.", "No runs yet."]
+      placeholder_visible: ["Search events (2+ chars)"]
+      no_horizontal_scroll: true
+      no_console_error: true
+  - viewport: {width: 1280, height: 800}
+    expect:
+      text_visible: ["AHAWR", "Select a run."]
+      no_horizontal_scroll: true
+      no_console_error: true

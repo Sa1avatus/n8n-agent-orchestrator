@@ -1,0 +1,257 @@
+{
+  "comment": "Characterization fixture of the Claude task-entity fold (docs/task-list-panel.md section 3): every TaskCreate payload carries only a subject, so its row is opened under the tool-call id; the prose tool_result confirms the provider task id; the TaskUpdate of the same task arrives under a different tool-call id and carries a status with no title. Stored in tests/fixtures/ so the sequence is one copy of data replayed by every test that reads it, isolated under its own run and session ids.",
+  "run_id": "run_t021a_fixture",
+  "session_id": "sess_t021a_fixture",
+  "provider": "anthropic",
+  "sequences": {
+    "single_task": [
+      {
+        "seq": 1,
+        "timestamp": "2026-12-01T09:00:00.000Z",
+        "type": "assistant",
+        "message": {
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "create_01",
+              "name": "TaskCreate",
+              "input": {
+                "subject": "pin the duplicated row count"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "seq": 2,
+        "timestamp": "2026-12-01T09:00:03.000Z",
+        "type": "user",
+        "message": {
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "create_01",
+              "content": "Task #1 created successfully: pin the duplicated row count"
+            }
+          ]
+        }
+      },
+      {
+        "seq": 3,
+        "timestamp": "2026-12-01T09:00:06.000Z",
+        "type": "assistant",
+        "message": {
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "update_01",
+              "name": "TaskUpdate",
+              "input": {
+                "taskId": "1",
+                "raw_status": "completed"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "four_tasks": [
+      {
+        "seq": 1,
+        "timestamp": "2026-12-01T09:00:00.000Z",
+        "type": "assistant",
+        "message": {
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "create_01",
+              "name": "TaskCreate",
+              "input": {
+                "subject": "examine runs.py for the dispatch branch"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "seq": 2,
+        "timestamp": "2026-12-01T09:00:03.000Z",
+        "type": "user",
+        "message": {
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "create_01",
+              "content": "Task #1 created successfully: examine runs.py for the dispatch branch"
+            }
+          ]
+        }
+      },
+      {
+        "seq": 3,
+        "timestamp": "2026-12-01T09:00:06.000Z",
+        "type": "assistant",
+        "message": {
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "update_01",
+              "name": "TaskUpdate",
+              "input": {
+                "taskId": "1",
+                "raw_status": "completed"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "seq": 4,
+        "timestamp": "2026-12-01T09:00:09.000Z",
+        "type": "assistant",
+        "message": {
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "create_02",
+              "name": "TaskCreate",
+              "input": {
+                "subject": "add the adapter regression test"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "seq": 5,
+        "timestamp": "2026-12-01T09:00:12.000Z",
+        "type": "user",
+        "message": {
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "create_02",
+              "content": "Task #2 created successfully: add the adapter regression test"
+            }
+          ]
+        }
+      },
+      {
+        "seq": 6,
+        "timestamp": "2026-12-01T09:00:15.000Z",
+        "type": "assistant",
+        "message": {
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "update_02",
+              "name": "TaskUpdate",
+              "input": {
+                "taskId": "2",
+                "raw_status": "completed"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "seq": 7,
+        "timestamp": "2026-12-01T09:00:18.000Z",
+        "type": "assistant",
+        "message": {
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "create_03",
+              "name": "TaskCreate",
+              "input": {
+                "subject": "run the panel counters"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "seq": 8,
+        "timestamp": "2026-12-01T09:00:21.000Z",
+        "type": "user",
+        "message": {
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "create_03",
+              "content": "Task #3 created successfully: run the panel counters"
+            }
+          ]
+        }
+      },
+      {
+        "seq": 9,
+        "timestamp": "2026-12-01T09:00:24.000Z",
+        "type": "assistant",
+        "message": {
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "update_03",
+              "name": "TaskUpdate",
+              "input": {
+                "taskId": "3",
+                "raw_status": "completed"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "seq": 10,
+        "timestamp": "2026-12-01T09:00:27.000Z",
+        "type": "assistant",
+        "message": {
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "create_04",
+              "name": "TaskCreate",
+              "input": {
+                "subject": "pin the panel row count"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "seq": 11,
+        "timestamp": "2026-12-01T09:00:30.000Z",
+        "type": "user",
+        "message": {
+          "content": [
+            {
+              "type": "tool_result",
+              "tool_use_id": "create_04",
+              "content": "Task #4 created successfully: pin the panel row count"
+            }
+          ]
+        }
+      },
+      {
+        "seq": 12,
+        "timestamp": "2026-12-01T09:00:33.000Z",
+        "type": "assistant",
+        "message": {
+          "content": [
+            {
+              "type": "tool_use",
+              "id": "update_04",
+              "name": "TaskUpdate",
+              "input": {
+                "taskId": "4",
+                "raw_status": "completed"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

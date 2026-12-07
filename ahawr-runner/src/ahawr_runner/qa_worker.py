@@ -74,6 +74,9 @@ LAYER_TIMEOUT_SECONDS = {
 }
 SMOKE_MODULE = "ahawr_runner.qa_smoke"
 KILL_TIMEOUT_SECONDS = 30
+#: a lock older than this is left by a worker that was killed (container recreated mid-run):
+#: every layer plus the agent together run less than that, so no live run holds a lock this old
+LOCK_STALE_SECONDS = 2 * 60 * 60
 HEARTBEAT_HOST_PATH_ENV = "QA_WORKER_HEARTBEAT_PATH"
 DEFAULT_HEARTBEAT_HOST_PATH = r"D:\n8n\data-tables\ops\heartbeat\qa_worker.json"
 GIT_TIMEOUT_SECONDS = 30
@@ -627,7 +630,13 @@ def _run_agent_layer(request_row: dict[str, Any]) -> tuple[list[dict[str, Any]],
     reference_paths = _reference_image_paths(contract, mission_id)
     contract_text = _contract_text(mission_id)
     prompt = build_qa_agent_prompt(contract_text, manifest, reference_paths, ANSWER_SCHEMA)
-    outcome = run_agent(prompt, working_directory, max_polls=max_polls, poll_seconds=poll_seconds)
+    outcome = run_agent(
+        prompt,
+        working_directory,
+        mission_id,
+        max_polls=max_polls,
+        poll_seconds=poll_seconds,
+    )
     parsed = parse_agent_verdicts(outcome.final_text, [item.id for item in contract.items])
     item_verdicts = [_agent_item_verdict(entry) for entry in parsed["verdicts"]]
     reason = parsed["reason"]
@@ -712,15 +721,31 @@ def _lock_path() -> Path:
     return _heartbeat_path().with_suffix(".lock")
 
 
+def _lock_is_stale(lock_path: Path) -> bool:
+    try:
+        age_seconds = time.time() - lock_path.stat().st_mtime
+    except FileNotFoundError:
+        return True
+    return age_seconds > LOCK_STALE_SECONDS
+
+
 def _acquire_lock() -> bool:
     lock_path = _lock_path()
     lock_path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        descriptor = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError:
-        return False
-    os.close(descriptor)
-    return True
+    for _ in range(2):
+        try:
+            descriptor = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            if not _lock_is_stale(lock_path):
+                return False
+            logger.warning(
+                "qa lock %s is older than %d s: removed as stale", lock_path, LOCK_STALE_SECONDS
+            )
+            lock_path.unlink(missing_ok=True)
+            continue
+        os.close(descriptor)
+        return True
+    return False
 
 
 def _serve_locked(request_row: dict[str, Any]) -> bool:

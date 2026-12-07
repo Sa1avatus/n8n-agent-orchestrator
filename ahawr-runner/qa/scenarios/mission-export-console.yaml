@@ -1,0 +1,33 @@
+# Contract qa/contracts/ahawr-tasklist-session-export-complete-v2/contract.md (item C5):
+# the #head listener that carries the export button is attached only when a run is selected
+# (select, dashboard.html:1089; the listener block dashboard.html:1109-1113), and the page never
+# requests api/export/mission/* until a click (dashboard.html:1157), so the plain rendered page
+# must raise no console error with the
+# mission_export flag stored on. The flag-off half of the gate answers 404 without mounting the
+# routes (api.py:697-701), which a load never touches.
+# Reachability as in mission-export.yaml: the QA dashboard has no run (qa_stack.py:342-348), so
+# the console check runs on the plain page; the browser run is NOT RUN in this task (mission
+# rule 21), the spawn command and the /healthz ready bound are quoted in that file's header.
+# shortcut: the console error of a failed click needs a run (dashboard.html:1274); the click path
+# itself is pinned by tests/test_dashboard_run_export.py:43-46. Upgrade when the QA stack seeds a run.
+name: the dashboard page with the mission_export flag on renders clean and with no console error
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"mission_export": {"enabled": true}}'
+  - api_get:
+      path: /api/board/features
+      extract: features_json
+    expect:
+      no_console_error: true
+  - open: /
+    expect:
+      text_visible: ["AHAWR", "Select a run.", "No runs yet."]
+      request_2xx: [/api/runs, /api/board/features]
+      no_horizontal_scroll: true
+      no_console_error: true

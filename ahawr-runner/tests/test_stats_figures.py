@@ -24,7 +24,14 @@ from ahawr_runner.stats_figures import (
     task_figures,
 )
 from ahawr_runner.store import Store
-from tests.test_mission_stats import PRICING_ENV, add_run, event, mission_board, write_events
+from tests.test_mission_stats import (
+    PRICING_ENV,
+    add_run,
+    attach_counting_transport,
+    event,
+    mission_board,
+    write_events,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -164,6 +171,21 @@ def test_mission_figures_per_task_rows(bench_manager: RunManager) -> None:
     ]
 
 
+def test_mission_figures_read_each_run_event_log_once(bench_manager: RunManager) -> None:
+    """The mission figures fetch the run records and events of the mission's runs
+    exactly once: one StatsSnapshot feeds the time, token and Worker-step aggregates,
+    so no aggregate re-reads a run the snapshot already loaded."""
+    board = seeded_board(bench_manager)
+    _, counting_events = attach_counting_transport(bench_manager)
+    figures = mission_figures(bench_manager, board, "sk1")
+    # the fixture's mission links 4 runs (run_w1, run_w2, run_r1, run_a1), and none of
+    # its sessions holds a compaction run, so the snapshot reads exactly 4 event logs
+    assert counting_events.read_calls == 4
+    assert figures["steps"] == 3
+    assert figures["output_tokens"] == 250_000
+    assert figures["tok_per_s"] == 6250.0
+
+
 def test_task_figures_with_per_attempt_rows(bench_manager: RunManager) -> None:
     board = seeded_board(bench_manager)
     figures = task_figures(bench_manager, board, "sk1", "T001")
@@ -184,6 +206,20 @@ def test_task_figures_with_per_attempt_rows(bench_manager: RunManager) -> None:
     assert second["steps"] == 1
     assert second["output_tokens"] == 50_000
     assert second["closed_tasks"] == 1
+
+
+def test_task_figures_read_each_run_event_log_once(bench_manager: RunManager) -> None:
+    """The task figures fetch the run records and events of the task's runs exactly
+    once: one StatsSnapshot feeds the task figures and every attempt row, whose runs
+    are a subset of the task's, so no attempt aggregate re-reads a loaded run."""
+    board = seeded_board(bench_manager)
+    _, counting_events = attach_counting_transport(bench_manager)
+    figures = task_figures(bench_manager, board, "sk1", "T001")
+    # the task links 3 runs (run_w1, run_w2, run_r1) and none of its sessions holds
+    # a compaction run, so the task snapshot reads exactly 3 event logs
+    assert counting_events.read_calls == 3
+    assert figures["attempts"][0]["figures"]["steps"] == 2
+    assert figures["attempts"][1]["figures"]["steps"] == 1
 
 
 def test_uncomputable_ratios_are_none_with_reasons(bench_manager: RunManager) -> None:

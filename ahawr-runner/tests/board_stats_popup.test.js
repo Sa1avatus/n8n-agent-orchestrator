@@ -258,13 +258,13 @@ test("attach adds the Statistics button when stats_popup is enabled", async () =
   }
 });
 
-test("attach adds no button when the flag is off (default) and skips unknown scopes", async () => {
-  const env = popupEnv({ tasks: [] });
+test("attach adds no button when the flag is off and skips unknown scopes", async () => {
+  const env = popupEnv({ tasks: [], features_json: '{"stats_popup":{"enabled":false}}' });
   try {
     const P = loadPopup();
     const host = fakeElement("div");
     assert.equal(await P.attach(host, { kind: "project", project: "p-1" }), false,
-      "stats_popup defaults to off, so no button appears");
+      "stats_popup is off, so no button appears");
     assert.equal(host.children.length, 0, "the host gains nothing with the flag off");
     assert.equal(await P.attach(host, { kind: "not-a-scope" }), false,
       "an unknown scope kind attaches nothing");

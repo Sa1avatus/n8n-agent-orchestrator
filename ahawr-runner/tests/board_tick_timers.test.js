@@ -223,7 +223,7 @@ test("board_actions tick calls refreshBoard fetches unless a guard blocks it", a
     capturedTick();
     await settle();
     const urls = env.fetchCalls.map((c) => c.url);
-    assert.ok(urls.includes("/api/board/missions"), "tick fetches /api/board/missions");
+    assert.ok(urls.includes("/api/board/missions?brief=1"), "tick fetches /api/board/missions");
     assert.ok(urls.includes("/api/board/queue"), "tick fetches /api/board/queue");
 
     // guard 1: an active drag

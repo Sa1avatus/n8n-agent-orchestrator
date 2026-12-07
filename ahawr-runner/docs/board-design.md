@@ -33,16 +33,19 @@ Supporting helpers: `sources(request)` (line 94) picks the configured sources; `
 ## 2. `dashboard.html` structure (1009 lines, served as one file)
 
 Layout: left `<aside id="side">` (header at lines 220-230, run list `<nav id="list">` line 231),
-`<main id="main">` (line 233) which is filled dynamically with `#head`, `#overview`, `#ledger`,
-`#insp` (see line 585).
+`<main id="main">` (line 233) which is filled dynamically with `#head`, `#run-toolbar`,
+`#run-timeline`, `#run-ledger` and `#run-inspector` (see line 585).
 
 - **Theme toggle**: an early `<script>` in `<head>` (lines 7-15) reads
   `localStorage["ahawr-dashboard-theme"]` before any CSS; CSS palettes for
   `:root[data-theme="light"]` (line 28), dark via `prefers-color-scheme` (line 31) and
   `:root[data-theme="dark"]` (line 42); the toggle button `#themebtn` is in the header
   (line 222), its IIFE script is lines 235-265 cycling auto/light/dark.
-- **Mobile CSS**: `@media (max-width: 1100px)` (line 207, fixed `#insp`) and
+- **Mobile CSS**: `@media (max-width: 1100px)` (line 207, fixed `#run-inspector`) and
   `@media (max-width: 760px)` (lines 208-215, column layout, collapsed run-list columns).
+- **Run view surfaces**: `board.css` is linked before `</head>`, so the toolbar, timeline,
+  ledger, inspector, stop button and export chips carry `class="glass"` and take the
+  `--glass-*` tokens there; geometry (padding, widths, grid columns) stays inline.
 - **`esc()` helper**: defined at line 339 —
   `const esc = (s) => String(s ?? "").replace(/[&<>"']/g, ...)` — escape every interpolated
   string with it.
@@ -117,6 +120,13 @@ reaches them. LiteLLM/llama are only used as the model backend of `provider="loc
   (single/multi-value/OR/AND), search merge, stop-a-run, source-error reporting, host guard
   (`test_dashboard_settings_and_host_guard`, line 806), theme switcher (line 323), escaping
   (line 418), data-attributes/handler (line 348).
+- `tests/test_dashboard_filters.py` — 6 fixtures for the Runs filter contract: OR inside one
+  field and AND across fields on `/api/runs`, the dynamic `/api/filter-values` values (a role
+  no record used is not offered until one carries it, an unknown role selects nothing), the
+  counters counting run records rather than session groups, the mission filter keeping the runs
+  of no mission in the unfiltered list, and the hash round trip with the bounded forwarding
+  guard. The JS part is extracted like `test_dashboard_js.py` and runs in node; without node
+  it skips with the reason in the message.
 - `tests/test_dashboard_js.py` — 2 node-based tests: extracts the pure filter functions
   between the marker comments `// === pure filter functions (no DOM) ===` (dashboard.html
   line 274) and `// === end pure filter functions ===` (line 336), runs them in node
@@ -440,3 +450,232 @@ in long failed attempts (lines 206-216); variants of the pulse policy (lines
 219-231). `era` = the run's `think_policy` (`off_first` if that exact text,
 `pulse` if any other non-empty policy, else "before"); `variant` only in the
 pulse era (lines 63-65).
+
+## 11. Mission export: the lineage the export joins on, the document, the redaction, the paging
+
+Part 3 of the export work: the board routes (`board_api.py:2277-2282`), the run-keyed runner
+routes the code names T040 (`api.py:697-700`), the dashboard button the code names T041
+(`dashboard.html:1152`). Two modules hold the logic: `mission_lineage.py` (the pure graph resolver)
+and `mission_export.py` (the builder, the redaction, the paging). Every export route reads
+only: no run, no plan, no queue position and no changelog row is touched (`board_api.py:2277-2282`).
+
+### 11.1 The lineage model
+
+- The join keys are the refs the dispatcher stores with the run: `mission_id`, `task_id`,
+  `attempt`, `parent_run`, `architect_run` (`StartRequest` fields `runs.py:227,230,232`, passed
+  through at `runs.py:540-544`; the `runs` columns `store.py:69,72,73` and the `ALTER` list
+  `store.py:106,109,110`). A session id, a provider, a cwd, a run time or a similar title
+  never joins two runs — the rule is quoted in the docstring (`mission_lineage.py:3-8`).
+- `resolve_mission_lineage(runs, plan, *, entry_run_id=None, max_graph_depth=MAX_GRAPH_DEPTH)`
+  (`mission_lineage.py:260-266`) groups the rows the caller already read into a `LineageGraph`
+  (`:63-67`): `missions` of `MissionGraph` (`:48-53`) holding `architect_run_ids` and `tasks`
+  of `TaskGraph` (`:40-45`), each task holding `attempts` of `AttemptGraph` (`:31-37`), plus
+  `unresolved_runs` (`:56-61`) for every row the refs cannot place.
+- Roles as the dispatcher writes them: `architect`, `worker`, `reviewer` (`:21-23`). One
+  attempt's reviewer re-ask chain walks `parent_run` (`_reviewer_chain`, `:98-132`): first the
+  Worker of the attempt, then each re-ask under the reviewer that asked it.
+- Both walks are bounded: `MAX_GRAPH_DEPTH = 64`, `MAX_REVIEWER_CHAIN_DEPTH = 64` (`:27-28`);
+  a cycle is cut because a reached row is never added again (`_lineage_walk`, `:158-194`,
+  `_reviewer_chain`, `:110-124`).
+- Rows written before the lineage columns exist land in `unresolved_runs` with the reason they
+  cannot be attributed, never a guessed task (`_attribute_run`, `:206-250`).
+- `entry_run_id` anchors the graph on any Architect, Worker or Reviewer run of its mission: the
+  walk keeps only the missions it reaches and the runs of the unreached missions go to
+  `unresolved_runs` with why (`:300-327`).
+- shortcut: the resolver is consumed by the tests only (`tests/test_mission_lineage.py:15`,
+  `tests/test_mission_export.py:38`); the export routes build the graph without it, from the run
+  ids the board names (`board_stats._mission_run_ids`, `board_stats.py:42-53`); upgrade when a
+  route needs the task/attempt grouping itself.
+
+### 11.2 The routes and the `mission_export` flag
+
+| Method | Path | Handler | Line |
+| --- | --- | --- | --- |
+| GET | `/api/export/mission/{run_id}` | `mission_export_json` — the document plus `continuation` | `api.py:701` |
+| GET | `/api/export/mission/{run_id}/markdown` | `mission_export_markdown` — the same page as Markdown | `api.py:726` |
+| GET | `/api/board/missions/{mission_id}/export` | `mission_export_get` | `board_api.py:2283` |
+| POST | `/api/board/missions/{mission_id}/export` | `mission_export_post` — limits from the body | `board_api.py:2305` |
+
+- All four are mounted always and gated per mission: `_feature_enabled(store, mission_id,
+  MISSION_EXPORT_FLAG)` (`board_api.py:195-213`, the flag name `board_api.py:125`; invalid
+  stored JSON leaves every flag off, `board_api.py:207-213`) answers `_flag_off_answer()`
+  (`board_api.py:460-464`), the 404 of "a path nothing mounted" (`api.py:717,739`). With the
+  flag off the behaviour is byte-for-byte the pre-route behaviour.
+- The run-keyed routes resolve the mission from the run row before the bearer check: no run
+  row, no mission lineage or no board row is a 404 (`_mission_of_run`, `api.py:321-339`). The
+  graph is refused with a 403 when the board row is disabled or when its runs name a mission
+  besides the requested one, listing up to `EXPORT_FOREIGN_MISSIONS_LISTED = 5` ids
+  (`api.py:90`, `_readable_mission_graph`, `api.py:363-386`). Stored data decides this, never a
+  reason text.
+- Limits: `EXPORT_RUNS_DEFAULT = 200`, `EXPORT_RUNS_MAX = 1000`, `EXPORT_EVENT_PAGES_DEFAULT = 20`,
+  `EXPORT_EVENT_PAGE_SIZE = 100` (`board_api.py:126-129`); `max_event_pages = 0` leaves the
+  streams unread (no fetcher, `board_api.py:557`). Every route requires `X-AHAWR-Dashboard: 1`.
+- `exportMission` in the dashboard sends exactly one GET, "one direct request, no polling"
+  (`dashboard.html:1152-1157`), reached from the `#head` listener for
+  `[data-export-mission]` (`dashboard.html:1112-1113`).
+
+### 11.3 The document: `schema_version` 1 keys
+
+`build_mission_export(mission, plan, runs, generated_at=…, fetch_page=…, max_event_pages=…,
+event_delay_seconds=…, sleep=…)` (`mission_export.py:430-439`) returns, in this order:
+
+- `schema_version` — the constant `SCHEMA_VERSION = 1` (`mission_export.py:36`, key at `:470`).
+- `mission_root` — the board row, `mission.model_dump()` (`:471`).
+- `plan` — `{"summary": ..., "task_graph": [...]}` (`:472`); the task graph carries each task's
+  `run_ids`, `task_index`, `task_id` and `depends_on` (`_task_graph`, `:255-276`), and a plan
+  task the runs
+  never executed still appears, with no attempts.
+- `runs` — the runs whose `task_id` names a task of the plan (`:473`, split by
+  `links["task_known"]`, `:452-453`). Each entry keeps every record field as it is and adds the
+  normalized views `engine`, `model`, `refs`, `session_ids`, `timestamps`, `durations`,
+  `tokens`, `errors`, `edits`, `links` (`_run_entry`, `:184-252`); `links` reports
+  `task_known` (`:246`), `attempt`, `parent_run_id` and `parent_known` (`:249`), `mission_id`.
+- `unresolved_runs` — the same entry shape for the runs no plan link places (`:474`).
+- `events_manifest` — present only when a fetcher read the streams (`:476-477`):
+  `complete`, `run_count`, `total_event_count`, `total_redacted_occurrences`,
+  `complete_run_count`, `partial_run_count`, `runs` (`build_events_manifest`, `:355-386`).
+- `completeness` — always (`:478-480`): `generated_at`, `mission_id`, `run_count`,
+  `resolved_run_count`, `unresolved_run_count`, `task_count`, `tasks_without_runs`,
+  `runs_without_engine`, `orphan_parent_refs`, `events_complete`, `partial_event_runs`
+  (`_completeness`, `:389-427`).
+
+The run-keyed routes add `continuation` on top of the document: `cursor`, `next_cursor`,
+`runs_in_page`, `runs_total`, `runs_omitted`, `max_runs`, `max_event_pages` (`api.py:414-422`).
+
+### 11.4 The redaction rules
+
+`SECRET_REDACTIONS` (`mission_export.py:58-66`) applies seven named patterns in a fixed order,
+each replacing the secret part with `REDACTED_TEXT = "[REDACTED]"` (`provider_secrets.py:23`):
+an env assignment (`_ENV_ASSIGNMENT`, `:45`), a DSN password (`_DSN`, `:53`), an `authorization`
+header (`_AUTH_HEADER`, `:50`), a bare bearer value (`_BEARER_VALUE`, `:51`), a cookie value
+(`_COOKIE_VALUE`, `:52`), a loose provider/Slack token (`_SECRET_TOKEN`, `:46-49`) and a
+`password`/`secret`/`api_key`/`token` assignment (`_SECRET_ASSIGNMENT`, `:54-56`).
+
+- Text with no secret shape comes back unchanged, so the export keeps the plain record text.
+- The scrub runs before the builder reads a payload: each event page body is scrubbed once in
+  `read_event_pages` (`:322`) and the run record's `error_message` in `_run_entry`
+  (`:204-208`); the replaced matches are counted per run (`redacted_occurrences`) and in total
+  (`total_redacted_occurrences`). A fetch failure or a bad page body is recorded with a reason
+  that is itself scrubbed (`:308-317`).
+
+### 11.5 Paging and completeness
+
+- Runs: `run_page(runs, limit, cursor)` (`mission_export.py:139-168`) orders newest first by
+  `_sort_key` = `created_at`, `run_id` breaking ties (`:120-124`); `cursor` is the
+  `created_at|run_id` of the last run of the page before it (`api.py:91`, `_cursor_key`, `:131`),
+  and only rows strictly older than that key remain. The answer carries `runs`, `next_cursor`,
+  `total_runs`, `page_runs`, `omitted_runs`: a history longer than `limit` is continued, not cut
+  (`:162-167`). A malformed cursor raises `ValueError` naming the bad value (`_cursor_key`,
+  `:131-136`); the docstring of `_mission_export_page` states the app answers it as 400
+  (`api.py:399-400`) and the route itself catches nothing (`api.py:716-724`), so a page is never
+  replaced by the first page in silence.
+- Event streams: `read_event_pages` walks the cursor pages of `GET /runs/{run_id}/events` up to
+  `MAX_EVENT_PAGES = 200` with `EVENT_PAGE_DELAY_SECONDS = 0.5` between pages
+  (`mission_export.py:38-39,279-286`). It stops at the end of the stream (`complete`), at the
+  page bound (`truncated`, with the unread cursor named in the reason, `:340-342`) or at a failed
+  page (`failed`), and each entry flags `partial` as the inverse of `complete` (`:344-351`). The
+  manifest is complete only when every stream read to the end (`:377-379`). The runner routes
+  pass `EXPORT_EVENT_PAGE_DELAY_SECONDS = 0.0` because the pages come from the runner's own
+  process (`api.py:85-87`), and `_mission_export_document` passes the same 0.0
+  (`board_api.py:535-557`); `board_api._export_event_fetcher` slices one page of
+  `EXPORT_EVENT_PAGE_SIZE = 100` events (`board_api.py:520-532`).
+- Markdown: `render_mission_markdown(document)` (`mission_export.py:665`) plus
+  `_continuation_note(continuation)` names the runs the page left out and the cursor that reads
+  them (`api.py:426-434`); one run's output bullet is cut at `RESULT_SNIPPET_CHARS = 200`
+  (`mission_export.py:484`).
+
+### 11.6 Backward compatibility of the single-run export
+
+- `GET /api/runs/{run_id}/export` and `GET /api/sessions/{session_id}/export` keep their URLs and
+  their response shape (`dashboard.py:659-664`, `dashboard.py:666-671`); the mission routes sit
+  beside them and never replace them (`api.py:697-700`, `board_api.py:2279-2282`).
+- The run head keeps the single-run label and its two download links (`dashboard.html:1319`,
+  key `run_export_run_label` "Export this run") and adds the button
+  `id="run-export-mission"`, `data-export-mission="${esc(r.run_id)}"`, label key
+  `run_export_mission_label` "Export full mission" (`dashboard.html:1321`), the two keys present
+  in `board_i18n_en.json:175-176`, `board_i18n_ru.json:175-176` and `BUNDLED_EN` of
+  `board_i18n.js:834-835`. The server does not strip the button markup: with the flag off the
+  click reports the status, and "hide the button once the dashboard learns the feature flags" is
+  the upgrade comment at `dashboard.html:1154`.
+- Shipped default of the flag: `features_defaults.json:53-55` of the working copy carries
+  `"mission_export": {"enabled": true}` (the enablement is an uncommitted diff; git HEAD has no
+  `mission_export` key at all), while `docs/dashboard-tab-registry.md:175` and
+  `tests/test_board_api.py:3567,3691-3699` still record it as off, so
+  `pytest tests/test_board_api.py -k test_shipped_default_is_off -q --no-cov` fails with
+  `assert 200 == 404` at `tests/test_board_api.py:3699`. Which state a given board answers is
+  the stored `features_json` of that mission (`_feature_enabled`, `board_api.py:195-213`), not
+  the file; do not read the flag from this document.
+
+## 12. Glass Modern layer: the token file, the external asset wiring, the hash canonicalization
+
+The layer ships in pieces: the token file is T015, the filter panel and its hash are T019-T021,
+the mission groups T027, the task list overlay T033/T036, the run, Providers/Control and Guards
+view states T040, T042 and T043.
+
+### 12.1 The token file `ahawr-runner/src/ahawr_runner/glass.css`
+
+- `glass.css` (988 lines) is the one `--glass-*` token layer: section 1 theme-independent scale
+  steps (`:65`, only the steps `board.css` does not already fix, per the header note `:66-69`),
+  themes in sections 2-5 (light/auto base `:105`, auto dark `:169`, explicit dark `:231`, explicit
+  light `:292`), accessibility scopes (`:297`), forced colors (`:344`), then the component sections:
+  filter panel (`:370`), mission groups (`:594`), task list overlay (`:676`), run page region
+  (`:744`), Providers and Control states (`:855`), Guards containers (`:963`).
+- The surface-to-ink contract (page, card/pane, overlay, modal, chips, states) is a comment only
+  (`:44-63`): no rule enforces it, and every `--*-text` value was checked against its tinted
+  surface to stay at 4.5:1 or better in each theme; the Auto theme inherits whichever block its
+  scope resolves to.
+- Explicit dark must win over any system setting, so the dark scope repeats the values of the
+  auto-dark block (`:231-234`).
+
+### 12.2 External asset wiring
+
+- The dashboard head links the layer after `board.css`:
+  `<link rel="stylesheet" href="/static/glass.css?v=1.5.000">` (`dashboard.html:440-441`) — the
+  base tokens stay, the new steps are added.
+- Every board asset comes from the whitelist route `GET /static/{name}` (`dashboard.py:344-356`):
+  the pattern `^(?:board[a-z0-9_]*|glass[a-z0-9_]*)[.](js|css|html)$` (`dashboard.py:337`) answers
+  js/css/html with the media types of `_board_media` (`:338-342`) and `Cache-Control: no-store`;
+  anything else is 404 "unknown static file" (`:347-348`), and a file that does not exist yet is
+  404 "board static file not found" (`:352-353`) so the app still starts.
+- The mirrored panel blocks in `dashboard.html` (for example `.run-task-list-panel ...` at
+  `:397-431`) carry the same rules with the old values as fallbacks, so the page renders correctly
+  without `glass.css`.
+
+### 12.2a The Glass Modern look and its flag
+
+- `glass_modern.css` carries the look of the approved prototype
+  (`qa/references/ahawr-glass-modern-filters-missions.html`): the page gradient, blurred translucent
+  plates, rounded frame and cards, the violet accent, pill tabs. Every rule sits under
+  `:root[data-glass="modern"]`; the file re-points the palette, radius and blur tokens of `board.css`
+  and `glass.css`, so the shell, the Runs page and the board views follow without their own rules.
+- `glass_flag.js` (loaded by `dashboard.html` and `board.html`) sets `data-glass="modern"` on `<html>`
+  when the flag `glass_modern` is on (the live `features_json` override, else the default, which is
+  off). The last answer is kept in `localStorage` (`ahawr-glass-modern`) so the first paint is right.
+  With the flag off nothing in `glass_modern.css` matches.
+- Blur is switched off for `prefers-reduced-transparency` and forced colors; transitions for
+  `prefers-reduced-motion`.
+- The filter panel (`board_filters.js`) is mounted from the sidebar button "Filters" on its first
+  opening; it reads `GET /api/board/filter-options` and shares `S.filter` with the tag chips.
+- The board remembers the last chosen view and project in `localStorage` (`ahawr-board-view`): a bare
+  `#board` (reload, tab switch) opens on them instead of on the Projects view.
+
+### 12.3 Hash canonicalization rules — `ahawr-runner/src/ahawr_runner/board_filters.js`
+
+- The hash shape is `#field=value&field=value...` — one repeated field per value, both halves
+  percent-encoded (`filterToHash:136-146`); a deep-linked run appends `#run=<id>` at the end, an
+  empty filter produces an empty hash (shortcut comment at `:133-135`: the panel owns filter+run
+  only, no `from`/`group` part; upgrade when a shared `board_logic.js` parser exists).
+- Canonical field names are the ones the server accepts on `/api/runs` and `/api/search`; there is
+  exactly one documented legacy alias, `session` for `session_id` (`FILTER_FIELD_ALIASES:126`,
+  `canonicalField:128`): decode folds the alias into the canonical field even when both spellings
+  appear in one hash, encode writes only the canonical name, so the filter never carries two
+  parallel session params.
+- Decode (`parseFilterHash:151-177`): a `#board...` hash belongs to the board tab and carries no
+  filter; a malformed percent escape contributes no param and no run; values are trimmed and
+  deduplicated in order (`normalizeFilterValue:42`).
+- Matching semantics match the Runs filter of the dashboard: OR inside one field, AND across
+  fields, an absent field matches everything (`runMatches:95-102`).
+- Write-loop guard: `writeFilterHash:182-193` re-serializes only when the hash differs from the
+  last one written, so `replaceState` fires no `hashchange` for an unchanged filter; loops of one
+  identical hash are bounded twice more, by `QUEUE_REDRAW_GUARD_LIMIT = 3` (`board_queue.js:154`)
+  and `HASH_FORWARD_GUARD_LIMIT = 3` (`dashboard.html:1944`).

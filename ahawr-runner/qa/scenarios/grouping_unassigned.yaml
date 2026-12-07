@@ -1,0 +1,63 @@
+# Contract qa/contracts/ahawr-unified-dashboard-tasklist-export-implementation-v1/contract.md
+# section "Grouping: the Unassigned group" (C8-C10). Reference image: NOT RUN — no png
+# captured; the capture must save grouping-unassigned-reference.png.
+# C8: #grouprow (dashboard.html:453) paints one button per mode of
+# GROUP_MODES = ["recent", "mission"] (dashboard.html:648) in renderGroupRow
+# (dashboard.html:895-900), so both button texts are on the page even with no runs; the
+# mode is page state written to the hash as group=<mode> (dashboard.html:786) and read back
+# by parseRunsHash (dashboard.html:682), which reload_persistence re-checks
+# (_recheck_after_reload, qa_runner.py:577-596).
+# shortcut: EXPECTATIONS (qa_runner.py:43-54) has no attribute or class check, so
+# aria-pressed="true" and class "on" (dashboard.html:900) cannot be pinned from a scenario;
+# upgrade when the runner gains an attribute expectation.
+# C9: the orphan group takes its label from L("dashboard.group.unassigned", "Unassigned")
+# (dashboard.html:888; orphan rule at dashboard.html:661-662, 676-677); the key exists in
+# board_i18n_en.json:58 and board_i18n_ru.json:58, pinned here through /api/board/i18n
+# (board_api.py:3086) with the extract path (qa_runner.py:338, 760-766).
+# shortcut: the QA fixtures stage no run (qa/fixtures/default.json has no run_ entry), so
+# the painted .mgroup section with the "Unassigned" header (dashboard.html:888) is never on
+# the page; upgrade when the QA stack seeds a run.
+# C10: the span "mission map unavailable" is appended only when the board read failed
+# (dashboard.html:902, bounded by MISSION_MAP_TTL_MS, dashboard.html:908-910). With the QA
+# stack the board store answers, so clicking Mission fetches api/board/missions
+# (dashboard.html:913) and api/board/live-states (dashboard.html:914; route
+# board_api.py:1846) and the note must be absent.
+name: the group row shows Recent and Mission, keeps the mode across reload, and shows no map note while the board store answers
+tags: [ui, i18n]
+preconditions:
+  fixture: default
+target: dashboard
+reload_persistence: true
+steps:
+  - viewport:
+      width: 1280
+      height: 800
+  - open: "/"
+    expect:
+      # C8: both mode buttons are painted on every page load, empty run list included
+      # (renderGroupRow runs at init, dashboard.html:932).
+      text_visible: ["Recent", "Mission", "No runs yet."]
+      request_2xx: ["/api/runs"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # C9: the orphan label in both languages, read from the same i18n store the board paints
+  # with; a missing key raises in the runner (qa_runner.py:760-766).
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.en.dashboard.group.unassigned
+    expect:
+      no_console_error: true
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.ru.dashboard.group.unassigned
+    expect:
+      no_console_error: true
+  - click: "Mission"
+    expect:
+      # C10: the mode switch loads the run-to-mission map (loadMissionMap,
+      # dashboard.html:909-914); a reachable board store keeps the unavailable note off.
+      request_2xx: ["/api/board/missions", "/api/board/live-states"]
+      text_visible: ["Recent", "Mission"]
+      text_absent: ["mission map unavailable"]
+      no_console_error: true
+      no_horizontal_scroll: true

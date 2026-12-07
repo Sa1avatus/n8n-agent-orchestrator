@@ -1,0 +1,61 @@
+# Contract qa/contracts/ahawr-dashboard-filter-regression-v1/contract.md (item C1):
+# the only way a value enters the filter is a click on a [data-field] value (onValueClick,
+# dashboard.html:694-705) which calls toggleValue (dashboard.html:541-553), repaints the tag row
+# (renderTags, dashboard.html:903-921) and writes the hash (writeUrl, dashboard.html:708-719)
+# before reloading the list (loadRuns, dashboard.html:778-795). One value per field repeats the
+# field in the query (filterToQuery, dashboard.html:577-583), so two clicks of role=worker then
+# role=reviewer produce the hash the second step opens.
+# target: dashboard, not app: qa_runner accepts both (qa_runner.py:58-60), but an app handle comes
+# only from a profile with a ui block (qa/projects.yaml:51-75, mi-find-tracker), so target: app in
+# this folder is blocked "target app: no app handle was given" (qa_runner.py:482-484).
+# shortcut: the QA stack dashboard has no runner: qa_stack.py:342-346 strips CLAUDE_RUNNER_URL from
+# the dashboard process (_spawn_dashboard, qa_stack.py:336-350), dashboard.py:200-207 leaves
+# app.state.runner unset and dashboard.py:314-315 returns no sources, so fixture "empty"
+# (qa/fixtures/empty.json) yields zero runs and there is no run row to click. Upgrade when a
+# fixture with runs is staged under qa/fixtures.
+name: two values of one field paint two chips and the header search still rides on them
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+reload_persistence: true
+steps:
+  - open: "/#/role=worker"
+    expect:
+      text_visible:
+        - "role: worker"
+        - "clear all"
+        - "Fields are combined with AND; values of one field are combined with OR."
+        - "Select a run."
+        - "No runs yet."
+      request_2xx: ["/api/runs?limit=150&role=worker"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  - open: "/#/role=worker&role=reviewer"
+    expect:
+      # one span per (field, value) each closing with its own remove button, then the clear-all
+      # button: the tag row reads exactly this when both values are in the filter
+      # (dashboard.html:912-915).
+      text_visible: ["role: worker✕role: reviewer✕clear all"]
+      request_2xx: ["/api/runs?limit=150&role=worker&role=reviewer"]
+      no_console_error: true
+  - type:
+      into: "Search run events"
+      text: worker
+    expect:
+      # searchUrl (dashboard.html:811-817) sends api/search with the active filter fields as extra
+      # params, and api_search takes them (dashboard.py:566-575). With no source the answer is
+      # {"runs": [], "note": null} so renderSearch prints the fallback "No matches."
+      # (dashboard.html:857) instead of the run list, which renderList alone prints
+      # ("No runs yet.", dashboard.html:804).
+      request_2xx: ["/api/search?q=worker&role=worker&role=reviewer"]
+      text_visible: ["No matches."]
+      text_absent: ["No runs yet."]
+      no_console_error: true
+  - press: Escape
+    expect:
+      # Escape clears the search (dashboard.html:888 -> clearSearch, dashboard.html:841-847), which
+      # renders the list again, and the filter tags survive the clear.
+      text_visible: ["No runs yet.", "role: worker", "role: reviewer", "clear all"]
+      text_absent: ["No matches."]
+      no_console_error: true

@@ -1,0 +1,6 @@
+{"type": "text", "text": "fake opencode: hello opencode"}
+{"type": "tool", "callID": "call-1", "tool": "read", "state": {"status": "completed", "input": {"path": "board_queue.py"}, "output": "queue order by board.queue"}}
+{"type": "tool", "callID": "call-2", "tool": "bash", "state": {"status": "error", "input": {"command": "ls missing"}, "error": "no such directory"}}
+{"type": "usage", "modelID": "opencode-model", "usage": {"input_tokens": 120, "output_tokens": 40, "cache": {"read": 5, "write": 2}}}
+{"type": "warning", "error": "fake opencode stream ends before the run finishes"}
+{"type": "result", "text": "fake opencode: hello opencode", "cost_usd": 0.12, "duration_ms": 900}

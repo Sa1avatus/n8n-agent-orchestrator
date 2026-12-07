@@ -1,0 +1,30 @@
+# Contract qa/contracts/ahawr-tasklist-session-export-complete-v2/contract.md (items C2, C3):
+# the head's click listener routes [data-export-mission] to exportMission (dashboard.html:1112-1113),
+# which sends one direct GET api/export/mission/<run id> carrying the dashboard header, with no
+# polling (dashboard.html:1152-1157). The server mounts both mission routes only while the board's
+# mission_export flag is on (api.py:701, api.py:726; gate _feature_enabled at api.py:717 and
+# api.py:739); with the flag off they answer 404, the answer of a path nothing mounted (api.py:697-700,
+# _flag_off_answer board_api.py:460), and the shipped default is off (features_defaults.json:53-55).
+# request_2xx matches a recorded request by path substring (_is_2xx, qa_runner.py:868-869).
+# shortcut: the click needs a run selected in the head, and the QA stack has none
+# (qa_stack.py:342-348, dashboard.py:314-315, dashboard.html:1274); the browser run is NOT RUN in
+# this task (mission rule 21) and this scenario passes only on a stack that carries a runner. The
+# half reachable without a run — the flag gate and the fetch line — is pinned by
+# tests/test_dashboard_run_export.py:43,46. Upgrade when the QA stack can seed a run.
+name: clicking Export full mission issues one GET to the mission export path and it answers 2xx
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"mission_export": {"enabled": true}}'
+  - open: /
+    expect:
+      no_console_error: true
+  - click: Export full mission
+    expect:
+      request_2xx: [/api/export/mission/]
+      no_console_error: true

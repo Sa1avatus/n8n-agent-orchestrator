@@ -1,0 +1,34 @@
+# The engine select of the provider form is built from the engine list of the provider answer,
+# never from a hand-list: GET /api/board/providers carries an "engines" key only when the
+# runner_engines flag is on (board_providers_api.py:597-601), read from the runner answer of
+# _runner_engines (board_providers_api.py:529-546), and engineSelect makes one option per name of
+# ui.engines (board_providers_form.js:130-136). The QA stack starts the dashboard alone
+# (qa_stack.py:334-357) and the flag is undeclared, so the guard keeps it off
+# (board_providers_api.py:475-482): the QA answer carries no engines key and the select has no
+# options. The built-in names of BUILTIN_ADAPTERS (engine_builtins.py:23-26: claude, hermes,
+# codex, cli) are therefore the hand-list check: they must not appear.
+# shortcut: no real engine name can reach the select until a runner answers and runner_engines is
+# declared in features_defaults.json; upgrade the scenario then.
+name: provider form builds the engine select from the engines of the answer
+tags: [ui, settings]
+preconditions:
+  fixture: default
+steps:
+  - open: /static/board.html#board/providers
+    expect:
+      text_visible: ["New provider", "qa-cloud"]
+      request_2xx: [/api/board/providers]
+      no_console_error: true
+  # open() auto-opens the first provider of the default fixture (board_providers_view.js:308),
+  # so Close is needed to reach emptyDetail, where "From a template" is rendered
+  # (board_providers_view.js:257).
+  - click: "Close"
+    expect:
+      text_visible: ["From a template"]
+      no_console_error: true
+  - click: "New provider"
+    expect:
+      text_visible: ["Engine", "Add from template"]
+      text_absent: [claude, hermes, codex, cli]
+      no_console_error: true
+      no_mutation_without_header: true

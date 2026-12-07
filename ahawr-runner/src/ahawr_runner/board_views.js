@@ -12,6 +12,9 @@ const SUMMARY_URL = "/api/board/summary";
 const REFRESH_MS = 5000;
 const DEFAULT_VIEW = "proj";
 const THEME_KEY = "ahawr-dashboard-theme";
+// The last chosen view and project: a bare #board (page reload, a switch of the dashboard tab)
+// opens on them instead of on the Projects view.
+const VIEW_PREF_KEY = "ahawr-board-view";
 const THEMES = ["auto", "light", "dark"];
 const VIEW_TABS = [
   ["proj", "tab.proj"],
@@ -22,7 +25,8 @@ const VIEW_TABS = [
 ];
 
 const views = new Map();
-const state = { view: null, project: null, query: "", data: null, json: "", stale: false };
+// failed: the last summary request was refused or did not arrive; until then an empty board is "loading"
+const state = { view: null, project: null, query: "", data: null, json: "", stale: false, failed: false };
 
 // The live tick timer started by init(); one per page, never a second one.
 let tickTimer = null;
@@ -68,6 +72,23 @@ function parseViewHash(hash) {
   return { view, project: query.get("project") || null };
 }
 
+function loadViewPref() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(VIEW_PREF_KEY) || "null");
+    const known = VIEW_TABS.some(([name]) => name === (saved && saved.view));
+    if (!known) return null;
+    return { view: saved.view, project: typeof saved.project === "string" ? saved.project : null };
+  } catch (e) {
+    return null; // unreadable value or storage blocked: the default view opens
+  }
+}
+
+function saveViewPref(view, project) {
+  try {
+    localStorage.setItem(VIEW_PREF_KEY, JSON.stringify({ view, project: project || null }));
+  } catch (e) { /* private mode: the choice lasts until the page is closed */ }
+}
+
 function buildViewHash(view, project) {
   let hash = "#board/view/" + encodeURIComponent(view);
   if (project) hash += "?project=" + encodeURIComponent(project);
@@ -106,6 +127,14 @@ function themeLabel() {
 
 function missionsOf(data) {
   return data && Array.isArray(data.missions) ? data.missions : [];
+}
+
+// the filter value of the missions that have no working folder (their project key is empty, which
+// the chip would otherwise read as "All projects")
+const NO_PROJECT_KEY = "_no_folder";
+
+function projectKeyOf(project) {
+  return project && project.key ? project.key : NO_PROJECT_KEY;
 }
 
 function projectsOf(data) {
@@ -152,10 +181,10 @@ function drawHeader(host) {
       }),
       ...projects.map((p) => el("button", {
         type: "button",
-        class: "bv-chip" + (state.project === p.key ? " on" : ""),
-        "data-project": p.key,
-        "aria-pressed": state.project === p.key ? "true" : "false",
-        text: p.name || p.key,
+        class: "bv-chip" + (state.project === projectKeyOf(p) ? " on" : ""),
+        "data-project": projectKeyOf(p),
+        "aria-pressed": state.project === projectKeyOf(p) ? "true" : "false",
+        text: p.name || p.key || tr("proj.nofolder"),
       })),
     ]),
     el("input", {
@@ -193,7 +222,7 @@ function syncHeader(host) {
 function applyFilter(body) {
   const q = state.query.trim().toLowerCase();
   body.querySelectorAll(".bv-card").forEach((card) => {
-    const projectOk = !state.project || card.dataset.project === state.project;
+    const projectOk = !state.project || (card.dataset.project || NO_PROJECT_KEY) === state.project;
     const queryOk = !q || card.dataset.search.includes(q);
     card.hidden = !(projectOk && queryOk);
   });
@@ -212,6 +241,7 @@ function drawBody(body) {
       el,
       card: makeCard,
       tr,
+      offlineKey: state.failed ? "board.offline" : "board.loading",
     });
   } else {
     body.append(note());
@@ -303,6 +333,7 @@ function wireHeader(host) {
       state.project = project;
       syncHeader(host);
       history.replaceState(null, "", buildViewHash(state.view, state.project));
+      saveViewPref(state.view, state.project);
       applyFilter(ensureBody(host));
       return;
     }
@@ -348,8 +379,10 @@ function wireBody(body) {
 function onRoute(event) {
   let parsed = parseViewHash(location.hash);
   if (!parsed && /^(#board)?$/.test(location.hash) && typeof history !== "undefined" && history.replaceState) {
-    // the board opens on the Projects view (the old flat queue list stays behind the Kanban/Lanes views)
-    history.replaceState(null, "", buildViewHash(DEFAULT_VIEW, null));
+    // the board opens on the last chosen view, else on the Projects view (the old flat queue list
+    // stays behind the Kanban/Lanes views)
+    const pref = loadViewPref() || { view: DEFAULT_VIEW, project: null };
+    history.replaceState(null, "", buildViewHash(pref.view, pref.project));
     parsed = parseViewHash(location.hash);
   }
   const host = document.getElementById("boardviews");
@@ -363,6 +396,7 @@ function onRoute(event) {
   if (event && event.stopImmediatePropagation) event.stopImmediatePropagation();
   state.view = parsed.view;
   state.project = parsed.project;
+  saveViewPref(parsed.view, parsed.project);
   if (!host) return;
   const body = ensureBody(host);
   setBodyMode(true);
@@ -387,7 +421,13 @@ function init(host) {
   // Render the header before the first summary arrives, so it shows even
   // when /api/board/summary is slow or fails.
   redrawHost();
-  const tick = () => refreshOnce({ fetchSummary, busy, redraw: redrawHost }).catch(() => {});
+  const tick = () => refreshOnce({ fetchSummary, busy, redraw: redrawHost })
+    .then(() => { state.failed = false; })
+    .catch(() => {
+      if (state.failed) return;
+      state.failed = true;
+      if (state.view !== null) redrawHost(); // the body says "offline" instead of "loading"
+    });
   const startTick = () => {
     // The tickTimer guard keeps exactly one live timer, also on re-entry.
     if (!tickTimer) tickTimer = setInterval(tick, REFRESH_MS);
@@ -424,9 +464,14 @@ const BoardViews = {
   register,
   parseViewHash,
   buildViewHash,
+  loadViewPref,
+  saveViewPref,
   refreshOnce,
   busy,
   fetchSummary,
+  applyFilter,
+  state,
+  NO_PROJECT_KEY,
   init,
   DEFAULT_VIEW,
   REFRESH_MS,

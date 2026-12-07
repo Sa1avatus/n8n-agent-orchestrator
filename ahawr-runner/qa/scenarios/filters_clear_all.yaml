@@ -1,0 +1,59 @@
+# Contract qa/contracts/ahawr-unified-dashboard-tasklist-export-implementation-v1/contract.md
+# section "Filters chips: the clear-all control" (C5-C7). Reference image: NOT RUN — no png
+# captured; the capture must save filters-clear-all-reference.png.
+# C5: renderTags pushes the count chip first: "<span class=\"tag selcount\">N selected</span>"
+# (dashboard.html:1046-1048); it has no data-field and no remove button, unlike the field chips
+# that each end with <button class="x" ...>✕</button> (dashboard.html:1053-1055).
+# C6: the last chip appended before the back link is exactly
+# <button class="tag all" title="Clear all filters">clear all</button> (dashboard.html:1060),
+# and the tag-row listener routes the click to clearFilter(S.filter) (dashboard.html:1070,
+# clearFilter at dashboard.html:598), which empties every field and writes a clean hash
+# (writeUrl, dashboard.html:779).
+# C7: with no chips left renderTags hides the row and the hint: box.hidden = !chips.length and
+# $("#taghint").hidden = !chips.length (dashboard.html:1064-1065); reload_persistence re-reads
+# the page from the hash the click wrote (_recheck_after_reload, qa_runner.py:577-585).
+# shortcut: the runner has no DOM-order check inside one row (qa_runner.py:827-835 only compares
+# the y of elements), so "the count chip is painted before the field chips" is pinned by the two
+# visible texts plus the absence of a ✕ on the count chip; upgrade when the runner can compare
+# elements in the same row.
+name: the selected-count chip is not removable and clear all empties the tag row and the hint
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+reload_persistence: true
+steps:
+  - viewport:
+      width: 1280
+      height: 800
+  - open: "/#/session=hermes:qa-session&role=worker&provider=strata&cwd=/d/n8n"
+    expect:
+      text_visible:
+        - "4 selected"
+        - "Session: qa-session✕"
+        - "role: worker✕"
+        - "provider: strata✕"
+        - "cwd: /d/n8n✕"
+        - "clear all"
+        - "Fields are combined with AND; values of one field are combined with OR."
+      # C5: the count chip carries no ✕ next to "4 selected", so it cannot be removed
+      # one value at a time like the field chips.
+      text_absent: ["4 selected✕"]
+      request_2xx: ["/api/runs?limit=150"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  - click: "clear all"
+    expect:
+      # C7: every chip, the count chip, the button itself and the hint are gone; the run list
+      # falls back to the unfiltered page (loadRuns with an empty filter, dashboard.html:779).
+      text_absent:
+        - "4 selected"
+        - "Session: qa-session✕"
+        - "role: worker✕"
+        - "provider: strata✕"
+        - "cwd: /d/n8n✕"
+        - "clear all"
+        - "Fields are combined with AND; values of one field are combined with OR."
+      text_visible: ["Select a run.", "No runs yet."]
+      request_2xx: ["/api/runs?limit=150"]
+      no_console_error: true

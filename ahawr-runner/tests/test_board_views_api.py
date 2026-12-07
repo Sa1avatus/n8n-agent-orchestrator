@@ -607,6 +607,7 @@ def _seed_summary(backend: str, store, conn) -> None:
          "attempts_per_task": None, "retry_failed": None, "note": None},
     ])
     conn.on(f"FROM {_LIVE_STATE_TABLE} WHERE state_key", lambda p: [live[p[0]]] if p[0] in live else [])
+    conn.on(f"FROM {_LIVE_STATE_TABLE} ORDER BY state_key", lambda p: list(live.values()))
     conn.on(f"FROM {_EVENT_LOG_TABLE} WHERE state_key",
             lambda p: [_event_row(e) for e in EVENTS if e["state_key"] == p[0]])
 

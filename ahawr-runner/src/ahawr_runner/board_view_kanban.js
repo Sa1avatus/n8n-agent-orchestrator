@@ -34,6 +34,28 @@ let queueFailed = false;
 let refreshHandler = null;
 let newButton = null;
 
+// T006: collapsed/expanded mission cards. A card is collapsed by default and
+// shows only the name, the mission code and the progress; everything else lives
+// in the hidden .card-details section. The expanded state is an in-memory map
+// keyed by mission id, so it survives the re-render of a column.
+const expandedCards = new Map();
+const toggleTimers = new Map();
+// A single click waits this long before it toggles: a double click cancels the
+// pending toggle, so navigation is not preceded by two visible toggles.
+const TOGGLE_DELAY_MS = 250;
+
+// The brief missions endpoint does not contain the canonical live task list. Load
+// details only for running missions and keep their task_views/live_state while
+// the Kanban view is visible, matching the queue card's source of truth.
+const DETAIL_REFRESH_MS = 15000;
+const DETAIL_PARALLEL = 1;
+const detailCache = new Map();
+let detailTimer = null;
+let detailBusy = false;
+let detailGeneration = 0;
+let detailContext = null;
+let visibilityHandlerInstalled = false;
+
 // Newest first: the Completed column lists the latest finished mission on top.
 function newestFirst(a, b) {
   return String(b.last_at || b.created_at || "").localeCompare(String(a.last_at || a.created_at || ""));
@@ -43,10 +65,40 @@ function stateOf(mission) {
   return STATE_OF_GROUP[mission.state_group] || "off";
 }
 
-function taskCounts(mission) {
+function taskCounts(mission, detail = null) {
+  const isRunning = stateOf(mission) === "run";
+
+  // Never present the brief mission summary as live progress. It can be stale
+  // (for example 5/15 while the canonical run has already grown to 8/21).
+  // Running cards stay neutral until the current task index and canonical list
+  // have both arrived from the mission detail endpoint.
+  if (isRunning) {
+    if (!detail || !Array.isArray(detail.task_views)) {
+      return { done: null, total: null, pending: true };
+    }
+    const total = detail.task_views.length;
+    const live = detail.live_state || null;
+    const taskIndex = live && live.task_index != null ? Number(live.task_index) : NaN;
+    if (!Number.isFinite(taskIndex) || taskIndex < 0) {
+      return { done: null, total: null, pending: true };
+    }
+    const current = Math.floor(taskIndex) + 1;
+    return { done: total > 0 ? Math.min(current, total) : 0, total, pending: false };
+  }
+
+  if (detail && Array.isArray(detail.task_views)) {
+    const tasks = detail.task_views;
+    const total = tasks.length;
+    const done = tasks.filter((task) => DONE_STATUSES.includes(task.status)).length;
+    return { done, total, pending: false };
+  }
+
+  // Non-running missions continue to use the summary counts. Their task list
+  // does not change while a worker is active, so this preserves the existing
+  // completed/stopped card behaviour without mixing it with live position.
   const tasks = Array.isArray(mission.tasks) ? mission.tasks : [];
   const done = tasks.filter((task) => DONE_STATUSES.includes(task.status)).length;
-  return { done, total: tasks.length };
+  return { done, total: tasks.length, pending: false };
 }
 
 function queueModules() {
@@ -79,12 +131,27 @@ function dependencyNode(el, mission) {
   return box;
 }
 
+// T006: BoardDnd.attachCard and BoardActions.attachCardActions append their
+// nodes (the .qmove and .qactions groups, the Run buttons) straight to the
+// card. After the attach calls those nodes move into the hidden .card-details
+// section, so a collapsed card shows only its head. board_actions.js is not
+// changed: it keeps appending to the card, this moves the nodes afterwards.
+function moveActionsIntoDetails(card) {
+  const details = card.querySelector(".card-details");
+  if (!details) return;
+  for (const node of [...card.children]) {
+    if (node.classList.contains("kcard-head") || node.classList.contains("card-details")) continue;
+    details.append(node);
+  }
+}
+
 function attachQueuedCards(controls, cards) {
   for (const card of cards) {
     controls.dnd.attachCard(card, controls.dnd.DndState.data);
     controls.actions.attachCardActions(card, controls.dnd.DndState.data);
   }
   attachRunCards(controls);
+  for (const card of cards) moveActionsIntoDetails(card);
 }
 
 // The Running, Stopped and Disabled cards get their buttons: Stop on a running card moves it to the
@@ -97,12 +164,15 @@ function attachColumnActions(controls, body) {
     if (!column) continue;
     for (const card of column.querySelectorAll(".kcard")) {
       controls.actions.attachCardActions(card, controls.dnd.DndState.data);
+      moveActionsIntoDetails(card);
     }
   }
 }
 
 // "Run next" / "Run now" on the cards of the open columns (running, queued, not completed);
 // the actions module adds nothing while the run_mission_from_card flag is off.
+// BoardActions.attachRunButtons is async (it awaits the flag fetch before it appends),
+// so the move into the details waits for its promise instead of running beside it.
 function attachRunCards(controls) {
   if (typeof controls.actions.attachRunButtons !== "function") return;
   const body = document.getElementById("boardviewbody");
@@ -110,7 +180,7 @@ function attachRunCards(controls) {
   for (const column of body.querySelectorAll(".kcol")) {
     if (column.dataset.col === "ok") continue;
     for (const card of column.querySelectorAll(".kcard")) {
-      controls.actions.attachRunButtons(card, controls.dnd.DndState.data);
+      Promise.resolve(controls.actions.attachRunButtons(card, controls.dnd.DndState.data)).then(() => moveActionsIntoDetails(card));
     }
   }
 }
@@ -118,6 +188,9 @@ function attachRunCards(controls) {
 // A not-completed card is dragged into the Queued column to put the mission back in the queue
 // (the column handles a drop beside the cards; a drop on a card is handled by the card).
 const REQUEUE_GROUPS = ["not_completed", "stopped", "disabled"];
+// A card is dragged into the Disabled column from these groups (a running mission is stopped
+// first, with its own button and confirmation).
+const DISABLE_GROUPS = ["queued", "not_completed", "stopped"];
 // the columns a card leaves when its mission is put back in the queue
 const LEAVING_STATES = ["bad", "stp", "off"];
 
@@ -166,6 +239,65 @@ function attachRequeueDrag(controls, body) {
   });
 }
 
+// Drop a card on the Disabled column: the mission is disabled through the same action as the
+// card's Disable button (the card moves at once, the server answer only confirms it).
+function attachDisableDrag(controls, body) {
+  const dnd = controls.dnd;
+  const column = body.querySelector('[data-col="off"]');
+  if (!column || !controls.actions || typeof controls.actions.doAction !== "function") return;
+  const canDisable = (id) => {
+    const data = dnd.DndState.data;
+    return Boolean(id && data && data.groups
+      && DISABLE_GROUPS.some((group) => (data.groups[group] || []).includes(id)));
+  };
+  column.addEventListener("dragover", (e) => {
+    if (!canDisable(dnd.DndState.dragId)) return;
+    e.preventDefault();
+    column.classList.add("drop");
+  });
+  column.addEventListener("dragleave", (e) => {
+    if (!column.contains(e.relatedTarget)) column.classList.remove("drop");
+  });
+  column.addEventListener("drop", (e) => {
+    column.classList.remove("drop");
+    if (e.defaultPrevented) return;
+    e.preventDefault();
+    const dragId = e.dataTransfer.getData("text/plain") || dnd.DndState.dragId;
+    dnd.DndState.dragId = null;
+    if (canDisable(dragId)) controls.actions.doAction("disable", dragId);
+  });
+}
+
+// Move a card to another column before the server has answered (a button or a drop): the card,
+// both counters and the group lists of the shared board data follow. A later redraw from the
+// server summary confirms it, or puts the card back when the server refused.
+function moveCardAtOnce(missionId, toKey) {
+  const body = typeof document !== "undefined" ? document.getElementById("boardviewbody") : null;
+  if (!body) return false;
+  const columns = [...body.querySelectorAll(".kcol")];
+  const from = columns.find((col) => [...col.querySelectorAll(".kcard")]
+    .some((c) => c.dataset.missionId === missionId));
+  const to = columns.find((col) => col.dataset.col === toKey);
+  if (!from || !to || from === to) return false;
+  const card = [...from.querySelectorAll(".kcard")].find((c) => c.dataset.missionId === missionId);
+  const fromCards = from.querySelector(".kcol-cards");
+  const toCards = to.querySelector(".kcol-cards");
+  if (!fromCards || !toCards) return false;
+  fromCards.replaceChildren(...[...fromCards.children].filter((c) => c !== card));
+  toCards.replaceChildren(card, ...[...toCards.children]);
+  for (const col of [from, to]) setCount(col, col.querySelectorAll(".kcard").length);
+  const { dnd } = queueModules();
+  const groups = dnd && dnd.DndState.data ? dnd.DndState.data.groups : null;
+  const group = Object.keys(STATE_OF_GROUP).find((key) => STATE_OF_GROUP[key] === toKey);
+  if (groups && group) {
+    for (const key of Object.keys(groups)) {
+      groups[key] = (groups[key] || []).filter((id) => id !== missionId);
+    }
+    groups[group] = [missionId, ...(groups[group] || [])];
+  }
+  return true;
+}
+
 function newMissionButton(controls, ctx) {
   if (!controls.actions || typeof controls.actions.toggleNewMission !== "function") {
     return null;
@@ -205,35 +337,107 @@ function queuedColumn(ctx, key, missions, cards, controls) {
   return el("div", { class: "kcol", "data-col": key }, children);
 }
 
+function detailsIdOf(missionId) {
+  return "card-details-" + missionId;
+}
+
+// The only place a card changes on toggle: the card class, the header aria
+// state and the details visibility. Nothing else is touched, no redraw.
+function setCardExpanded(card, head, details, missionId, expanded) {
+  if (expanded) expandedCards.set(missionId, true);
+  else expandedCards.delete(missionId);
+  card.classList.toggle("open", expanded);
+  head.setAttribute("aria-expanded", expanded ? "true" : "false");
+  details.hidden = !expanded;
+}
+
+function toggleCard(card, head, details, missionId) {
+  setCardExpanded(card, head, details, missionId, !expandedCards.has(missionId));
+}
+
+function cancelCardToggle(missionId) {
+  const timer = toggleTimers.get(missionId);
+  if (!timer) return;
+  clearTimeout(timer);
+  toggleTimers.delete(missionId);
+}
+
+// A click arms the toggle; a second click or a double click cancels it, so a
+// double click navigates without toggling. The timer never holds the node
+// event loop (browser timers have no unref, they simply keep running).
+function scheduleCardToggle(card, head, details, missionId) {
+  cancelCardToggle(missionId);
+  const timer = setTimeout(() => {
+    toggleTimers.delete(missionId);
+    toggleCard(card, head, details, missionId);
+  }, TOGGLE_DELAY_MS);
+  if (typeof timer.unref === "function") timer.unref();
+  toggleTimers.set(missionId, timer);
+}
+
+// Buttons, links and inputs inside the card keep their own clicks: they never
+// reach the toggle.
+function isInteractiveTarget(event) {
+  const target = event && event.target;
+  return Boolean(target && typeof target.closest === "function"
+    && target.closest("button, a, input, select, textarea, label"));
+}
+
 function missionCard(ctx, mission, position) {
   const { el, tr } = ctx;
   const id = mission.mission_id;
   const name = mission.name || id;
   const project = mission.project || {};
   const projectKey = project.key || "";
-  const { done, total } = taskCounts(mission);
-  const state = stateOf(mission);
-  return el("div", {
-    class: "bv-card kcard",
+  const { done, total, pending } = taskCounts(mission, detailCache.get(id));
+  // The first chip is the completed/total count and stays on the collapsed
+  // card; the remaining figure chips move into the details section.
+  const [countChip, ...detailChips] = figureChips(ctx, mission, done, total, pending);
+  const expanded = expandedCards.has(id);
+  const detailsId = detailsIdOf(id);
+  const details = el("div", { class: "card-details", id: detailsId }, [
+    projectKey ? el("div", {}, [el("span", { class: "kchip", text: project.name || projectKey })]) : null,
+    detailChips.length ? el("div", { class: "kchips" }, detailChips) : null,
+    dependencyNode(el, mission),
+  ]);
+  const head = el("div", {
+    class: "kcard-head",
+    tabindex: "0",
+    role: "button",
+    "aria-expanded": expanded ? "true" : "false",
+    "aria-controls": detailsId,
+  }, [
+    el("b", { text: name }),
+    el("span", { class: "mono", text: id }),
+    el("div", { class: "bar", "aria-label": pending ? tr("kan.progress_loading") : tr("kan.progress") }, [
+      el("i", { style: "width:" + (!pending && total > 0 ? Math.round(100 * done / total) : 0) + "%" })
+    ]),
+    el("div", { class: "kchips" }, [countChip]),
+  ]);
+  const card = el("div", {
+    class: "bv-card kcard" + (expanded ? " open" : ""),
     "data-id": id,
     "data-project": projectKey,
     "data-mission-id": id,
     "data-group": mission.state_group || "",
     "data-position": String(position),
     "data-search": (name + " " + id).toLowerCase(),
-  }, [
-    el("b", { text: name }),
-    el("div", {}, [
-      projectKey ? el("span", { class: "kchip", text: project.name || projectKey }) : null,
-      el("span", { class: "mono", text: id }),
-    ]),
-    el("div", { class: "bar" }, [el("i", { style: "width:" + (total ? Math.round(100 * done / total) : 0) + "%" })]),
-    el("div", { class: "kchips" }, figureChips(ctx, mission, done, total)),
-    dependencyNode(el, mission),
-  ]);
+  }, [head, details]);
+  details.hidden = !expanded;
+  card.addEventListener("click", (event) => {
+    if (isInteractiveTarget(event)) return;
+    scheduleCardToggle(card, head, details, id);
+  });
+  card.addEventListener("dblclick", () => cancelCardToggle(id));
+  head.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    toggleCard(card, head, details, id);
+  });
+  return card;
 }
 
-function figureChips(ctx, mission, done, total) {
+function figureChips(ctx, mission, done, total, pending = false) {
   const { el, tr } = ctx;
   const num = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
   const attempts = num(mission.attempts);
@@ -244,7 +448,7 @@ function figureChips(ctx, mission, done, total) {
   const tpsCloud = num(mission.tok_s_cloud);
   const cache = num(mission.cache_ratio);
   const think = num(mission.thinking_share);
-  const chips = [tr("of", { a: done, b: total })];
+  const chips = [pending ? "…" : tr("of", { a: done, b: total })];
   const since = mission.started_at || mission.created_at;
   if (since && Number.isFinite(Date.parse(since))) {
     const d = new Date(Date.parse(since));
@@ -275,6 +479,136 @@ function column(ctx, key, missions, cards, controls) {
 }
 
 let lastCtx = null;
+
+function kanbanIsVisible() {
+  const body = document.getElementById("boardviewbody");
+  if (!body || body.hidden || !body.querySelector(".kb") || document.hidden) return false;
+
+  // The Board runs in an iframe. Its document can remain visible according to
+  // document.hidden even while the parent dashboard hides the iframe (for
+  // example, after switching from Missions to Runs). Check the embedding frame
+  // too, so background Kanban polling never competes with the run/task-list UI.
+  try {
+    const frame = window.frameElement;
+    if (frame) {
+      const style = window.parent.getComputedStyle(frame);
+      const rect = frame.getBoundingClientRect();
+      if (style.display === "none" || style.visibility === "hidden" || rect.width === 0 || rect.height === 0) {
+        return false;
+      }
+    }
+  } catch (e) {
+    // If the frame cannot be inspected, retain the in-frame visibility check.
+  }
+  return true;
+}
+
+function scheduleDetailRefresh() {
+  clearTimeout(detailTimer);
+  detailTimer = null;
+  // Keep a lightweight visibility check while the iframe is hidden. The
+  // refresh function exits before making any API request in that state.
+  if (!detailContext) return;
+  detailTimer = setTimeout(refreshKanbanDetails, DETAIL_REFRESH_MS);
+}
+
+// Stop the detail timer for good: used when the frame leaves the kanban view and
+// by the node test so the event loop exits.
+function stopDetailRefresh() {
+  clearTimeout(detailTimer);
+  detailTimer = null;
+  detailContext = null;
+  for (const timer of toggleTimers.values()) clearTimeout(timer);
+  toggleTimers.clear();
+}
+
+function paintMissionProgress(ctx, mission, detail) {
+  const body = document.getElementById("boardviewbody");
+  if (!body) return;
+  const card = [...body.querySelectorAll(".kcard[data-mission-id]")]
+    .find((node) => node.dataset.missionId === mission.mission_id);
+  if (!card) return;
+
+  const { done, total, pending } = taskCounts(mission, detail);
+  const pct = !pending && total > 0 ? Math.round(100 * done / total) : 0;
+  const bar = card.querySelector(".bar i");
+  if (bar) bar.style.width = pct + "%";
+  const chip = card.querySelector(".kchips .ch");
+  if (chip) chip.textContent = pending ? "…" : ctx.tr("of", { a: done, b: total });
+}
+
+async function refreshKanbanDetails() {
+  detailTimer = null;
+  if (!detailContext) return;
+  if (!kanbanIsVisible()) {
+    scheduleDetailRefresh();
+    return;
+  }
+  if (detailBusy) {
+    scheduleDetailRefresh();
+    return;
+  }
+  const ctx = detailContext;
+  const generation = detailGeneration;
+  const missions = Array.isArray(ctx.missions) ? ctx.missions : [];
+  const running = missions.filter((mission) => stateOf(mission) === "run" && mission.mission_id);
+  const ids = [...new Set(running.map((mission) => mission.mission_id))];
+  if (!ids.length) return;
+
+  const get = globalThis.getJSON;
+  if (typeof get !== "function") {
+    scheduleDetailRefresh();
+    return;
+  }
+
+  detailBusy = true;
+  let next = 0;
+  async function worker() {
+    while (next < ids.length) {
+      const id = ids[next++];
+      try {
+        const detail = await get("/api/board/missions/" + encodeURIComponent(id));
+        if (generation !== detailGeneration) return;
+        if (!detail || !Array.isArray(detail.task_views)) continue;
+        // Only cache a usable canonical response. An empty task_views array is
+        // still valid and must not fall back to the brief summary.
+        detailCache.set(id, detail);
+        const mission = running.find((item) => item.mission_id === id);
+        if (mission) paintMissionProgress(ctx, mission, detail);
+      } catch (e) {
+        // Keep the last successful detail on transient errors. On a fresh render
+        // there is no cache yet, so the card correctly remains in the neutral
+        // loading state instead of displaying stale summary counts.
+      }
+    }
+  }
+
+  try {
+    await Promise.all(Array.from({ length: Math.min(DETAIL_PARALLEL, ids.length) }, worker));
+  } finally {
+    detailBusy = false;
+    if (generation === detailGeneration) scheduleDetailRefresh();
+  }
+}
+
+function startKanbanDetailRefresh(ctx) {
+  detailContext = ctx;
+  detailGeneration += 1;
+  clearTimeout(detailTimer);
+  detailTimer = null;
+  if (!visibilityHandlerInstalled) {
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        clearTimeout(detailTimer);
+        detailTimer = null;
+      } else if (detailContext && kanbanIsVisible() && !detailBusy) {
+        refreshKanbanDetails();
+      }
+    });
+    visibilityHandlerInstalled = true;
+  }
+  refreshKanbanDetails();
+}
 
 // Re-render the queued column from the current queue data: the card order
 // comes from the queue, so the moved mission appears without waiting for the
@@ -335,12 +669,20 @@ function onRefresh() {
 
 function render(body, ctx) {
   const { el, tr } = ctx;
+  // A new render replaces every card node: a pending single-click toggle of
+  // the old nodes must not fire against them.
+  for (const timer of toggleTimers.values()) clearTimeout(timer);
+  toggleTimers.clear();
   if (!ctx.data) {
-    body.append(el("p", { class: "bv-note", text: tr("board.offline") }));
+    body.append(el("p", { class: "bv-note", text: tr(ctx.offlineKey || "board.offline") }));
     return;
   }
   body.append(el("p", { class: "bv-note", text: tr("kan.hint") }));
   const missions = Array.isArray(ctx.missions) ? ctx.missions : [];
+  // A full Kanban render starts a fresh detail cycle. Do not briefly display
+  // cached progress from a previous run/session while the current detail is
+  // being fetched; running cards will show an ellipsis until refreshed.
+  detailCache.clear();
   const queued = [];
   const { dnd, actions } = queueModules();
   const controls = { dnd, actions };
@@ -361,8 +703,10 @@ function render(body, ctx) {
     key === "q" ? queued : null,
     controls,
   ))));
+  startKanbanDetailRefresh(ctx);
   if (!dnd || !actions) return;
   attachRequeueDrag(controls, body);
+  attachDisableDrag(controls, body);
   if (dnd.DndState.data) attachColumnActions(controls, body);
   if (dnd.DndState.data) attachQueuedCards(controls, queued);
   else loadQueueData(controls, queued, ctx);
@@ -424,8 +768,12 @@ function open(id) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { render, select, open, stateOf, taskCounts, requeue, onRefresh };
+  module.exports = {
+    render, select, open, stateOf, taskCounts, requeue, onRefresh, moveCardAtOnce, stopDetailRefresh,
+    DISABLE_GROUPS,
+  };
 } else if (globalThis.BoardViews) {
+  globalThis.BoardKanban = { moveCardAtOnce };
   globalThis.BoardViews.register("kan", { render, select, open });
 }
 })();

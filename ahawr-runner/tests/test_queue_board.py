@@ -6,11 +6,14 @@ import io
 import json
 import urllib.error
 import urllib.request
+from email.message import Message
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
+
+from ahawr_runner.queue_ctl import selection as queue_selection
 
 OPS_DIR = Path(__file__).resolve().parents[1].parent / "data-tables" / "ops"
 QUEUE_BOARD_FILE = OPS_DIR / "queue_board.py"
@@ -29,6 +32,12 @@ def _load(name: str, path: Path) -> ModuleType:
 
 
 queue_board = _load("queue_board", QUEUE_BOARD_FILE)
+
+
+def test_wrapper_names_are_the_package_selection_names() -> None:
+    """The wrapper imports the selection logic; the old names still resolve to the package."""
+    for name in ("next_mission", "read_board", "_read_queue", "_live_rows", "BoardUnavailable"):
+        assert getattr(queue_board, name) is getattr(queue_selection, name)
 
 
 def _entry(
@@ -411,7 +420,9 @@ class FakeBoard:
 
     def _write(self, request: urllib.request.Request) -> FakeResponse:
         headers = {key.lower(): value for key, value in request.headers.items()}
-        body = json.loads(request.data) if request.data is not None else None
+        # shortcut: the wrapper always sends bytes; Request.data is a union in typeshed. Upgrade
+        # if the wrapper ever sends a stream body.
+        body = json.loads(cast(bytes, request.data)) if request.data is not None else None
         self.writes.append(
             {
                 "method": request.get_method(),
@@ -427,11 +438,13 @@ class FakeBoard:
 
 def _http_error(code: int, payload: Any) -> urllib.error.HTTPError:
     body = io.BytesIO(json.dumps(payload).encode("utf-8"))
-    return urllib.error.HTTPError(BASE, code, "error", {}, body)
+    return urllib.error.HTTPError(BASE, code, "error", Message(), body)
 
 
 def _run(board: FakeBoard, *argv: str) -> int:
-    return queue_board.main(["--dashboard", BASE, *argv], opener=board)
+    # shortcut: queue_board is loaded with importlib, so mypy sees main as Any. Upgrade by
+    # importing the wrapper as a typed module.
+    return cast(int, queue_board.main(["--dashboard", BASE, *argv], opener=board))
 
 
 def _two_entry_board() -> FakeBoard:
@@ -445,7 +458,7 @@ def _only_write(board: FakeBoard) -> dict[str, Any]:
 
 def _no_wait(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     delays: list[float] = []
-    monkeypatch.setattr(queue_board, "time", SimpleNamespace(sleep=delays.append))
+    monkeypatch.setattr(queue_selection, "time", SimpleNamespace(sleep=delays.append))
     return delays
 
 

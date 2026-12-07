@@ -57,12 +57,29 @@ test("golden: empty or missing features_json flattens byte-for-byte to the legac
 });
 
 // === pinned characterization of T005, now fed with the single defaults file ===
-// shortcut: the pinned fixture was captured before think_profiles, mission_dependencies
-// and run_mission_from_card entered the single source, so those are the keys it adds;
-// upgrade when the fixture is regenerated with the one-source defaults.
+// shortcut: the pinned fixture was captured before think_profiles, mission_dependencies,
+// run_mission_from_card, queue_container, cli_engine_enabled, opencode_engine,
+// opencode_blue_icon, qa_agent_model_resolution, run_task_list_panel, mission_export and
+// glass_modern entered the single source, so those are the keys it adds; upgrade when the
+// fixture is regenerated with the one-source defaults.
 const PINED = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "board_features_pinned.json"), "utf8"));
 const PYTHON_PINED = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "features_pinned.json"), "utf8"));
-const PINED_EXTRA = ["think_profiles", "mission_dependencies", "run_mission_from_card"];
+const PINED_EXTRA = [
+  "think_profiles",
+  "mission_dependencies",
+  "run_mission_from_card",
+  "queue_container",
+  "cli_engine_enabled",
+  "opencode_engine",
+  "opencode_blue_icon",
+  "qa_agent_model_resolution",
+  "run_task_list_panel",
+  "mission_export",
+  "glass_modern",
+  "opencode_live_stream",
+  "ops_tools",
+  "runner_engines",
+];
 
 for (const [feature, forms] of Object.entries(PINED)) {
   for (const [form, pinned] of Object.entries(forms)) {
@@ -105,18 +122,33 @@ for (const extra of PINED_EXTRA) {
 
 // The flag list is pinned by PINED_EXTRA, so the UI-side flag contract is checked here
 // against the same defaults file the API route answers with.
-test("features_defaults: mission_dependencies is a flag, off by default, on when saved", () => {
+test("features_defaults: mission_dependencies is a flag, on by default, still savable", () => {
   feedShippedDefaults();
-  assert.deepEqual(SHIPPED_DEFAULTS.features.mission_dependencies, { enabled: false });
+  assert.deepEqual(SHIPPED_DEFAULTS.features.mission_dependencies, { enabled: true });
   const off = BoardFeatures.parseFeatures("", "");
   assert.deepEqual(off.errors, [], "empty columns must not report errors");
-  assert.deepEqual(off.features.mission_dependencies, { enabled: false });
+  assert.deepEqual(off.features.mission_dependencies, { enabled: true });
   const on = BoardFeatures.parseFeatures('{"mission_dependencies": {"enabled": true}}', "");
   assert.deepEqual(on.errors, []);
   assert.equal(on.features.mission_dependencies.enabled, true);
   const bad = BoardFeatures.parseFeatures('{"mission_dependencies": {"enabled": "yes"}}', "");
   assert.deepEqual(bad.errors, [
     'features_json: mission_dependencies.enabled must be true or false, got "yes"',
+  ]);
+});
+
+test("features_defaults: opencode_engine is a flag, on by default, still savable", () => {
+  feedShippedDefaults();
+  assert.deepEqual(SHIPPED_DEFAULTS.features.opencode_engine, { enabled: true });
+  const off = BoardFeatures.parseFeatures("", "");
+  assert.deepEqual(off.errors, [], "empty columns must not report errors");
+  assert.deepEqual(off.features.opencode_engine, { enabled: true });
+  const on = BoardFeatures.parseFeatures('{"opencode_engine": {"enabled": true}}', "");
+  assert.deepEqual(on.errors, []);
+  assert.equal(on.features.opencode_engine.enabled, true);
+  const bad = BoardFeatures.parseFeatures('{"opencode_engine": {"enabled": "yes"}}', "");
+  assert.deepEqual(bad.errors, [
+    'features_json: opencode_engine.enabled must be true or false, got "yes"',
   ]);
 });
 

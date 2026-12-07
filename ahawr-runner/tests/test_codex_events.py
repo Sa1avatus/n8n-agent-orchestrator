@@ -166,6 +166,31 @@ def test_started_tool_item_is_not_repeated_when_it_completes() -> None:
     ]
 
 
+def test_two_tool_items_without_ids_keep_their_own_pairing_key() -> None:
+    """No captured Codex stream carries an id-less item (tests/fixtures/codex) and nothing
+    proves one, so an item without an id still gets a key of its own: the second call is not
+    swallowed by the empty key the first call left."""
+    mapper = CodexEventMapper(clock=_clock())
+    first_call = {"type": "item.started", "item": {"type": "web_search", "query": "panel fold"}}
+    second_call = {"type": "item.started", "item": {"type": "web_search", "query": "run log"}}
+    first_done = {
+        "type": "item.completed",
+        "item": {"type": "web_search", "query": "panel fold", "results": ["a"]},
+    }
+    second_done = {
+        "type": "item.completed",
+        "item": {"type": "web_search", "query": "run log", "results": ["b"]},
+    }
+
+    started = mapper.feed(json.dumps(first_call)) + mapper.feed(json.dumps(second_call))
+    completed = mapper.feed(json.dumps(first_done)) + mapper.feed(json.dumps(second_done))
+
+    call_ids = [entry["id"] for entry in started]
+    assert len(set(call_ids)) == 2 and "" not in call_ids
+    assert [entry["kind"] for entry in completed] == ["tool_result", "tool_result"]
+    assert [entry["id"] for entry in completed] == call_ids
+
+
 def test_error_item_and_compaction_item_map_to_notice_and_compact() -> None:
     mapper = CodexEventMapper(clock=_clock())
     error = {"type": "item.completed", "item": {"id": "e", "type": "error", "message": "no model"}}
@@ -181,6 +206,34 @@ def test_error_item_and_compaction_item_map_to_notice_and_compact() -> None:
             "duration_ms": None,
         }
     ]
+
+
+def test_plan_items_are_named_and_build_no_entries(caplog: Any) -> None:
+    """A Codex plan item maps to no entry on purpose: no captured stream confirms its fields,
+    so the mapper names the plan type in its log instead of falling into the generic
+    unmapped-item line (task_list_adapters.py, docs/task-list-panel.md section 1)."""
+    mapper = CodexEventMapper(clock=_clock())
+
+    with caplog.at_level(logging.DEBUG, logger="ahawr_runner.codex_events"):
+        started = mapper.feed(
+            json.dumps(
+                {
+                    "type": "item.started",
+                    "item": {"id": "t", "type": "todo_list", "items": [{"content": "step"}]},
+                }
+            )
+        )
+        completed = mapper.feed(
+            json.dumps(
+                {"type": "item.completed", "item": {"id": "t", "type": "plan", "text": "1. step"}}
+            )
+        )
+
+    assert started == []
+    assert completed == []
+    messages = [record.getMessage() for record in caplog.records]
+    assert any("'todo_list'" in message and "plan item" in message for message in messages)
+    assert any("'plan'" in message and "no run-log entry" in message for message in messages)
 
 
 def test_bad_and_unknown_lines_are_logged_and_counted(caplog: Any) -> None:

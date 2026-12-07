@@ -1,0 +1,35 @@
+# Contract qa/contracts/ahawr-tasklist-session-export-complete-v2/contract.md (item C4):
+# the single-run export span reads "Export this run" (dashboard.html:1319) and the mission button
+# reads "Export full mission" (dashboard.html:1321): two different keys, run_export_run_label and
+# run_export_mission_label, shipped in both dictionaries (board_i18n_en.json:175-176,
+# board_i18n_ru.json:175-176) and in BUNDLED_EN (board_i18n.js:834-835). The dashboard serves the
+# stored table at GET /api/board/i18n (board_api.py:3085-3089, filled by _i18n_view,
+# board_api.py:436-439), and api_get extract raises when a path segment is missing
+# (qa_runner.py:760-764), so extracting both keys proves both are served and distinct.
+# shortcut: extract proves the keys exist, not that the texts differ; the exact wording of the two
+# labels and the removal of the old bare "export run" label are pinned by
+# tests/test_dashboard_run_export.py:35-37. Upgrade when qa_runner can assert an extracted value.
+name: the single-run export label and the mission export label are two distinct served i18n keys
+tags: [ui, i18n]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - open: /
+    expect:
+      no_console_error: true
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.en.run_export_run_label
+    expect:
+      no_console_error: true
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.en.run_export_mission_label
+    expect:
+      no_console_error: true
+  - api_get:
+      path: /api/board/i18n
+      extract: strings.ru.run_export_mission_label
+    expect:
+      no_console_error: true

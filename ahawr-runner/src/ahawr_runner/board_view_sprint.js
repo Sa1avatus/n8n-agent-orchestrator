@@ -192,7 +192,7 @@ function kpi(ctx, label, value) {
 function render(body, ctx) {
   const { el, tr } = ctx;
   if (!ctx.data) {
-    body.append(el("p", { class: "bv-note", text: tr("board.offline") }));
+    body.append(el("p", { class: "bv-note", text: tr(ctx.offlineKey || "board.offline") }));
     return Promise.resolve();
   }
   body.append(el("p", { class: "bv-note", text: tr("spr.hint") }));

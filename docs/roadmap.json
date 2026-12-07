@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.4.600"
+        "1.5.000"
       ],
       [
         "Missions completed",
@@ -636,6 +636,63 @@
       ]
     },
     {
+      "s": "done",
+      "when": "November – December 2026",
+      "t": "1.5.000: engine contract, OpenCode, queue container, unified dashboard",
+      "v": "1.5.000",
+      "d": "Every client behind one engine interface, OpenCode as a fourth client, the queue as a container, one dashboard with filters, task list and export",
+      "m": [
+        10,
+        11
+      ],
+      "items": [
+        [
+          "ok",
+          "Engine contract (1.5.000): the `Engine` protocol and the registry (`engine_contract.py`), adapters for claude, codex and hermes, the generic `cli` engine (flag `cli_engine_enabled`); the runner owns the engine list and the provider form reads it from the runner"
+        ],
+        [
+          "ok",
+          "OpenCode through the generic cli engine (flag `opencode_engine`): the event mapper `opencode_events.py`, the per-run `opencode.json`, the `opencodestrata` and `opencode` provider templates, the worktree rule, the status icon and the blue icon of the srcstate strip; decode speed counts from the first token"
+        ],
+        [
+          "ok",
+          "OpenCode live token stream (flag `opencode_live_stream`): `opencode_live.py` follows the event stream of a server of its own and feeds thinking and text token by token; the last events the attached client drops are repaired from the stream; first run on a real Worker pending"
+        ],
+        [
+          "ok",
+          "Queue container `ahawr-queue` (flag `queue_container`): the queue controller `queue_ctl`, the webhook trigger patch, the board queue status; cutover waits for the Strata rebuild; a spent retry flag (`queue_board.py spend-retry`) ends the 5-minute relaunch loop of a failed mission"
+        ],
+        [
+          "ok",
+          "QA agent: the model of its role is resolved from the role config and the provider is named in the run (flag `qa_agent_model_resolution`); the contract `Project:` header picks the app to check (`qa/projects.yaml`)"
+        ],
+        [
+          "ok",
+          "Run task-list panel (flag `run_task_list_panel`): rows of Claude, Codex, Hermes and OpenCode runs, states, a floating shell that is dragged, focused, kept in view and scrolled without jumps; the session export of the task list"
+        ],
+        [
+          "ok",
+          "Mission export with lineage (flag `mission_export`): JSON and Markdown, the parent run and Architect chain joined on ids, paged events, redaction"
+        ],
+        [
+          "ok",
+          "Unified dashboard: one shell with five tabs, the filter panel with the URL hash, mission grouping of runs, a project filter; Glass Modern theme behind `glass_modern`; the statistics request flow reads one snapshot and answers from caches"
+        ],
+        [
+          "ok",
+          "Defaults: 17 flags are on in `features_defaults.json` on this installation (`glass_modern`, `ops_tools` and `runner_engines` stay off); the pinned tests and fixtures follow"
+        ],
+        [
+          "ok",
+          "Release folder: containers import from `ahawr-runner/release`; `python -m ahawr_runner.release` promotes a tree, no image build"
+        ],
+        [
+          "go",
+          "usage-stats-cube (1.6.0): a separate reports database with its own tables, a Power-BI-like cube of engines, models and costs, saved views, XLSX export, a Reports tab; the mission is last in the queue"
+        ]
+      ]
+    },
+    {
       "s": "later",
       "when": "2027",
       "t": "After 1.0.0: Parallel missions and Hermes parity",
@@ -661,14 +718,6 @@
         [
           "todo",
           "DeepSeek Harness evaluated as an executor"
-        ],
-        [
-          "todo",
-          "ahawr-engine-contract: one engine interface and a registry, a generic CLI engine (queued 2026-11-14)"
-        ],
-        [
-          "todo",
-          "ahawr-engine-opencode: OpenCode as a fourth engine behind a flag, after the contract and recorded fixtures"
         ]
       ]
     }
@@ -688,24 +737,26 @@
     "Problem: Telegram token and database password rotation are pending; the runner API key is empty (no bearer check) and the runner port is published on the loopback only.",
     "Problem: Reviewers sometimes accept a task that was not run, or reject for a missing file the agent shell cannot create: calibration is in ahawr-improvements.",
     "Problem: QA is executed by a host process with the operator's rights, and the Windows host fails about 100 tests for POSIX reasons (the regression baseline would be dirty): ahawr-qa-container moves QA into a Linux container without the Docker socket.",
-    "Lessons library: built and released in 0.11.200 but OFF (`lessons_enabled`), and `lessons_scope.sql` (scope, promote) is not applied; decide when to switch it on. The rules of `ahawr-think-profiles` were copied from its mission by mistake."
+    "Lessons library: built and released in 0.11.200 but OFF (`lessons_enabled`), and `lessons_scope.sql` (scope, promote) is not applied; decide when to switch it on. The rules of `ahawr-think-profiles` were copied from its mission by mistake.",
+    "Problem: a failed mission with `retry_failed` was relaunched every 5 minutes and re-reviewed the same stored Worker report (8 Reviewer runs on 2026-12-06); the retry flag is now spent after one retry, but a relaunch of a failed task still starts at the Reviewer of the stored report instead of a new Worker attempt: a patch of the live workflow is open.",
+    "Decision: the operator turned 17 feature flags on in `features_defaults.json`; 1.5.000 ships them on and the pinned tests follow. A fresh installation can switch each one off in `features_json`."
   ],
   "footer": "Generated by scripts/make_roadmap.py from docs/roadmap.json · AHAWR",
   "readme": {
-    "executors": "Claude Code · Codex · Hermes",
+    "executors": "Claude Code · Codex · Hermes · OpenCode (experimental)",
     "models": "local Qwen3.8 Flash-next Q2_0 · Haiku 5.5 · Sonnet 5.5 · Opus 5.5 · Fable 5.2",
     "status": [
       [
         "✅ **Done**",
-        "Claude Code runner · Postgres store · dashboard filters and search · mission board (0.5) · board views, task cards, operations control, launch settings window (0.6 – 0.7) · guards in the dashboard, cloud thinking control, adaptive split (0.8) · QA role, guards migration, Guards tab, attempt chains (0.9) · features config, all of QA (gate, container, layers, smoke), the Worker model by attempt with escalation (0.10) · host actions, the queue from the board, providers, report tasks, lessons library, QA agent and RAG quality tools (0.11.0 – 0.11.800) · Hermes engine, think proxy and QA gates behind flags (0.13.0)"
+        "Claude Code runner · mission board and its views (0.5 – 0.7) · guards, cloud thinking control, adaptive split (0.8) · QA role and Guards tab (0.9) · features config, QA gate and container (0.10) · host actions, queue from the board, providers, report tasks, lessons, QA agent (0.11) · Hermes engine, think proxy (0.13) · three executors behind one API (1.0) · queue container, runner-owned engine registry, OpenCode engine, run task-list panel, mission export, Glass Modern, unified dashboard with filters and mission groups (1.1 – 1.5)"
       ],
       [
         "🔄 **Now**",
-        "The mission queue, the KV-cache and Q2_0 benches of the local model → **1.1**"
+        "Usage statistics and reports (a separate reports database, a cube-like view with XLSX export) · OpenCode live token stream · the queue container cutover"
       ],
       [
         "➡️ **Next**",
-        "The runner works with any of the three clients in every role · lessons library on · DeepSeek Harness evaluated"
+        "The runner works with any of the clients in every role · lessons library on · DeepSeek Harness evaluated · the review and refactor mission before the next major release"
       ]
     ]
   },

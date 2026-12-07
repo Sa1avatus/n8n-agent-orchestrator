@@ -1,0 +1,42 @@
+# Contract qa/contracts/ahawr-dashboard-filter-regression-v1/contract.md (item C2):
+# normalizeFilterValue (dashboard.html:521-540) is the single normalizer of every filter value: it
+# trims, drops empty entries and dedups ("the normalized state has no duplicates", dashboard.html:531),
+# and parseFilter applies it to every parsed field (dashboard.html:608), so a field written twice in
+# the hash keeps one value. renderTags paints one chip per value (dashboard.html:912), so the tag
+# row text is the whole #tags container (dashboard.html:413): two chips would read
+# "role: worker✕role: worker✕clear all", which the exact-match text_absent below rejects
+# (_locate, qa_runner.py:788-789).
+# Pinned by the node tests tests/dashboard_hash.test.js:439 (two clicks of one value keep one entry
+# and one URL parameter).
+# target: dashboard, not app: qa_runner accepts both (qa_runner.py:58-60), but an app handle comes
+# only from a profile with a ui block (qa/projects.yaml:51-75, mi-find-tracker), so target: app in
+# this folder is blocked "target app: no app handle was given" (qa_runner.py:482-484).
+name: a field repeated in the hash paints one tag, and removing it clears the filter
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+reload_persistence: true
+steps:
+  - open: "/#/role=worker&role=worker"
+    expect:
+      text_visible:
+        - "role: worker"
+        - "clear all"
+        - "Fields are combined with AND; values of one field are combined with OR."
+        - "No runs yet."
+      text_absent: ["role: worker✕role: worker✕clear all"]
+      request_2xx: ["/api/runs?limit=150&role=worker"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  - click: "✕"
+    expect:
+      # the tag row's click handler (dashboard.html:922-932) routes the ✕ to removeValue
+      # (dashboard.html:554-562, which deletes the field at 559 when no value of it is left), and
+      # renderTags hides the tag row and the hint
+      # (dashboard.html:919-920). With a duplicated value a second
+      # chip would still be there, so these absences prove the single chip.
+      text_absent: ["role: worker✕", "clear all", "Fields are combined with AND; values of one field are combined with OR."]
+      text_visible: ["Select a run.", "No runs yet."]
+      request_2xx: ["/api/runs?limit=150"]
+      no_console_error: true

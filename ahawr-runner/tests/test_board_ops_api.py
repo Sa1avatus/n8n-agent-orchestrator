@@ -22,6 +22,7 @@ from ahawr_runner.board_ops_api import (
     _on_runtime,
     _on_token,
     _on_value,
+    _queue_panel,
     add_ops_routes,
 )
 from ahawr_runner.board_ops_guard import ConfirmTokens, TokenError
@@ -228,6 +229,30 @@ def test_journal_shows_who_when_what_status_and_sanitized_result() -> None:
     assert restart["status"] == "new"
     # the one-time confirmation token is never in the read route
     assert "confirm_token" not in restart
+
+
+def test_a_long_journal_is_answered_as_a_list_not_collapsed_into_a_string() -> None:
+    """The total size cap of sanitize_result turned a big journal into a string, which the
+    response validation refused with a 500."""
+    store = _fresh_store()
+    client = TestClient(_app_with(store))
+    for _ in range(40):
+        store.insert_command("resume", {"note": "plain words " * 75}, "alice")
+
+    r = client.get("/api/board/ops/commands")
+
+    assert r.status_code == 200, r.text
+    assert len(r.text) > 20000
+    assert r.json()["count"] == 40
+
+
+def test_sanitize_result_total_cap_can_be_left_off_for_a_dict_response() -> None:
+    from ahawr_runner.board_ops_redact import sanitize_result
+
+    rows = {"rows": [{"note": "plain words " * 75} for _ in range(40)]}
+
+    assert isinstance(sanitize_result(rows), str)
+    assert sanitize_result(rows, cap_total=False) == rows
 
 
 def test_journal_rows_never_contain_the_confirm_token() -> None:
@@ -591,3 +616,619 @@ def test_ops_store_rebuilds_after_the_database_comes_up(monkeypatch: Any) -> Non
     assert client.get("/api/board/ops/commands").status_code == 200
     assert len(calls) == 1
     assert isinstance(app.state.board_ops_store, InMemoryOpsStore)
+
+
+def _app_with_board_flag(features_json: str | None) -> FastAPI:
+    from ahawr_runner.board import InMemoryBoardStore
+
+    app = _app_with()
+    board = InMemoryBoardStore()
+    if features_json is not None:
+        board.update_hermes_config(None, features_json=features_json)
+    app.state.board_store = board
+    return app
+
+
+def test_ops_tools_actions_are_refused_while_the_flag_is_off() -> None:
+    client = TestClient(_app_with_board_flag(None))
+
+    for action, args in (
+        ("reset_qa_lock", {}),
+        ("ops_archive_scan", {"days": 30}),
+        ("deploy_containers", {}),
+    ):
+        body = {"action": action, "args": args}
+        response = client.post("/api/board/ops/commands/prepare", json=body)
+        assert response.status_code == 422, action
+        assert "ops_tools flag is off" in response.text
+
+
+def test_ops_tools_actions_are_admitted_when_the_flag_is_on() -> None:
+    client = TestClient(_app_with_board_flag('{"ops_tools": {"enabled": true}}'))
+
+    dangerous = client.post(
+        "/api/board/ops/commands/prepare", json={"action": "reset_qa_lock", "args": {}}
+    )
+    safe = client.post(
+        "/api/board/ops/commands/prepare", json={"action": "ops_archive_scan", "args": {"days": 30}}
+    )
+
+    assert dangerous.status_code == 200 and dangerous.json()["confirm_token"]
+    assert safe.status_code == 200 and safe.json()["command"]["action"] == "ops_archive_scan"
+
+
+# ---------------------------------------------------------------------------
+# Control status: GET /api/board/ops/status serves the Control status contract
+# (docs/board-ops.md, "Control status contract"): the snapshot queue.alive
+# guess is replaced by the additive heartbeat fields (derive_queue_status).
+# Fakes only: the in-memory ops store plays board.agent and board.host_snapshot.
+# ---------------------------------------------------------------------------
+
+
+def _status_body(store: InMemoryOpsStore) -> dict[str, Any]:
+    """The GET /api/board/ops/status answer over the given fake board state."""
+    body: dict[str, Any] = TestClient(_app_with(store)).get("/api/board/ops/status").json()
+    return body
+
+
+def _empty_board_state(
+    heartbeat_age_s: float = 0.0, host_info: dict[str, Any] | None = None
+) -> InMemoryOpsStore:
+    """A fake board state for the status route: one board.agent heartbeat
+    ``heartbeat_age_s`` seconds old (``host_info_json`` carries the additive
+    queue-agent fields) and one empty board.host_snapshot row — no queue_watch
+    and no queue section, the post-cutover reality of board-ops.md
+    'Root cause of "Queue stopped"'."""
+    store = InMemoryOpsStore()
+    store.put_heartbeat(None, host_info)
+    if heartbeat_age_s:
+        stamp = datetime.fromisoformat(store._heartbeats[-1].heartbeat_at)
+        store._heartbeats[-1].heartbeat_at = (
+            stamp - timedelta(seconds=heartbeat_age_s)
+        ).isoformat()
+    store._snapshots = [{"at": NOW, "data_json": {}}]
+    return store
+
+
+def test_status_pins_the_current_answer_for_a_live_agent_and_an_empty_board_state() -> None:
+    """Contract T005/T011 (board-ops.md, 'Control status contract'): over a
+    fresh board.agent heartbeat (no additive queue fields) and an empty board
+    state (the snapshot carries no queue_watch and no queue section), the
+    status route answers the agent, the additive ``queue_status`` and the
+    process panel — the queue reads the derivation's empty answer
+    (``STALE``, never 'stopped': the snapshot ``queue.alive`` guess of the
+    retired host process probe is gone)."""
+    store = _empty_board_state()
+    body = _status_body(store)
+    heartbeat = store.get_agent()
+    assert heartbeat is not None
+
+    assert set(body) == {"agent", "queue_status", "process_panel", "actions_enabled"}
+    assert body["agent"] == {
+        "status": "alive",
+        "heartbeat_at": heartbeat.heartbeat_at,
+        "actions_enabled": True,
+    }
+    assert set(body["queue_status"]) == {
+        "service",
+        "work",
+        "paused",
+        "boundary_pause",
+        "mission",
+        "task",
+        "heartbeat_at",
+        "age_seconds",
+        "reason",
+    }
+    assert body["queue_status"]["service"] == "alive"
+    assert body["queue_status"]["work"] == "stale"
+    assert body["queue_status"]["heartbeat_at"] == heartbeat.heartbeat_at
+    assert set(body["process_panel"]) == {
+        "queue",
+        "queue_watch",
+        "docker_watchdog",
+        "tg_relay",
+        "n8n",
+        "worker_run",
+    }
+    assert body["process_panel"]["queue"] == {
+        "alive": None,
+        "state": "STALE",
+        "mission": None,
+        "task": None,
+        "last_event_age_s": None,
+    }
+    assert body["process_panel"]["queue_watch"] is None
+    assert body["process_panel"]["docker_watchdog"] is None
+    assert body["process_panel"]["n8n"] is None
+    assert body["process_panel"]["worker_run"] is None
+    assert body["process_panel"]["tg_relay"] == {"token": "не задан", "chat_id": "не задан"}
+    assert body["actions_enabled"] is True
+
+
+def test_status_pins_the_current_answer_for_a_stale_agent() -> None:
+    """Pinned: a heartbeat 40 s old (STALE_AGENT_S = 30) answers agent.status
+    'stale' and actions_enabled False on both levels; the queue reads the
+    derivation's STALE (service 'stale', work 'stale', alive None) — the
+    contract's answer to a stale heartbeat, never 'stopped'."""
+    store = _empty_board_state(heartbeat_age_s=40.0)
+    body = _status_body(store)
+
+    assert body["agent"]["status"] == "stale"
+    assert body["agent"]["actions_enabled"] is False
+    assert body["actions_enabled"] is False
+    assert body["process_panel"]["queue"]["alive"] is None
+    assert body["process_panel"]["queue"]["state"] == "STALE"
+    assert body["queue_status"]["service"] == "stale"
+    assert body["queue_status"]["work"] == "stale"
+
+
+def test_status_fresh_queue_container_heartbeat_without_mission_is_not_stopped() -> None:
+    """Contract (board-ops.md, 'Queue state model' IDLE row and 'Additive
+    heartbeat fields'): a fresh board.agent heartbeat publishing queue_state
+    IDLE (queue_ctl alive, no mission) must not read as 'stopped' — STOPPED is
+    explicit only.  The route answers the derivation (T011): the panel queue
+    state is the published 'IDLE', never the 'Queue stopped' guess."""
+    store = _empty_board_state(host_info={"queue_state": "IDLE", "mission_id": None})
+    body = _status_body(store)
+
+    queue = body["process_panel"]["queue"]
+    assert queue.get("state") == "IDLE" or queue.get("alive") is True, queue
+
+
+def test_status_stale_heartbeat_is_not_reported_as_stopped() -> None:
+    """Contract (board-ops.md, 'Authoritative sources and freshness': a missing
+    or stale heartbeat is STALE/UNKNOWN, never STOPPED): a stale board.agent
+    heartbeat must read as STALE/UNKNOWN, never as the 'stopped' guess.  The
+    route answers the derivation (T011): the panel queue state is 'STALE' and
+    the queue_status service 'stale'."""
+    store = _empty_board_state(heartbeat_age_s=40.0)
+    body = _status_body(store)
+
+    queue = body["process_panel"]["queue"]
+    assert queue.get("state") in ("STALE", "UNKNOWN"), queue
+
+
+def test_status_reads_the_heartbeat_once_for_both_statuses() -> None:
+    """The agent liveness and the queue runtime status share one board.agent
+    read: the route must not query the heartbeat twice (once per status)."""
+    reads = 0
+
+    class CountingStore(InMemoryOpsStore):
+        def get_agent(self) -> Any:
+            nonlocal reads
+            reads += 1
+            return super().get_agent()
+
+    store = CountingStore()
+    store.put_heartbeat(None, None)
+    body = _status_body(store)
+
+    assert reads == 1
+    assert body["agent"]["heartbeat_at"] is not None
+    assert body["queue_status"]["heartbeat_at"] is not None
+
+
+def test_queue_status_stopped_needs_the_stop_record_from_the_journal() -> None:
+    """The control records come from the command journal (one read): a STOPPED
+    heartbeat with a done ``stop_mission`` row reads work 'stopped'; without
+    the row the same heartbeat reads 'stale' (STOPPED is explicit only)."""
+    store = _empty_board_state(host_info={"queue_state": "STOPPED"})
+    without = _status_body(store)
+    assert without["queue_status"]["work"] == "stale"
+
+    command = store.insert_command("stop_mission", None, "alice")
+    store.claim_next()
+    store.finish_command(command.id, "done", {"queue_chain": "stopped"})
+    with_record = _status_body(store)
+    assert with_record["queue_status"]["work"] == "stopped"
+    assert with_record["process_panel"]["queue"]["state"] == "STOPPED"
+
+
+def test_queue_status_error_record_from_a_failed_queue_command() -> None:
+    """A failed queue command is the failure record of the derivation: the
+    work state 'error' carrying the command's reason; the published mission id
+    still flows through."""
+    store = _empty_board_state(host_info={"queue_state": "RUNNING", "mission_id": "M12"})
+    command = store.insert_command("restart_queue", None, "alice")
+    store.claim_next()
+    store.finish_command(command.id, "failed", {"reason": "LAUNCH_FAILED"})
+    body = _status_body(store)
+
+    queue_status = body["queue_status"]
+    assert queue_status["work"] == "error"
+    assert "LAUNCH_FAILED" in queue_status["reason"]
+    assert queue_status["mission"]["id"] == "M12"
+
+
+def test_queue_status_boundary_pause_record_flags_the_pause() -> None:
+    """A ``pause_at_boundary`` row is the boundary pause record: the running
+    queue stays busy but the pause is flagged (the pause itself completes with
+    the published PAUSED state)."""
+    store = _empty_board_state(host_info={"queue_state": "RUNNING"})
+    store.insert_command("pause_at_boundary", None, "alice")
+    body = _status_body(store)
+
+    queue_status = body["queue_status"]
+    assert queue_status["work"] == "busy"
+    assert queue_status["boundary_pause"] is True
+    assert queue_status["paused"] is False
+
+
+def test_queue_status_failed_restart_queue_is_superseded_by_a_newer_heartbeat() -> None:
+    """Review T011: a failed ``restart_queue`` row is not a standing error — a
+    newer fresh heartbeat publishing IDLE supersedes it, so the work state is
+    the published ``idle`` and not ``error``."""
+    store = _empty_board_state()
+    command = store.insert_command("restart_queue", None, "alice")
+    store.claim_next()
+    store.finish_command(command.id, "failed", {"reason": "LAUNCH_FAILED"})
+    store.put_heartbeat(None, {"queue_state": "IDLE"})
+    body = _status_body(store)
+
+    queue_status = body["queue_status"]
+    assert queue_status["work"] == "idle"
+    assert "LAUNCH_FAILED" not in queue_status["reason"]
+
+
+def test_queue_status_done_resume_clears_an_older_failure() -> None:
+    """Review T011: a done ``resume`` row after a failed command is the newest
+    terminal queue row and clears the failure record: a RUNNING heartbeat
+    reads ``busy``."""
+    store = _empty_board_state()
+    failed = store.insert_command("restart_queue", None, "alice")
+    store.claim_next()
+    store.finish_command(failed.id, "failed", {"reason": "LAUNCH_FAILED"})
+    resumed = store.insert_command("resume", None, "alice")
+    store.claim_next()
+    store.finish_command(resumed.id, "done", {"queue_chain": "resumed"})
+    store.put_heartbeat(None, {"queue_state": "RUNNING"})
+    body = _status_body(store)
+
+    assert body["queue_status"]["work"] == "busy"
+
+
+def test_queue_status_done_resume_clears_an_older_boundary_pause() -> None:
+    """Review T011: a done ``resume`` after a done ``pause_at_boundary`` is the
+    newest terminal queue row and clears the pause record: an IDLE heartbeat
+    reads ``idle`` without the boundary pause flag, and the panel service
+    stays alive."""
+    store = _empty_board_state()
+    pause = store.insert_command("pause_at_boundary", None, "alice")
+    store.claim_next()
+    store.finish_command(pause.id, "done", {"queue_chain": "stopped"})
+    resumed = store.insert_command("resume", None, "alice")
+    store.claim_next()
+    store.finish_command(resumed.id, "done", {"queue_chain": "resumed"})
+    store.put_heartbeat(None, {"queue_state": "IDLE"})
+    body = _status_body(store)
+
+    queue_status = body["queue_status"]
+    assert queue_status["work"] == "idle"
+    assert queue_status["boundary_pause"] is False
+    assert body["process_panel"]["queue"]["alive"] is True
+
+
+def test_queue_status_done_resume_clears_an_older_stop_record() -> None:
+    """Review T011: a done ``resume`` after a done ``stop_mission`` clears the
+    stop record, so a later STOPPED heartbeat without a standing stop record
+    reads ``stale`` (STOPPED is explicit only, board-ops.md "Queue state
+    model")."""
+    store = _empty_board_state()
+    stopped = store.insert_command("stop_mission", None, "alice")
+    store.claim_next()
+    store.finish_command(stopped.id, "done", {"queue_chain": "stopped"})
+    resumed = store.insert_command("resume", None, "alice")
+    store.claim_next()
+    store.finish_command(resumed.id, "done", {"queue_chain": "resumed"})
+    store.put_heartbeat(None, {"queue_state": "STOPPED"})
+    body = _status_body(store)
+
+    assert body["queue_status"]["work"] == "stale"
+
+
+def test_queue_panel_alive_is_the_service_liveness_not_the_work() -> None:
+    """Pinned (review T011): the panel ``queue.alive`` is the liveness of the
+    queue_ctl service, not of the work: True while the service runs (busy,
+    idle) and while it is paused (only the work is paused), None while the
+    state is unknowable (stale), False when it is known not running (stopped,
+    error)."""
+
+    def alive_for(work: str) -> Any:
+        status = {"work": work, "mission": {"id": None}, "task": {"id": None}}
+        return _queue_panel({}, status)["alive"]
+
+    assert alive_for("busy") is True
+    assert alive_for("idle") is True
+    assert alive_for("paused") is True
+    assert alive_for("stale") is None
+    assert alive_for("stopped") is False
+    assert alive_for("error") is False
+
+
+# ---------------------------------------------------------------------------
+# Control status shapes: the response shape of every queue state over fake
+# heartbeats/board state (contract T005/T011): BUSY with mission/task, IDLE,
+# PAUSED, boundary pause, STOPPED, STALE, missing heartbeat, ERROR, the host
+# agent alive while the queue is stopped, the queue alive while the host
+# agent's additive heartbeat fields are absent, and the missing optional
+# task title/role.  The host agent and the queue values are asserted as
+# independent answers of the same response.
+# ---------------------------------------------------------------------------
+
+
+def test_status_busy_shape_with_mission_and_task() -> None:
+    """The shape over a RUNNING heartbeat publishing a mission and a task:
+    every ``queue_status`` key present with its type, the published ids
+    flowing into ``mission``/``task``, the host agent alive and the panel
+    queue alive — the agent value and the queue value answered
+    independently."""
+    store = _empty_board_state(
+        host_info={"queue_state": "RUNNING", "mission_id": "M1", "task_id": "T1"}
+    )
+    body = _status_body(store)
+    heartbeat = store.get_agent()
+    assert heartbeat is not None
+
+    queue_status = body["queue_status"]
+    assert set(queue_status) == {
+        "service",
+        "work",
+        "paused",
+        "boundary_pause",
+        "mission",
+        "task",
+        "heartbeat_at",
+        "age_seconds",
+        "reason",
+    }
+    assert isinstance(queue_status["service"], str)
+    assert isinstance(queue_status["work"], str)
+    assert isinstance(queue_status["paused"], bool)
+    assert isinstance(queue_status["boundary_pause"], bool)
+    assert isinstance(queue_status["heartbeat_at"], str)
+    assert isinstance(queue_status["age_seconds"], (int, float))
+    assert isinstance(queue_status["reason"], str)
+    assert queue_status["service"] == "alive"
+    assert queue_status["work"] == "busy"
+    assert queue_status["paused"] is False
+    assert queue_status["boundary_pause"] is False
+    assert queue_status["heartbeat_at"] == heartbeat.heartbeat_at
+    assert queue_status["mission"] == {"id": "M1", "name": None}
+    assert queue_status["task"] == {"id": "T1", "title": None, "role": None}
+    # the host agent and the queue values are independent answers
+    assert body["agent"]["status"] == "alive"
+    assert body["agent"]["actions_enabled"] is True
+    assert body["actions_enabled"] is True
+    queue = body["process_panel"]["queue"]
+    assert queue["alive"] is True
+    assert queue["state"] == "BUSY"
+    assert queue["mission"] == "M1"
+    assert queue["task"] == "T1"
+
+
+def test_status_idle_shape_without_mission_and_task() -> None:
+    """The IDLE shape: the queue service alive, the work idle, no mission and
+    no task (the keys carry null values), the host agent alive."""
+    store = _empty_board_state(host_info={"queue_state": "IDLE"})
+    body = _status_body(store)
+
+    queue_status = body["queue_status"]
+    assert queue_status["service"] == "alive"
+    assert queue_status["work"] == "idle"
+    assert queue_status["paused"] is False
+    assert queue_status["boundary_pause"] is False
+    assert queue_status["mission"] == {"id": None, "name": None}
+    assert queue_status["task"] == {"id": None, "title": None, "role": None}
+    assert body["agent"]["status"] == "alive"
+    assert body["agent"]["actions_enabled"] is True
+    queue = body["process_panel"]["queue"]
+    assert queue["alive"] is True
+    assert queue["state"] == "IDLE"
+
+
+def test_status_paused_shape_flags_both_pause_flags() -> None:
+    """The PAUSED shape: the published paused state flags ``paused`` and
+    ``boundary_pause`` together; the queue service stays alive (only the work
+    is paused) and the host agent is unaffected."""
+    store = _empty_board_state(host_info={"queue_state": "PAUSED"})
+    body = _status_body(store)
+
+    queue_status = body["queue_status"]
+    assert queue_status["service"] == "alive"
+    assert queue_status["work"] == "paused"
+    assert queue_status["paused"] is True
+    assert queue_status["boundary_pause"] is True
+    assert body["agent"]["status"] == "alive"
+    assert body["agent"]["actions_enabled"] is True
+    queue = body["process_panel"]["queue"]
+    assert queue["alive"] is True
+    assert queue["state"] == "PAUSED"
+
+
+def test_status_boundary_pause_shape_while_the_queue_is_busy() -> None:
+    """The boundary-pause shape: a ``pause_at_boundary`` row while the queue
+    still publishes RUNNING keeps the work busy and flags the pause (the pause
+    itself completes with the published PAUSED state)."""
+    store = _empty_board_state(host_info={"queue_state": "RUNNING"})
+    store.insert_command("pause_at_boundary", None, "alice")
+    body = _status_body(store)
+
+    queue_status = body["queue_status"]
+    assert queue_status["service"] == "alive"
+    assert queue_status["work"] == "busy"
+    assert queue_status["boundary_pause"] is True
+    assert queue_status["paused"] is False
+    assert body["agent"]["status"] == "alive"
+    queue = body["process_panel"]["queue"]
+    assert queue["alive"] is True
+    assert queue["state"] == "BUSY"
+
+
+def test_status_stopped_shape_with_the_stop_record() -> None:
+    """The STOPPED shape: a STOPPED heartbeat plus a done ``stop_mission`` row
+    answers work 'stopped' with the stop record in the reason; the panel queue
+    is known not running (``alive`` False) while the host agent stays alive."""
+    store = _empty_board_state(host_info={"queue_state": "STOPPED"})
+    command = store.insert_command("stop_mission", None, "alice")
+    store.claim_next()
+    store.finish_command(command.id, "done", {"queue_chain": "stopped"})
+    body = _status_body(store)
+
+    queue_status = body["queue_status"]
+    assert queue_status["service"] == "alive"
+    assert queue_status["work"] == "stopped"
+    assert "stop record" in queue_status["reason"]
+    assert queue_status["paused"] is False
+    assert queue_status["boundary_pause"] is False
+    assert queue_status["mission"] == {"id": None, "name": None}
+    assert queue_status["task"] == {"id": None, "title": None, "role": None}
+    queue = body["process_panel"]["queue"]
+    assert queue["alive"] is False
+    assert queue["state"] == "STOPPED"
+    assert body["agent"]["status"] == "alive"
+    assert body["agent"]["actions_enabled"] is True
+
+
+def test_status_stale_shape_keeps_the_last_published_ids() -> None:
+    """The STALE shape: a heartbeat 40 s old (over the 30 s threshold) answers
+    service 'stale' and work 'stale' — never 'stopped' — while the last
+    published mission and task ids still flow through (board-ops.md "Mission
+    and Task output per queue state", stale row); the host agent is stale and
+    every action is disabled."""
+    store = _empty_board_state(
+        heartbeat_age_s=40.0,
+        host_info={"queue_state": "RUNNING", "mission_id": "M1", "task_id": "T1"},
+    )
+    body = _status_body(store)
+
+    queue_status = body["queue_status"]
+    assert queue_status["service"] == "stale"
+    assert queue_status["work"] == "stale"
+    assert queue_status["work"] != "stopped"
+    assert "threshold" in queue_status["reason"]
+    assert queue_status["age_seconds"] is not None
+    assert queue_status["age_seconds"] >= 40.0
+    assert queue_status["mission"] == {"id": "M1", "name": None}
+    assert queue_status["task"] == {"id": "T1", "title": None, "role": None}
+    assert body["agent"]["status"] == "stale"
+    assert body["agent"]["actions_enabled"] is False
+    assert body["actions_enabled"] is False
+    queue = body["process_panel"]["queue"]
+    assert queue["alive"] is None
+    assert queue["state"] == "STALE"
+
+
+def test_status_missing_heartbeat_answers_unknown_stale_not_stopped() -> None:
+    """No board.agent row at all: the agent section answers stale with a null
+    ``heartbeat_at`` and the queue the derivation's unknown answer (service
+    'unknown', work 'stale' — never 'stopped'); HTTP 200 with every key."""
+    store = InMemoryOpsStore()
+    store._snapshots = [{"at": NOW, "data_json": {}}]
+    response = TestClient(_app_with(store)).get("/api/board/ops/status")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["agent"] == {
+        "status": "stale",
+        "heartbeat_at": None,
+        "actions_enabled": False,
+    }
+    assert body["actions_enabled"] is False
+    queue_status = body["queue_status"]
+    assert queue_status["service"] == "unknown"
+    assert queue_status["work"] == "stale"
+    assert queue_status["work"] != "stopped"
+    assert queue_status["heartbeat_at"] is None
+    assert queue_status["age_seconds"] is None
+    assert queue_status["reason"] == "no agent heartbeat row"
+    assert queue_status["mission"] == {"id": None, "name": None}
+    assert queue_status["task"] == {"id": None, "title": None, "role": None}
+    queue = body["process_panel"]["queue"]
+    assert queue["alive"] is None
+    assert queue["state"] == "STALE"
+
+
+def test_status_error_shape_from_a_published_error_state() -> None:
+    """The ERROR shape: a heartbeat publishing queue_state ERROR answers work
+    'error' with the agent's failure reason; the panel queue is known not
+    running while the host agent stays alive."""
+    store = _empty_board_state(host_info={"queue_state": "ERROR"})
+    body = _status_body(store)
+
+    queue_status = body["queue_status"]
+    assert queue_status["service"] == "alive"
+    assert queue_status["work"] == "error"
+    assert queue_status["reason"] == "the queue agent reported a failure"
+    assert queue_status["paused"] is False
+    assert queue_status["boundary_pause"] is False
+    queue = body["process_panel"]["queue"]
+    assert queue["alive"] is False
+    assert queue["state"] == "ERROR"
+    assert body["agent"]["status"] == "alive"
+    assert body["agent"]["actions_enabled"] is True
+
+
+def test_status_host_agent_alive_while_the_queue_is_stopped() -> None:
+    """The two statuses are independent: the host agent section answers the
+    heartbeat row (alive, actions enabled) and the queue section the published
+    state (stopped) — a stopped queue does not make the agent stale."""
+    store = _empty_board_state(host_info={"queue_state": "STOPPED"})
+    command = store.insert_command("stop_mission", None, "alice")
+    store.claim_next()
+    store.finish_command(command.id, "done", {"queue_chain": "stopped"})
+    body = _status_body(store)
+
+    assert body["agent"]["status"] == "alive"
+    assert body["agent"]["actions_enabled"] is True
+    assert body["actions_enabled"] is True
+    assert body["queue_status"]["service"] == "alive"
+    assert body["queue_status"]["work"] == "stopped"
+    assert body["process_panel"]["queue"]["alive"] is False
+
+
+def test_status_queue_alive_while_the_old_host_agent_fields_are_absent() -> None:
+    """The queue service stays alive while the host agent's additive heartbeat
+    fields are absent: the retired host agent published only ``{"pid": ...}``
+    (board-ops.md "Additive heartbeat fields"); a row carrying that old
+    payload answers service 'alive' (the row is fresh) with the work 'stale',
+    never 'stopped' — the service liveness and the published queue state are
+    independent values."""
+    store = _empty_board_state(host_info={"pid": 4242})
+    body = _status_body(store)
+
+    queue_status = body["queue_status"]
+    assert queue_status["service"] == "alive"
+    assert queue_status["work"] == "stale"
+    assert queue_status["work"] != "stopped"
+    assert queue_status["mission"] == {"id": None, "name": None}
+    assert queue_status["task"] == {"id": None, "title": None, "role": None}
+    assert body["agent"]["status"] == "alive"
+    queue = body["process_panel"]["queue"]
+    assert queue["alive"] is None
+    assert queue["state"] == "STALE"
+
+
+def test_status_missing_task_title_and_role_answer_null_not_an_error() -> None:
+    """The optional mission/task details: the route publishes the ids from the
+    heartbeat and resolves no name, title or role, so the response carries the
+    keys with null values — HTTP 200, never an error."""
+    with_ids = _empty_board_state(
+        host_info={"queue_state": "RUNNING", "mission_id": "M1", "task_id": "T1"}
+    )
+    response = TestClient(_app_with(with_ids)).get("/api/board/ops/status")
+    assert response.status_code == 200, response.text
+    queue_status = response.json()["queue_status"]
+    assert set(queue_status["task"]) == {"id", "title", "role"}
+    assert queue_status["task"]["id"] == "T1"
+    assert queue_status["task"]["title"] is None
+    assert queue_status["task"]["role"] is None
+    assert set(queue_status["mission"]) == {"id", "name"}
+    assert queue_status["mission"]["name"] is None
+
+    without_ids = _empty_board_state(host_info={"queue_state": "RUNNING"})
+    response = TestClient(_app_with(without_ids)).get("/api/board/ops/status")
+    assert response.status_code == 200, response.text
+    queue_status = response.json()["queue_status"]
+    assert queue_status["mission"] == {"id": None, "name": None}
+    assert queue_status["task"] == {"id": None, "title": None, "role": None}

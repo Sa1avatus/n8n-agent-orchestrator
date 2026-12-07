@@ -1,0 +1,162 @@
+{
+  "purpose": "Codex JSONL streams for the task-list panel tests: plan items of every shape no capture confirms (an entry list, a JSON-string plan, a prose plan, a plan item with no entries) plus the events that wrap no item at all. Every stream here answers unsupported with no rows: the Codex task source is declared unsupported because no captured Codex stream confirms a plan entry shape, so no plan payload is ever read into a row.",
+  "events": [
+    {
+      "seq": 1,
+      "timestamp": "2026-11-26T09:00:00.000Z",
+      "type": "thread.started",
+      "thread_id": "th-fixture"
+    },
+    {
+      "seq": 2,
+      "timestamp": "2026-11-26T09:00:01.000Z",
+      "type": "item.started",
+      "item": {
+        "id": "item_0",
+        "type": "todo_list",
+        "items": [
+          {
+            "id": "T1",
+            "content": "create the fixture rows",
+            "status": "pending",
+            "created_at": "2026-11-26T09:00:01.000Z"
+          },
+          {
+            "id": "T2",
+            "content": "fold the status update in",
+            "status": "pending"
+          }
+        ]
+      }
+    },
+    {
+      "seq": 3,
+      "timestamp": "2026-11-26T09:00:02.000Z",
+      "type": "item.updated",
+      "item": {
+        "id": "item_0",
+        "type": "todo_list",
+        "items": [
+          {
+            "id": "T1",
+            "content": "create the fixture rows",
+            "status": "pending"
+          },
+          {
+            "id": "T2",
+            "content": "fold the status update in",
+            "status": "in_progress",
+            "updated_at": "2026-11-26T09:00:02.000Z"
+          }
+        ]
+      }
+    },
+    {
+      "seq": 4,
+      "timestamp": "2026-11-26T09:00:03.000Z",
+      "type": "item.completed",
+      "item": {
+        "id": "item_1",
+        "type": "todo_list",
+        "items": [
+          {
+            "id": "T3",
+            "content": "close the panel task",
+            "status": "completed",
+            "dependencies": ["T2"]
+          }
+        ]
+      }
+    },
+    {
+      "seq": 5,
+      "timestamp": "2026-11-26T09:00:04.000Z",
+      "type": "item.completed",
+      "item": {
+        "id": "item_2",
+        "type": "todo_list",
+        "items": [
+          {
+            "id": "T4",
+            "content": "waiting on the reviewer",
+            "status": "blocked",
+            "blockedBy": ["T3"]
+          }
+        ]
+      }
+    },
+    {
+      "seq": 6,
+      "timestamp": "2026-11-26T09:00:05.000Z",
+      "type": "item.completed",
+      "item": {
+        "id": "item_3",
+        "type": "todo_list",
+        "items": [
+          {
+            "id": "T5",
+            "content": "retired plan step",
+            "status": "archived"
+          }
+        ]
+      }
+    },
+    {
+      "seq": 7,
+      "timestamp": "2026-11-26T09:00:06.000Z",
+      "type": "item.completed",
+      "item": {
+        "id": "item_4",
+        "type": "todo_list",
+        "items": [
+          {
+            "id": "T6",
+            "content": "entry missing its status"
+          },
+          {
+            "content": "entry missing its id and status"
+          },
+          "1. prose entry is not a record"
+        ]
+      }
+    },
+    {
+      "seq": 8,
+      "timestamp": "2026-11-26T09:00:07.000Z",
+      "type": "item.completed",
+      "item": {
+        "id": "item_5",
+        "type": "todo_list",
+        "items": "[{\"id\": \"T7\", \"content\": \"plan string instead of a list\", \"status\": \"done\"}]"
+      }
+    },
+    {
+      "seq": 9,
+      "timestamp": "2026-11-26T09:00:08.000Z",
+      "type": "item.completed",
+      "item": {
+        "id": "item_6",
+        "type": "plan",
+        "text": "1. ship the fixture prose only"
+      }
+    }
+  ],
+  "unsupported_events": [
+    {
+      "seq": 1,
+      "timestamp": "2026-11-26T09:10:00.000Z",
+      "type": "thread.started",
+      "thread_id": "th-no-plan"
+    },
+    {
+      "seq": 2,
+      "timestamp": "2026-11-26T09:10:01.000Z",
+      "type": "item.completed",
+      "item": {
+        "id": "item_0",
+        "type": "plan",
+        "text": "1. write the adapter, prose never becomes a completed task"
+      }
+    }
+  ]
+}

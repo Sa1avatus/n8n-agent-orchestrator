@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 import time
 from collections.abc import Callable, Mapping
 from typing import Any, Protocol, cast
@@ -18,21 +19,34 @@ from urllib.parse import urlsplit
 
 import httpx
 from fastapi import APIRouter, FastAPI, Query, Request
+from fastapi.responses import JSONResponse
 
 from ahawr_runner import settings_defaults
 from ahawr_runner.board import ConflictError, Mission
-from ahawr_runner.board_api import _require_dashboard_header, _store_guard
+from ahawr_runner.board_api import _feature_enabled, _require_dashboard_header, _store_guard
+from ahawr_runner.cli_engine_spec import validate_cli_spec
 from ahawr_runner.config import ProviderProfile
+from ahawr_runner.engine_contract import UnknownEngineError
+from ahawr_runner.features_config import FEATURE_DEFAULTS
 from ahawr_runner.provider_api_types import (
     CAPABILITY_KEYS,
     ApiType,
     get_api_type,
-    load_templates,
     worker_warning,
 )
-from ahawr_runner.provider_registry import env_provider_row
+from ahawr_runner.provider_registry import (
+    OPENCODE_ENGINE_FLAG,
+    available_templates,
+    env_provider_row,
+)
 from ahawr_runner.provider_secrets import ProviderSecrets
 from ahawr_runner.roles_config import MODEL_SEPARATOR, split_model
+from ahawr_runner.sources import (
+    PROVIDERS_MAX_ATTEMPTS,
+    PROVIDERS_REQUEST_TIMEOUT_SECONDS,
+    PROVIDERS_RETRY_DELAY_SECONDS,
+    RunnerSource,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +70,27 @@ PROBE_PROMPT = "Reply with one word."
 PROBE_SYSTEM = "You are a terse assistant."
 PROBE_TOOL_NAME = "probe_ping"
 
+#: the flag of the runner-engines task (T006); off until features_defaults.json declares it
+RUNNER_ENGINES_FLAG = "runner_engines"
+#: seconds an engine list read from the runner stays valid before it is read again
+ENGINES_CACHE_TTL_SECONDS = 10
+#: the last successful engine list and its monotonic stamp; a failure is never cached
+_engines_cache: tuple[float, list[str]] | None = None
+#: one runner fetch at a time, so parallel requests do not fan out to the runner
+_engines_lock = threading.Lock()
+#: the stable field of the 503 body when the runner engine list cannot be read: the UI and
+#: callers read the failure from this field instead of parsing the message
+ENGINE_REGISTRY_ERROR_FIELD = "engine_registry_error"
+#: the code of that 503, distinct from the generic "unavailable" of the RuntimeError handler
+ENGINE_REGISTRY_ERROR_CODE = "engine_registry_unavailable"
+
 Validator = Callable[[str, Any], None]
+
+
+class EngineRegistryError(RuntimeError):
+    """The engine list of the runner could not be read: the runner is not configured, is
+    unreachable, answered non-2xx, or answered without an engines list. The message names the
+    failure and never carries the runner API key."""
 
 
 class ProviderStore(Protocol):
@@ -144,6 +178,22 @@ PROVIDER_CHECKS: dict[str, Validator] = {
 }
 PROVIDER_NON_NULL = frozenset({"enabled", "api_type", "base_url"})
 PROVIDER_REQUIRED = frozenset({"api_type", "base_url"})
+
+# The provider form submits these fields for engine="cli". They are validated as a
+# CliSpec, then removed because the current board.providers storage schema has no
+# columns for the engine identity or CLI specification.
+CLI_SPEC_FIELDS = frozenset(
+    {
+        "argv",
+        "prompt_mode",
+        "resume_flag",
+        "stop_signal",
+        "grace_seconds",
+        "exit_codes",
+        "output_mode",
+        "jsonl_mapper",
+    }
+)
 
 MODEL_CHECKS: dict[str, Validator] = {
     "alias": _text(LIMITS["alias_max_chars"]),
@@ -313,13 +363,18 @@ def _per_mtok(price: Any) -> float | None:
         return None
 
 
+FREE_ID_SUFFIXES = (":free", "-free")
+
+
 def _listed_model(item: Any) -> dict[str, Any] | None:
     if not isinstance(item, dict) or not isinstance(item.get("id"), str):
         return None
     pricing = item.get("pricing") if isinstance(item.get("pricing"), dict) else {}
     price_in, price_out = _per_mtok(pricing.get("prompt")), _per_mtok(pricing.get("completion"))
-    free = item["id"].endswith(":free") or (price_in == 0 and price_out == 0)
-    known = bool(pricing) or item["id"].endswith(":free")
+    #: OpenRouter marks a free model with ":free", OpenCode Zen (no prices in its list) with "-free"
+    named_free = item["id"].endswith(FREE_ID_SUFFIXES)
+    free = named_free or (price_in == 0 and price_out == 0)
+    known = bool(pricing) or named_free
     return {
         "id": item["id"],
         "name": str(item.get("name") or item.get("display_name") or item["id"]),
@@ -451,13 +506,166 @@ def _post(request: Request) -> PostFn:
     return cast(PostFn, request.app.state.provider_post)
 
 
+def _engines_flag_on(request: Request) -> bool:
+    """The runner-engines flag through the board's own feature flags.
+
+    shortcut: the flag is not in features_defaults.json yet, so an undeclared flag stays off;
+    declare it there (enabled false) when the task ships and drop this guard."""
+    if RUNNER_ENGINES_FLAG not in FEATURE_DEFAULTS:
+        return False
+    return _feature_enabled(_store_guard(request), None, RUNNER_ENGINES_FLAG)
+
+
+def _fetch_runner_engines(get: GetFn, source: RunnerSource) -> list[str]:
+    """The engine names of the runner's ``GET /v1/providers``, with the bounds of
+    RunnerSource.list_providers: PROVIDERS_MAX_ATTEMPTS tries, PROVIDERS_RETRY_DELAY_SECONDS
+    times the attempt between tries, PROVIDERS_REQUEST_TIMEOUT_SECONDS per request.
+
+    Every failure raises EngineRegistryError, answered as 503 with the stable field
+    engine_registry_error: the message names the status or the failure kind, never the key."""
+    reason = "no attempt ran"
+    for attempt in range(1, PROVIDERS_MAX_ATTEMPTS + 1):
+        try:
+            status, body = get(
+                f"{source.url}/v1/providers",
+                source.headers,
+                PROVIDERS_REQUEST_TIMEOUT_SECONDS,
+            )
+        except httpx.TimeoutException:
+            reason = f"the request timed out after {PROVIDERS_REQUEST_TIMEOUT_SECONDS} s"
+        except httpx.HTTPError as exc:
+            reason = f"the request failed ({type(exc).__name__})"
+        else:
+            if status in (401, 403):
+                raise EngineRegistryError(
+                    f"runner engines: the runner refused the request ({status}), check the API key"
+                )
+            if status == 404:
+                raise EngineRegistryError("runner engines: the runner has no /v1 providers (404)")
+            if status >= 500:
+                reason = f"the runner answered HTTP {status}"
+            elif status >= 400:
+                raise EngineRegistryError(f"runner engines: the runner answered HTTP {status}")
+            else:
+                engines = body.get("engines") if isinstance(body, dict) else None
+                if not isinstance(engines, list):
+                    raise EngineRegistryError("runner engines: the runner answered no engines list")
+                if not all(isinstance(name, str) for name in engines):
+                    raise EngineRegistryError(
+                        "runner engines: the runner answered engines entries that are not names"
+                    )
+                return list(engines)
+        if attempt < PROVIDERS_MAX_ATTEMPTS:
+            time.sleep(PROVIDERS_RETRY_DELAY_SECONDS * attempt)
+    raise EngineRegistryError(f"runner engines: {reason} after {PROVIDERS_MAX_ATTEMPTS} attempts")
+
+
+def _runner_engines(request: Request) -> list[str]:
+    """The engine names of the runner, cached for ENGINES_CACHE_TTL_SECONDS and fetched under a
+    lock, so a request inside the TTL reuses the answer instead of asking the runner again.
+
+    A failure raises EngineRegistryError (503) and caches nothing: the next request tries again
+    rather than answering with an empty engine list."""
+    global _engines_cache
+    source: RunnerSource | None = getattr(request.app.state, "runner", None)
+    if source is None or not source.url:
+        raise EngineRegistryError("runner engines: the runner URL is not set")
+    get = cast(GetFn, request.app.state.provider_get)
+    with _engines_lock:
+        cached = _engines_cache
+        if cached is not None and time.monotonic() - cached[0] < ENGINES_CACHE_TTL_SECONDS:
+            return list(cached[1])
+        engines = _fetch_runner_engines(get, source)
+        _engines_cache = (time.monotonic(), engines)
+        return list(engines)
+
+
+def _save_engines(request: Request) -> list[str]:
+    """The engine names a provider save may use, read fresh from the runner with no cache: the
+    save decision cannot be made on a listing that answered from the TTL cache, or an engine the
+    runner dropped inside the TTL would still be accepted.
+
+    The runner is the only source: a board with no runner source has nothing to ask, so the save
+    is refused with the same 503 as the listing rather than accepted from a registry the board
+    built itself."""
+    source: RunnerSource | None = getattr(request.app.state, "runner", None)
+    if source is None or not source.url:
+        raise EngineRegistryError("runner engines: the runner URL is not set")
+    get = cast(GetFn, request.app.state.provider_get)
+    with _engines_lock:
+        return _fetch_runner_engines(get, source)
+
+
+def _on_engine_registry_error(_: Request, exc: Exception) -> JSONResponse:
+    """Starlette's handler type wants Callable[[Request, Exception], Response], so the parameter
+    stays Exception; the registration on EngineRegistryError is what routes only those failures
+    here. 503 with the stable field engine_registry_error, and the board's error envelope kept
+    so every existing reader still finds error.message. The message names the runner failure,
+    never the key."""
+    message = str(exc)
+    return JSONResponse(
+        status_code=503,
+        content={
+            "status": "failed",
+            "error": {"code": ENGINE_REGISTRY_ERROR_CODE, "message": message},
+            "code": ENGINE_REGISTRY_ERROR_CODE,
+            "status_code": 503,
+            ENGINE_REGISTRY_ERROR_FIELD: {"source": "runner", "message": message},
+        },
+    )
+
+
+def _without_engine(request: Request, fields: dict[str, Any]) -> dict[str, Any]:
+    """Validate the engine the form names, then drop it from the fields to write.
+
+    The providers row has no engine column (board.py ``_PROVIDER_FIELDS``), so the name is
+    checked and never stored. A missing or empty engine names none. An unknown name raises
+    UnknownEngineError, answered as 400 with the field named; a runner that cannot be reached,
+    or a board with no runner source at all, raises EngineRegistryError, answered as 503 with
+    the stable engine_registry_error field, and nothing is written because the check runs
+    before the store call.
+
+    shortcut: until the row gains an engine column an engine-only save has no fields left, so the
+    handler refuses it with "no fields to update"; store the engine when the column exists."""
+    engine = fields.get("engine")
+    if engine is not None and engine != "":
+        if not isinstance(engine, str):
+            raise ValueError("engine must be text")
+        engines = _save_engines(request)
+        if engine not in engines:
+            raise UnknownEngineError(
+                f"engine {engine!r} is not registered; "
+                f"registered engines: {', '.join(sorted(engines))}"
+            )
+    return {k: v for k, v in fields.items() if k != "engine"}
+
+
+def _without_cli_spec(fields: dict[str, Any]) -> dict[str, Any]:
+    """Validate the CLI specification submitted by the provider form and remove it
+    before writing the provider row.
+
+    The current board.providers schema does not persist engine or CLI-spec fields;
+    this mirrors the UI contract until those fields receive durable storage.
+    """
+    spec = {key: value for key, value in fields.items() if key in CLI_SPEC_FIELDS}
+    if spec:
+        validate_cli_spec(spec)
+    return {key: value for key, value in fields.items() if key not in CLI_SPEC_FIELDS}
+
+
 def _build_router() -> APIRouter:
     router = APIRouter(prefix="/api/board/providers", tags=["board providers"])
 
     @router.get("")
     def list_providers(request: Request) -> dict[str, Any]:
+        """The provider rows of the store. With the runner-engines flag on the engine names come
+        from the runner itself (``GET /v1/providers``), never from the store; with the flag off
+        the answer is the plain provider list as before."""
         store, secrets = _deps(request)
-        return {"providers": [_with_key_state(v, secrets) for v in store.list_providers()]}
+        providers = [_with_key_state(v, secrets) for v in store.list_providers()]
+        if not _engines_flag_on(request):
+            return {"providers": providers}
+        return {"providers": providers, "engines": _runner_engines(request)}
 
     @router.get("/import-from-env")
     def import_from_env(request: Request) -> dict[str, Any]:
@@ -473,7 +681,9 @@ def _build_router() -> APIRouter:
 
     @router.get("/templates")
     def list_templates(request: Request) -> dict[str, Any]:
-        return {"templates": load_templates()}
+        store = _store_guard(request)
+        opencode_engine_enabled = _feature_enabled(store, None, OPENCODE_ENGINE_FLAG)
+        return {"templates": available_templates(opencode_engine_enabled=opencode_engine_enabled)}
 
     @router.get("/{name}")
     def get_provider(request: Request, name: str) -> dict[str, Any]:
@@ -485,7 +695,9 @@ def _build_router() -> APIRouter:
         _require_dashboard_header(request)
         store, secrets = _deps(request)
         name = _name(body.get("name"), _PROVIDER_NAME_RE, "name")
-        fields = {k: v for k, v in body.items() if k != "name"}
+        fields = _without_cli_spec(
+            _without_engine(request, {k: v for k, v in body.items() if k != "name"})
+        )
         _check_fields(fields, PROVIDER_CHECKS, PROVIDER_NON_NULL, PROVIDER_REQUIRED)
         store.create_provider(name, fields)
         return {"provider": _with_key_state(_require(store, name), secrets)}
@@ -497,7 +709,11 @@ def _build_router() -> APIRouter:
         current = _require(store, name)
         expected = _expected(body.get("expected_version"))
         dry_run = _flag_value("dry_run", body.get("dry_run", False))
-        fields = {k: v for k, v in body.items() if k not in _CONTROL_KEYS}
+        fields = _without_cli_spec(
+            _without_engine(
+                request, {k: v for k, v in body.items() if k not in _CONTROL_KEYS}
+            )
+        )
         if not fields:
             raise ValueError("no fields to update")
         _check_fields(fields, PROVIDER_CHECKS, PROVIDER_NON_NULL)
@@ -635,4 +851,7 @@ def add_provider_routes(
     app.state.provider_post = post
     app.state.provider_get = get
     app.state.provider_env_source = env_source
+    # the engine-registry 503 beats the generic RuntimeError handler: EngineRegistryError is a
+    # RuntimeError subclass, and the handler registry matches the most specific type first
+    app.add_exception_handler(EngineRegistryError, _on_engine_registry_error)
     app.include_router(_build_router())

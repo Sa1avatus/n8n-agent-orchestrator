@@ -1,7 +1,7 @@
 {
   "features": {
     "plan_no_truncate": {
-      "enabled": false,
+      "enabled": true,
       "max_tasks": 15,
       "max_tasks_hard": 30
     },
@@ -12,24 +12,57 @@
       "max_total_tasks": 40
     },
     "run_hygiene": {
-      "enabled": false
+      "enabled": true
     },
     "event_schema_version": {
-      "enabled": false
+      "enabled": true
     },
     "think_profiles": {
-      "enabled": false
+      "enabled": true
     },
     "stats_popup": {
-      "enabled": false
+      "enabled": true
     },
     "stats_engine_sampler": {
-      "enabled": false
+      "enabled": true
     },
     "mission_dependencies": {
-      "enabled": false
+      "enabled": true
     },
     "run_mission_from_card": {
+      "enabled": true
+    },
+    "queue_container": {
+      "enabled": true
+    },
+    "cli_engine_enabled": {
+      "enabled": true
+    },
+    "opencode_engine": {
+      "enabled": true
+    },
+    "opencode_blue_icon": {
+      "enabled": true
+    },
+    "qa_agent_model_resolution": {
+      "enabled": true
+    },
+    "run_task_list_panel": {
+      "enabled": true
+    },
+    "mission_export": {
+      "enabled": true
+    },
+    "glass_modern": {
+      "enabled": false
+    },
+    "ops_tools": {
+      "enabled": false
+    },
+    "runner_engines": {
+      "enabled": false
+    },
+    "opencode_live_stream": {
       "enabled": true
     }
   },

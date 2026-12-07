@@ -350,6 +350,21 @@ class TestQueueDependencies:
         conn.set_response("SELECT depends_on", [{"depends_on": ["m2", "m3"]}])
         assert store.list_dependencies("m1") == ["m2", "m3"]
 
+    def test_list_all_dependencies_is_one_read(self, monkeypatch):
+        store, conn = _make_store(monkeypatch)
+        conn.set_response("SELECT mission_id, depends_on", [
+            {"mission_id": "m1", "depends_on": ["m2"]}, {"mission_id": "m2"},
+        ])
+        assert store.list_all_dependencies() == {"m1": ["m2"], "m2": []}
+        assert len([sql for sql, _ in conn.executed if "SELECT mission_id, depends_on" in sql]) == 1
+
+    def test_mission_status_map_joins_missions_and_live_states(self, monkeypatch):
+        store, conn = _make_store(monkeypatch)
+        conn.set_response("LEFT JOIN", [
+            {"mission_id": "m1", "status": "completed"}, {"mission_id": "m2", "status": ""},
+        ])
+        assert store.mission_status_map() == {"m1": "completed", "m2": ""}
+
     def test_row_without_depends_on_reads_empty_list(self, monkeypatch):
         """A row written before the migration has no value in the read: empty list."""
         store, conn = _make_store(monkeypatch)

@@ -17,7 +17,7 @@ let guardBody = null; // null: the move answer is the plain ok one
 let queue = [];
 globalThis.fetch = async (url, options) => {
   calls.push({ url: String(url), options: options || {} });
-  if (String(url) === "/api/board/missions") return { ok: true, status: 200, json: async () => ({ groups: {}, missions: [] }) };
+  if (String(url) === "/api/board/missions?brief=1") return { ok: true, status: 200, json: async () => ({ groups: {}, missions: [] }) };
   if (String(url) === "/api/board/queue") return { ok: true, status: 200, json: async () => ({ queue, version: "v1" }) };
   if (String(url) === "/api/board/queue/add") {
     queue = queue.concat([{ position: queue.length, mission_id: JSON.parse(options.body).mission_id, enabled: true }]);

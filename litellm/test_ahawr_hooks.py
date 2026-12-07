@@ -6,6 +6,7 @@ import asyncio
 import copy
 import sys
 import types
+from typing import Any
 
 # The hook only needs CustomLogger as a base class; stub the import so the test
 # runs where the full litellm package is unavailable.
@@ -554,6 +555,40 @@ def test_cache_trace_first_diff(tmp_path) -> None:
     assert cache_trace.record(other, None, "m")["first_diff"] == "new conversation"
 
 
+def test_cache_prompt_flag_adds_cache_fields() -> None:
+    import ahawr_hooks
+
+    hook = MidSystemMessageHook()
+    ahawr_hooks.RUNTIME_DIR = "/nonexistent"
+
+    def call(model: str, extra_body: dict[str, Any] | None = None) -> dict[str, Any]:
+        ahawr_hooks._thinking_cache = (0.0, False)
+        data: dict[str, Any] = {"model": model, "messages": [{"role": "user", "content": "work"}]}
+        if extra_body is not None:
+            data["extra_body"] = extra_body
+        return asyncio.run(hook.async_pre_call_hook(None, None, data, "completion"))
+
+    os.environ.pop("AHAWR_CACHE_PROMPT", None)
+    # flag off (default): no extra_body is added, so the request stays byte-for-byte unchanged
+    assert "extra_body" not in call("qwen3.8-27b")
+    os.environ["AHAWR_CACHE_PROMPT"] = "1"
+    try:
+        # a local model asks for the prompt cache on the fixed slot
+        assert call("qwen3.8-27b")["extra_body"] == {"cache_prompt": True, "id_slot": 0}
+        # an existing extra_body keeps its keys, the cache fields are added to it
+        merged = call("qwen3.8-27b", {"chat_template_kwargs": {"enable_thinking": False}})
+        assert merged["extra_body"] == {
+            "chat_template_kwargs": {"enable_thinking": False},
+            "cache_prompt": True,
+            "id_slot": 0,
+        }
+        # the Claude route never gets the fields
+        assert "extra_body" not in call("claude-opus-5-5")
+    finally:
+        os.environ.pop("AHAWR_CACHE_PROMPT", None)
+        ahawr_hooks.RUNTIME_DIR = os.environ.get("AHAWR_RUNTIME_DIR", "/app/runtime")
+
+
 if __name__ == "__main__":
     test_leading_system_message_is_left_alone()
     test_mid_system_message_merges_into_preceding_user_message()
@@ -574,6 +609,7 @@ if __name__ == "__main__":
     test_stable_prefix_across_simulated_sessions()
     test_flag_off_keeps_original_message()
     test_cache_trace_first_diff(__import__("pathlib").Path(__import__("tempfile").mkdtemp()))
+    test_cache_prompt_flag_adds_cache_fields()
     print("hook unit tests passed")
 
 

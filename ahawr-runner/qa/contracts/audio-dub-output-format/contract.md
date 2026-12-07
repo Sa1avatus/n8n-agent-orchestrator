@@ -1,5 +1,7 @@
 # Dub dashboard: choice of the result format
 
+Project: audio-translation
+
 > Note: the reference is the approved mockup `audio-translation/docs/ui-mockup/output-format.html`
 > (open it with `#s1` for New job and `#s2` for Queue). The built pages must match its layout, texts and states, not its pixels.
 > Language: the interface is checked in Russian; dark is the default theme.

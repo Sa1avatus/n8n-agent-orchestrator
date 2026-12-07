@@ -1,0 +1,161 @@
+{
+  "comment": "Reproduces the task-list dedup defect: the provider reports the task title only on the create event and only a status on the update event of the same task id, so four tasks arrive as eight records and a row keyed on the title would list each task twice instead of one row carrying the completed status.",
+  "events": [
+    {
+      "seq": 1,
+      "timestamp": "2026-11-27T10:00:00.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "call_01",
+            "name": "TaskCreate",
+            "input": {
+              "task_id": "task-01",
+              "title": "Examine runs.py for CLI dispatch branch and engine registration",
+              "description": "Read the run path for the dispatch branch and the registration call.",
+              "raw_status": "pending"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 2,
+      "timestamp": "2026-11-27T10:00:06.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "call_02",
+            "name": "TaskUpdate",
+            "input": {
+              "task_id": "task-01",
+              "raw_status": "completed",
+              "updated_at": 1761508806
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 3,
+      "timestamp": "2026-11-27T10:00:12.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "call_03",
+            "name": "TaskCreate",
+            "input": {
+              "task_id": "task-02",
+              "title": "Examine cli_engine_spec.py for engine registration",
+              "description": "Read the engine spec for how an engine is declared and resolved.",
+              "raw_status": "pending"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 4,
+      "timestamp": "2026-11-27T10:00:18.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "call_04",
+            "name": "TaskUpdate",
+            "input": {
+              "task_id": "task-02",
+              "raw_status": "completed",
+              "updated_at": 1761508818
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 5,
+      "timestamp": "2026-11-27T10:00:24.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "call_05",
+            "name": "TaskCreate",
+            "input": {
+              "task_id": "task-03",
+              "title": "Check engine registry and registration mechanism",
+              "description": "Read the registry for the entry a new engine writes on registration.",
+              "raw_status": "pending"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 6,
+      "timestamp": "2026-11-27T10:00:30.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "call_06",
+            "name": "TaskUpdate",
+            "input": {
+              "task_id": "task-03",
+              "raw_status": "completed",
+              "updated_at": 1761508830
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 7,
+      "timestamp": "2026-11-27T10:00:36.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "call_07",
+            "name": "TaskCreate",
+            "input": {
+              "task_id": "task-04",
+              "title": "Verify acceptance criteria against changed files",
+              "description": "Match each criterion to the file and line that satisfies it.",
+              "raw_status": "pending"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "seq": 8,
+      "timestamp": "2026-11-27T10:00:42.000Z",
+      "type": "assistant",
+      "message": {
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "call_08",
+            "name": "TaskUpdate",
+            "input": {
+              "task_id": "task-04",
+              "raw_status": "completed",
+              "updated_at": 1761508842
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

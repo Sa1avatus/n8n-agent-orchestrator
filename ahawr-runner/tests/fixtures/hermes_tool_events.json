@@ -1,0 +1,58 @@
+{
+  "purpose": "Gateway tool events for the live_entry tests: structured_events carries the tool call's arguments under each of the aliases _HERMES_TOOL_ARGS_KEYS tries, preview_only_events carries only the preview command string, one of them shaped like a task record.",
+  "structured_events": [
+    {
+      "seq": 1,
+      "event": "tool.started",
+      "tool": "TaskUpdate",
+      "arguments": {"taskId": "S1", "status": "in_progress", "assignee": "worker-1"},
+      "preview": "TaskUpdate S1 in_progress",
+      "duration": 12
+    },
+    {
+      "seq": 2,
+      "event": "tool.started",
+      "tool": "Bash",
+      "args": {"command": "ls -1"},
+      "preview": "ls -1",
+      "duration": 3
+    },
+    {
+      "seq": 3,
+      "event": "tool.started",
+      "tool": "TaskCreate",
+      "input": {"title": "close the panel task", "status": "pending"},
+      "duration": 5
+    },
+    {
+      "seq": 4,
+      "event": "tool.completed",
+      "tool": "TaskUpdate",
+      "error": false,
+      "duration": 12
+    }
+  ],
+  "preview_only_events": [
+    {
+      "seq": 1,
+      "event": "tool.started",
+      "tool": "TaskCreate",
+      "preview": "{\"title\": \"text echoed in the shell\", \"status\": \"pending\"}",
+      "duration": 4
+    },
+    {
+      "seq": 2,
+      "event": "tool.started",
+      "tool": "TaskUpdate",
+      "preview": "taskId=S1 status=completed",
+      "duration": 9
+    },
+    {
+      "seq": 3,
+      "event": "tool.completed",
+      "tool": "TaskUpdate",
+      "error": true,
+      "duration": 9
+    }
+  ]
+}

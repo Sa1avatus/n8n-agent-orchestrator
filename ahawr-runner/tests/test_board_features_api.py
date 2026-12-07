@@ -205,9 +205,9 @@ async def test_put_mission_features_unknown_mission_is_404(features_client: Asyn
 async def test_the_event_stamp_flag_reads_features_json(
     settings: Settings, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """The runner reads the event stamp flag from the board's features_json, off by default."""
+    """The runner reads the event stamp flag from the board's features_json, on by default."""
     cases = (
-        ("", False),
+        ("", True),
         ('{"event_schema_version": {"enabled": false}}', False),
         ('{"event_schema_version": {"enabled": true}}', True),
         ('{"event_schema_version": {"enabled": "yes"}}', False),

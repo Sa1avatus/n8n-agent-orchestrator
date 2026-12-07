@@ -1,0 +1,66 @@
+# Contract qa/contracts/ahawr-dashboard-opencode-blue-icon/contract.md (items C3, C4, C6). The
+# strip is the div #srcstate (dashboard.html:357), painted from the sources of GET api/runs
+# (dashboard.html:669) by sourceBadge (:646-656), one span per SOURCE_CLIENTS entry (:607-618,
+# the opencode row at :615), so the div holds five spans with data-src values ahawr-runner,
+# hermes, codex, opencode, deepseek.
+# The flag is pinned by the scenario rather than inherited: features_defaults.json:41-43 ships
+# opencode_engine enabled in this working tree, so the first step PUTs the stored features (the
+# step board_srcstate_opencode_flag_on.yaml:30-33 uses) and the probe answers engine_disabled
+# before it looks at PATH or the template (dashboard.py:739-742); the key stays in the sources
+# anyway (dashboard.py:526-527), which is why the mark still renders with the flag off.
+# With the answer engine_disabled sourceBadge emits no data-blue-ok marker (:656), appends the
+# wording of the reason key only for a non-ok state (:652-654) and takes the label from the English
+# i18n value "OpenCode: not connected" (board_i18n_en.json:58, BUNDLED_EN of board_i18n.js:690-694;
+# the ru key at board_i18n_ru.json:58 is translated, so the English text is the asserted one);
+# without guardStrings the fallback keeps the raw code (dashboard.html:651), so the span is
+# `<span class="srcicon off" data-src="opencode" role="img" aria-label="OpenCode: not connected"
+# title="OpenCode: not connected: engine disabled">` and the grey rule
+# #srcstate .srcicon.off { color: var(--src-off); } (dashboard.html:136; --src-off #9aa1ad in
+# the light theme at :58, #6f7787 in the dark theme at :74) is the one that colours it.
+# shortcut: EXPECTATIONS (qa_runner.py:43-53) has no attribute or class check and text_visible
+# reads text, not attributes (qa_runner.py:792-795), so data-src="opencode", the aria-label and
+# the reason wording in the title cannot be asserted here: the raw-code fallback span is pinned
+# byte for byte by tests/board_srcstate_opencode.test.js:123-140, the translated title by :141-163,
+# and the marker count for the off state by :104-105.
+# upgrade when qa_runner reads an attribute, the same limit as
+# board_srcstate_opencode_flag_off.yaml:13-18.
+name: the dashboard srcstate keeps the OpenCode mark grey with engine_disabled when the flag is off
+tags: [ui]
+preconditions:
+  fixture: empty
+target: dashboard
+steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"opencode_engine": {"enabled": false}}'
+  - open: /
+    expect:
+      text_visible: ["AHAWR", "Select a run.", "No runs yet."]
+      request_2xx: [/api/runs]
+      no_horizontal_scroll: true
+      no_console_error: true
+  # the extract raises when a path segment is missing (qa_runner.py:762-764): the probe answer is
+  # in the sources of api/runs whatever the flag says, so #srcstate has a span for it.
+  - api_get:
+      path: /api/runs
+      extract: sources.opencode
+    expect:
+      no_console_error: true
+  # one click on the theme button cycles auto to light (dashboard.html:407-412), which repaints
+  # the strip with the dark --src-off value (dashboard.html:74) and changes no markup.
+  - click: "Theme: Auto"
+    expect:
+      text_visible: ["Theme: Light", "AHAWR"]
+      request_2xx: [/api/runs]
+      no_console_error: true
+  # the header search (aria-label "Search run events", dashboard.html:359) asks api/search
+  # (dashboard.html:703, dashboard.py:547) against the same sources (dashboard.py:588): with the
+  # empty fixture nothing matches and no error is logged, so the grey mark is not the cause.
+  - type:
+      into: "Search run events"
+      text: engine_disabled
+    expect:
+      text_visible: ["AHAWR", "Select a run."]
+      request_2xx: [/api/search]
+      no_console_error: true

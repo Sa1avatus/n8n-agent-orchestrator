@@ -11,6 +11,41 @@ projects:
       - name: mypy
         command: mypy src
     baseline: qa/baselines/ahawr-runner.json
+    # No ui block on purpose: the UI under test is the QA stack dashboard, started by the stack
+    # itself (qa_stack.py:266 _spawn_dashboard) and reached with target: dashboard. A ui block
+    # would start a second dashboard through qa_app.py (app_up raises "has no ui block" without
+    # one), disconnected from the stack the api_put/api_get steps of these scenarios talk to.
+    # An app handle reaches only scenarios under a profile scenarios_dir (qa_worker.py:397,418-424);
+    # the scenarios of the shared qa/scenarios folder run with no app handle (qa.py:407-413).
+    # The runner-owned engine registry QA artifacts this profile points at: the contract folder
+    # qa/contracts/runner-owned-engine-registry, which load_contract finds by the mission id as the
+    # folder name (qa_contract.py:159-166), and the five scenario files of the shared qa/scenarios
+    # folder (qa_runner.py:89 SCENARIO_DIR), one per file:
+    #   runner-owned-engine-registry-engine-select-list.yaml
+    #   runner-owned-engine-registry-open-provider-screen.yaml
+    #   runner-owned-engine-registry-runner-unavailable.yaml
+    #   runner-owned-engine-registry-save-and-reopen.yaml
+    #   runner-owned-engine-registry-template-apply.yaml
+    # The run task-list panel artifacts the same profile points at: the contract folder
+    # qa/contracts/ahawr-run-task-list-panel and these five files of the shared qa/scenarios folder:
+    #   run_task_list_button.yaml
+    #   run_task_list_close.yaml
+    #   run_task_list_states.yaml
+    #   run_task_list_live_update.yaml
+    #   run_task_list_responsive.yaml
+    # The mission export UI artifacts this profile points at: the contract folder
+    # qa/contracts/ahawr-tasklist-session-export-complete-v2 and these five files of the shared
+    # qa/scenarios folder, one scenario per browser-checkable criterion (the fifth adds the
+    # run-toolbar "Full Mission Export" action):
+    #   mission-export.yaml
+    #   mission-export-click.yaml
+    #   mission-export-labels.yaml
+    #   mission-export-console.yaml
+    #   mission-export-toolbar.yaml
+    # They keep target: dashboard: qa_runner.py:482-484 blocks a target-app scenario with no handle
+    # ("target app: no app handle was given"); the shared-folder rule is the same qa.py:407-413.
+    # The nightly/ui layers pick this profile by working_directory (qa.py:209 load_profiles,
+    # qa_worker.py:366-383) and start an app only when the profile has a ui block, so none here.
 
   - name: mi-find-tracker
     working_directory: /d/ClaudeProjects/mi-find-tracker
@@ -47,3 +82,86 @@ projects:
       health_path: /health
       ready_timeout_seconds: 30
       scenarios_dir: mi-find-tracker
+
+  - name: audio-translation
+    working_directory: /d/ClaudeProjects/audio-translation
+    regression:
+      # Mirrored from audio-translation/qa/profile.yaml: the dashboard tests, the JS UI
+      # tests, the linter and the strict mypy of the dashboard package only. The one-package
+      # form is the one docs/dashboard-design.md records as working; a run over all three
+      # services fails on "Duplicate module named 'app'".
+      # shortcut: tests/test_qa_profile.py needs the 'qa' extra (pyyaml); the bare python on
+      # PATH here has pytest but no pyyaml. Upgrade to the project venv when it is staged.
+      - name: dashboard-tests
+        # a folded scalar: one command, written over several lines
+        command: >-
+          python -m pytest
+          tests/test_dashboard_static_assets.py
+          tests/test_dashboard_demo.py
+          tests/test_qa_profile.py
+          -q --no-cov
+      - name: ui-tests
+        command: node --test tests/ui/*.test.js
+      - name: lint
+        command: ruff check .
+      - name: type-check
+        command: mypy --strict services/dub-dashboard/app
+    # shortcut: qa/baselines/audio-translation.json does not exist yet; the regression layer
+    # has no baseline to compare against until `python -m ahawr_runner qa baseline audio-translation` is run
+    baseline: qa/baselines/audio-translation.json
+    ui:
+      # The local dashboard demo: scripts/run_dashboard_demo.py starts uvicorn on 127.0.0.1
+      # with a throwaway registry, so DASHBOARD_DEMO_DB_PATH points the demo SQLite file at the
+      # runner's own {data_dir} and a QA run never touches the project registry.
+      start_command: ["python", "scripts/run_dashboard_demo.py"]
+      env:
+        DASHBOARD_DEMO: "1"
+        DASHBOARD_DEMO_DB_PATH: "{data_dir}/demo.sqlite3"
+        DUB_DASHBOARD_PORT: "{port}"
+      port_env: DUB_DASHBOARD_PORT
+      health_path: /healthz
+      ready_timeout_seconds: 30
+      # shortcut: the scenario files of the project are not staged under
+      # qa/scenarios/audio-translation yet (one scenario per yaml file, as parse_scenario
+      # wants); the ui layer for this project names the directory until they are copied.
+      scenarios_dir: audio-translation
+
+  - name: ahawr-runner-api
+    working_directory: /d/n8n/ahawr-runner
+    regression:
+      # CLAUDE.md "Checks" block, verbatim: the whole suite with the coverage gate off, the
+      # node tests, then the linter and the type checker over the whole tree.
+      - name: pytest
+        command: python -m pytest -q --no-cov
+      - name: node
+        command: node --test tests/*.test.js
+      - name: ruff
+        command: python -m ruff check src tests
+      - name: mypy
+        command: python -m mypy src
+    baseline: qa/baselines/ahawr-runner.json
+    ui:
+      # The runner API process: __main__.py:18 "uvicorn.run(create_app(), host=args.host,
+      # port=args.port, log_level="info")", with --host/--port defaulting at __main__.py:10-11.
+      # qa_app.py:73 substitutes {port} into each argv item, so the app answers on the port
+      # qa_app found free. PYTHONPATH=src keeps the package importable from the working
+      # directory, the same way as the mi-find-tracker entry above.
+      start_command: ["python", "-m", "ahawr_runner", "--host", "127.0.0.1", "--port", "{port}"]
+      # No network, docker or GPU is needed to start it: {data_dir} is the throwaway data dir
+      # qa_app.py:71-72 makes under the system temp dir, so the run stores of api.py:522-526
+      # never touch the live container's /data (config.py:966 CLAUDE_RUNNER_DATA_DIR default).
+      # settings.api_key defaults to "" (config.py:971), so api.py:572 asks for no token.
+      env:
+        PYTHONPATH: src
+        CLAUDE_RUNNER_DATA_DIR: "{data_dir}"
+      # shortcut: the runner reads its port from --port (__main__.py:11), not from an
+      # environment variable, and qa_app.py:136 always sets this key; the name is only what
+      # qa_app uses to hand the free port over. Upgrade when the runner reads a port env var.
+      port_env: RUNNER_PORT
+      # api.py:610 "@app.get("/health")" answers {"status": "ok", ...} with no auth dependency.
+      health_path: /health
+      ready_timeout_seconds: 30
+      # shortcut: "." is qa/scenarios itself (qa_runner.py:89 SCENARIO_DIR is the base of the
+      # relative scenarios_dir), the shared folder the runner scenarios already live in; the
+      # scenarios there are target: dashboard (qa_runner.py:470-480 starts the QA stack for them).
+      scenarios_dir: "."

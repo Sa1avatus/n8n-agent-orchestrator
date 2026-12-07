@@ -33,6 +33,9 @@ COMPACTION_MAX_TOKENS = 3000
 # binary strings `YTt` / `qSo`). "Additional Instructions:" is NOT used — it appears in
 # other contexts as well.
 COMPACTION_MARKER = "CRITICAL: Respond with TEXT ONLY"
+# The prompt-cache slot the patched prod llama-server keys its transactional cache on: the
+# operator probes (alt_cache_test.py, profile_prefill.sh) send the same pair, slot 0.
+CACHE_PROMPT_SLOT = 0
 
 
 def _blocks(content: Any) -> list[dict[str, Any]]:
@@ -293,6 +296,16 @@ class MidSystemMessageHook(CustomLogger):
             # Flag AHAWR_DROP_HISTORY_THINKING=1 (default 0): do not carry earlier steps' thinking in the context.
             if os.environ.get("AHAWR_DROP_HISTORY_THINKING", "0") == "1" and isinstance(data.get("messages"), list):
                 data["messages"], _ = drop_history_thinking(data["messages"])
+            # Flag AHAWR_CACHE_PROMPT=1 (default 0): ask llama-server for its prompt cache
+            # on the fixed slot, the pair the operator probes send (alt_cache_test.py,
+            # profile_prefill.sh). An unpatched llama.cpp ignores unknown fields, so the
+            # flag is a no-op there; the Hermes route only, inside the non-claude gate.
+            if os.environ.get("AHAWR_CACHE_PROMPT", "0") == "1":
+                extra = data.get("extra_body")
+                extra = dict(extra) if isinstance(extra, dict) else {}
+                extra.setdefault("cache_prompt", True)
+                extra.setdefault("id_slot", CACHE_PROMPT_SLOT)
+                data["extra_body"] = extra
             # Flag AHAWR_CACHE_TRACE=1 (default 0): log where this request stops matching the previous one (cache_trace.py).
             if os.environ.get("AHAWR_CACHE_TRACE", "0") == "1" and isinstance(data.get("messages"), list):
                 from cache_trace import record

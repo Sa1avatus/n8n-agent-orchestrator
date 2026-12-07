@@ -4,7 +4,7 @@
 flag columns for the adaptive split (`adaptive_split`, `plan_no_truncate`, `run_hygiene`) with one JSON setting,
 the same way `roles_json` replaces the model columns (see `roles-config.md`).
 
-Status: implemented. Defaults and minimums are in one file, `ahawr-runner/src/ahawr_runner/features_defaults.json`
+Status: implemented (the flag table below was brought up to date for 1.5.000). Defaults and minimums are in one file, `ahawr-runner/src/ahawr_runner/features_defaults.json`
 ("One source of defaults" below); the pure core (`board_features.js`, `features_config.py`), the patches and the
 board section are written by the features-config mission and read that file instead of keeping copies.
 
@@ -47,19 +47,39 @@ imports. Defaults stay off — the operator turns a feature on in `features_json
 
 | Feature | Key | Default | Minimum | Flattened constant |
 |---|---|---|---|---|
-| `plan_no_truncate` | `enabled` | off (`false`) | boolean | `plan_no_truncate` |
+| `plan_no_truncate` | `enabled` | on (`true`) | boolean | `plan_no_truncate` |
 | `plan_no_truncate` | `max_tasks` | 15 | 1 | `max_tasks` |
 | `plan_no_truncate` | `max_tasks_hard` | 30 | 1 | `max_tasks_hard` |
-| `adaptive_split` | `enabled` | off (`false`) | boolean | `adaptive_split` |
+| `adaptive_split` | `enabled` | on (`true`) | boolean | `adaptive_split` |
 | `adaptive_split` | `split_steps` | 150 | 1 | `split_steps` |
 | `adaptive_split` | `max_splits` | 6 | 0 | `max_splits` |
 | `adaptive_split` | `max_total_tasks` | 40 | 1 | `max_total_tasks` |
-| `run_hygiene` | `enabled` | off (`false`) | boolean | `run_hygiene` |
-| `event_schema_version` | `enabled` | off (`false`) | boolean | — |
-| `think_profiles` | `enabled` | off (`false`) | boolean | — |
-| `stats_popup` | `enabled` | off (`false`) | boolean | — |
-| `stats_engine_sampler` | `enabled` | off (`false`) | boolean | — |
-| `mission_dependencies` | `enabled` | off (`false`) | boolean | — |
+| `run_hygiene` | `enabled` | on (`true`) | boolean | `run_hygiene` |
+| `event_schema_version` | `enabled` | on (`true`) | boolean | — |
+| `think_profiles` | `enabled` | on (`true`) | boolean | — |
+| `stats_popup` | `enabled` | on (`true`) | boolean | — |
+| `stats_engine_sampler` | `enabled` | on (`true`) | boolean | — |
+| `mission_dependencies` | `enabled` | on (`true`) | boolean | — |
+| `run_mission_from_card` | `enabled` | on (`true`) | boolean | — |
+| `queue_container` | `enabled` | on (`true`) | boolean | — |
+| `cli_engine_enabled` | `enabled` | on (`true`) | boolean | — |
+| `opencode_engine` | `enabled` | on (`true`) | boolean | — |
+| `opencode_blue_icon` | `enabled` | on (`true`) | boolean | — |
+| `opencode_live_stream` | `enabled` | on (`true`) | boolean | — |
+| `qa_agent_model_resolution` | `enabled` | on (`true`) | boolean | — |
+| `run_task_list_panel` | `enabled` | on (`true`) | boolean | — |
+| `mission_export` | `enabled` | on (`true`) | boolean | — |
+| `glass_modern` | `enabled` | off (`false`) | boolean | — |
+| `ops_tools` | `enabled` | off (`false`) | boolean | — |
+| `runner_engines` | `enabled` | off (`false`) | boolean | — |
+
+**Defaults on the operator's installation (2026-12-06).** Until 1.5.000 every new function shipped off. The
+operator turned the flags marked "on" above on in `features_defaults.json` to run them, and 1.5.000 ships the
+file as it is: the pinned tests (`tests/test_features_config.py` `ON_BY_DEFAULT`, `tests/features_cases.json`,
+`tests/fixtures/features_pinned.json`, `board_features_pinned.json`, `features_constants_pinned.txt`) follow
+it. A fresh installation that wants the old behaviour sets `{"<flag>": {"enabled": false}}` in `features_json`.
+`glass_modern`, `ops_tools` and `runner_engines` stay off. The flatten constants follow: with empty columns
+`plan_no_truncate` and `run_hygiene` flatten to `1`, next to `adaptive_split` `1`.
 
 `run_hygiene`, `event_schema_version`, `think_profiles`, `stats_popup`, `stats_engine_sampler` and
 `mission_dependencies` have no parameters, so `param_minimums` has no entry for them. `event_schema_version`

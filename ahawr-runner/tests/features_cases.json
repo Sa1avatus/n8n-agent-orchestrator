@@ -1,14 +1,14 @@
 {
   "description": "Shared cases for board_features.js. parseFeatures(features_json, mission_features_json) returns {features, errors}; flatten(features) returns the legacy constants.",
   "legacy_constants": {
-    "plan_no_truncate": 0,
+    "plan_no_truncate": 1,
     "max_tasks": 15,
     "max_tasks_hard": 30,
     "adaptive_split": 1,
     "split_steps": 150,
     "max_splits": 6,
     "max_total_tasks": 40,
-    "run_hygiene": 0
+    "run_hygiene": 1
   },
   "parse": [
     {

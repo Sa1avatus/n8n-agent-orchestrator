@@ -1,0 +1,41 @@
+# ahawr-queue: the queue service behind the queue_container flag (docs/queue-container.md).
+# It serves no run API: one process, the board agent, which starts queue_ctl as its own child (T017E).
+FROM node:22-bookworm-slim
+
+# node ships with the base image and is kept only because queue_ctl/patching.py syntax-checks the
+# jsCode of every Code node with `node --check`; nothing else in the service uses it.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       python3 python3-venv ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Same venv build as ahawr-runner/Dockerfile (uv, Python 3.12), without the [dev] extras and without
+# Claude Code, Codex or Hermes: the queue service imports queue_ctl and board_agent only.
+WORKDIR /opt/ahawr-runner
+COPY pyproject.toml ./
+COPY src ./src
+ENV UV_PYTHON_INSTALL_DIR=/opt/python
+RUN python3 -m venv /tmp/uvvenv \
+    && /tmp/uvvenv/bin/pip install --no-cache-dir uv \
+    && /tmp/uvvenv/bin/uv venv --seed --python 3.12 /opt/ahawr-runner/venv \
+    && /opt/ahawr-runner/venv/bin/pip install --no-cache-dir . \
+    && rm -rf /tmp/uvvenv
+
+# Fixed uid (uid 1000 belongs to the base image's node user): the service runs as this user, never as root.
+# /state is the queue-state volume (queue log, mission counters); /ops and the service secrets are
+# mounted and injected by compose at run time. No container CLI is installed here on purpose.
+ARG QUEUE_UID=1001
+RUN groupadd -g "${QUEUE_UID}" queue \
+    && useradd -u "${QUEUE_UID}" -g queue -m queue \
+    && mkdir -p /state \
+    && chown -R queue:queue /state
+
+ENV PATH="/opt/ahawr-runner/venv/bin:${PATH}" \
+    PYTHONUNBUFFERED=1
+
+USER queue
+# board_agent supervises queue_ctl through QueueChild (board_agent/commands.py): the entrypoint starts
+# the agent only, so queue_ctl is never started separately and two controllers never run at once.
+# With QUEUE_FEATURES_JSON (set by the service, not here) queue_container OFF, the process logs one
+# line and exits 0 before any database or network call.
+ENTRYPOINT ["python3", "-m", "ahawr_runner.board_agent"]

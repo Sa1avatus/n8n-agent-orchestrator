@@ -73,7 +73,7 @@ async function fetchJson(url) {
 async function loadBoardData() {
   return Object.assign(
     {},
-    await fetchJson("/api/board/missions"),
+    await fetchJson("/api/board/missions?brief=1"),
     await fetchJson("/api/board/queue"),
   );
 }
@@ -315,6 +315,9 @@ async function applyMove(missionId, targetId, side) {
     && queue.every((e, i) => e.mission_id === newQueue[i].mission_id);
   if (sameOrder) return;
   const pos = newQueue.findIndex((e) => e.mission_id === missionId);
+  // the card moves at once; the server answer and the reload below only confirm it (a refusal
+  // reloads the real order)
+  showMoveAtOnce(newQueue);
   try {
     await postMoveQueue(missionId, pos);
   } catch (e) {
@@ -336,7 +339,30 @@ async function applyMove(missionId, targetId, side) {
 // Put a not-completed mission back in the queue: enable it with the retry flag (add it when the
 // queue table has no row), then move it to the drop slot, or behind the last waiting mission when
 // the drop was on the column and not on a card.
+// The card of a not-completed or stopped mission shows in the queued column at once: the queue
+// row and the group are changed in the data the views draw from; the loads below only confirm it
+// (a refusal reloads the real state in refreshBoard).
+function showRequeueAtOnce(missionId, targetId, side) {
+  const data = DndState.data;
+  if (!data) return;
+  const groups = data.groups || {};
+  const queue = data.queue || [];
+  const row = queue.find((e) => e.mission_id === missionId)
+    || { mission_id: missionId, enabled: true, retry_failed: true };
+  const rest = queue.filter((e) => e.mission_id !== missionId);
+  const at = targetId ? rest.findIndex((e) => e.mission_id === targetId) : -1;
+  const place = at < 0 ? rest.length : at + (side === "after" ? 1 : 0);
+  const without = (ids) => (ids || []).filter((id) => id !== missionId);
+  const moved = rest.slice(0, place).concat([Object.assign({}, row, { enabled: true })], rest.slice(place));
+  showMoveAtOnce(moved, {
+    not_completed: without(groups.not_completed),
+    stopped: without(groups.stopped),
+    queued: without(groups.queued).concat([missionId]),
+  });
+}
+
 async function requeueMission(missionId, targetId, side) {
+  showRequeueAtOnce(missionId, targetId, side);
   try {
     const data = await loadBoardData();
     const known = (data.queue || []).some((e) => e.mission_id === missionId);
@@ -376,6 +402,15 @@ async function requeueMission(missionId, targetId, side) {
 
 // Re-render the DOM from the server: BoardQueue() (board_queue.js) refetches
 // and writes #boardqueue; then adopt the fresh data and re-attach.
+// Show a new queue order before the server has answered: the views redraw from DndState.data.
+function showMoveAtOnce(newQueue, newGroups) {
+  DndState.data = Object.assign({}, DndState.data, { queue: newQueue });
+  if (newGroups) DndState.data.groups = Object.assign({}, DndState.data.groups, newGroups);
+  if (typeof document !== "undefined" && document.dispatchEvent && typeof CustomEvent === "function") {
+    document.dispatchEvent(new CustomEvent("board:refresh"));
+  }
+}
+
 async function refreshBoard() {
   try {
     DndState.data = await loadBoardData();
@@ -494,6 +529,7 @@ const BoardDnd = {
   attachDnd,
   applyMove,
   requeueMission,
+  showRequeueAtOnce,
   ensureQueued,
   moveByStep,
   moveInData,

@@ -1,0 +1,86 @@
+# Contract qa/contracts/ahawr-unified-dashboard-tasklist-export-implementation-v1/contract.md
+# section "Export button" (C14-C16). Reference image: NOT RUN — no png captured; the capture
+# must save export-button-reference.png, and every viewport below names its own png.
+# C14: the run head anchors read api/runs/<run id>/export and api/sessions/<session key>/export
+# (dashboard.html:1389-1390), mounted at dashboard.py:659 and dashboard.py:666; both mission
+# buttons send api/board/missions/<mission id>/export (dashboard.html:1201) and read back
+# body.mission_root (dashboard.html:1210), the same route the QA stack mounts at
+# board_api.py:2284 (GET) and board_api.py:2306 (POST).
+# C15: the route answers 2xx only while the mission_export flag is on — the gate at
+# board_api.py:2297 raises the flag-off answer, the flag name is board_api.py:125 and
+# features_defaults.json:53 ships it enabled, so a fresh QA stack answers 200 on m01.
+# shortcut: the QA stack selects no run (qa/fixtures/default.json stages missions, live-states,
+# events and provider profiles only: no run record), so renderHead never paints the export span
+# (dashboard.html:1389-1391)
+# or the toolbar button (dashboard.html:1117): neither button can be clicked here, and the
+# labels stay pinned by tests/test_dashboard_run_export.py. Upgrade when the QA stack can
+# stage a run with a head.
+# shortcut: EXPECTATIONS (qa_runner.py:43-54) has no attribute or size check, so C16's "at
+# least 44px touch size" (dashboard.html:326) cannot be pinned from a scenario; upgrade when
+# the runner gains an attribute expectation.
+name: the mission export route answers 2xx on the QA stack and the page holds no export markup with no run selected
+tags: [ui]
+preconditions:
+  fixture: default
+target: dashboard
+steps:
+  # C14 pins the desktop viewport 1280x800; both values sit inside qa_runner.py:73-74.
+  - viewport:
+      width: 1280
+      height: 800
+  # Reference image: NOT RUN — no png captured; the capture must save
+  # export-button-1280x800-reference.png.
+  - open: "/"
+    expect:
+      text_visible: ["AHAWR", "Select a run.", "Runs", "Missions", "Providers"]
+      # the shell fetches its run list (dashboard.html:856) and the guard strip
+      # (dashboard.html:1777) on every load.
+      request_2xx: ["/api/runs", "/api/guards"]
+      # C14/C15: the export span and both mission buttons are painted only for a selected run
+      # (renderHead dashboard.html:1389-1391, the toolbar in select() dashboard.html:1117), so
+      # the empty page carries no export markup at all.
+      text_absent: ["Export this run", "Export full mission", "Full Mission Export"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # C15 on this stack: navigating the page to the document route records the answer through
+  # _record_response (qa_runner.py:649) and _is_2xx matches the path (qa_runner.py:871-872).
+  - open: "/api/board/missions/m01/export"
+    expect:
+      request_2xx: ["/api/board/missions/m01/export"]
+      text_visible: ["mission_root", "Parser rewrite"]
+      no_console_error: true
+  # back to the shell, so the viewport checks below run on the dashboard page
+  - open: "/"
+    expect:
+      request_2xx: ["/api/runs"]
+      no_console_error: true
+  # C16: html.view-mobile (dashboard.html:36, the View button dashboard.html:445) stacks the
+  # export block at the narrow widths (dashboard.html:324) and sizes its anchors 44px
+  # (dashboard.html:326).
+  # Reference image: NOT RUN — no png captured; the capture must save
+  # export-button-1100x800-reference.png.
+  - viewport:
+      width: 1100
+      height: 800
+    expect:
+      text_visible: ["AHAWR", "Runs", "Missions", "Providers"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # Reference image: NOT RUN — no png captured; the capture must save
+  # export-button-760x900-reference.png.
+  - viewport:
+      width: 760
+      height: 900
+    expect:
+      text_visible: ["AHAWR", "Runs", "Missions", "Providers"]
+      no_console_error: true
+      no_horizontal_scroll: true
+  # Reference image: NOT RUN — no png captured; the capture must save
+  # export-button-520x900-reference.png.
+  - viewport:
+      width: 520
+      height: 900
+    expect:
+      text_visible: ["AHAWR", "Runs", "Missions", "Providers"]
+      no_console_error: true
+      no_horizontal_scroll: true
