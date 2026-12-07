@@ -202,6 +202,8 @@ services:
       - CLAUDE_RUNNER_HERMES_GATEWAY=${AHAWR_HERMES_GATEWAY:-1}
       - CLAUDE_RUNNER_HERMES_GATEWAY_KEY=${AHAWR_HERMES_GATEWAY_KEY:-}
       - CLAUDE_RUNNER_HERMES_GATEWAY_URL=http://127.0.0.1:8642
+      # the runner reads the providers and their models the dashboard stores in the board database
+      - DASHBOARD_BOARD_PG_DSN=${DASHBOARD_BOARD_PG_DSN:-postgresql://n8n:${N8N_PG_PASSWORD}@ahawr-postgres:5432/n8n?options=-csearch_path%3Dboard,public}
       # a Hermes-engine provider carries its own model endpoint: its name is what Hermes gets as `provider`
       - CLAUDE_RUNNER_PROVIDER_HERMESSTRATA__ENGINE=${AHAWR_HERMES_ENGINE:-hermes}
       - CLAUDE_RUNNER_PROVIDER_HERMESSTRATA__HERMES_BASE_URL_VAR=CLAUDE_RUNNER_HERMES_GATEWAY_URL

@@ -42,7 +42,7 @@ from .cli_engine import CLI_ENGINE_FLAG, CLI_ENGINE_NAME
 from .config import DEFAULT_ENGINE, ROLES, ProviderProfile, Settings, map_host_path
 from .context_probe import probe_context, resume_compact_threshold, window_env
 from .engine_contract import UnknownEngineError, engine_for
-from .events import EventLog
+from .events import EventLog, usage_from_steps
 from .features_config import parse_features
 from .git_snapshot import take_snapshot
 from .handoff import session_digest
@@ -1085,6 +1085,11 @@ class RunManager:
                 "Run was interrupted by a ahawr-runner shutdown; resume the session to continue."
             )
         details = outcome.details
+        # Claude Code reports its totals itself; the other engines only per step
+        if not details.get("usage"):
+            usage = usage_from_steps(self.events.read(run_id)[0])
+            if usage:
+                details["usage"] = usage
         record = self.store.get_run(run_id) or {}
         claude_session = str(record.get("claude_session_id") or "")
         previous = self.store.session_cost_before(claude_session, run_id)

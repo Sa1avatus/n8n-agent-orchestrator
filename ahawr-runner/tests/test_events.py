@@ -106,3 +106,20 @@ def test_read_accepts_events_without_the_stamp(
     assert entries == [{"seq": 1, "t": 2.0, "kind": "text", "text": "all good"}]
     assert entries[0].get("schema_version", 0) == 0
     assert "invalid run event" not in caplog.text
+
+
+def test_usage_from_steps_sums_the_steps_under_the_claude_code_keys() -> None:
+    from ahawr_runner.events import usage_from_steps
+
+    steps = [
+        {"kind": "step", "input_tokens": 10, "output_tokens": 5, "cache_read_tokens": 100},
+        {"kind": "step", "input_tokens": 20, "output_tokens": 7, "cache_write_tokens": 3},
+        {"kind": "text", "text": "x"},
+    ]
+    assert usage_from_steps(steps) == {
+        "input_tokens": 30,
+        "output_tokens": 12,
+        "cache_read_input_tokens": 100,
+        "cache_creation_input_tokens": 3,
+    }
+    assert usage_from_steps([]) == {}
