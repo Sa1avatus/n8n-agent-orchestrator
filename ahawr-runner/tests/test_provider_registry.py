@@ -42,6 +42,7 @@ from ahawr_runner.engine_contract import (
     require_registered_engine,
 )
 from ahawr_runner.engine_events import OTHER
+from ahawr_runner.engine_route import CHATGPT_ACCOUNT_URL
 from ahawr_runner.events import EVENT_SCHEMA_VERSION
 from ahawr_runner.features_config import FEATURE_DEFAULTS
 from ahawr_runner.provider_api_types import TEMPLATES_PATH, load_templates
@@ -1086,3 +1087,9 @@ def test_the_existing_event_consumers_parse_the_event_schema_unchanged() -> None
     before_shape = [(row.task_id, row.status, row.raw_status) for row in before]
     after_shape = [(row.task_id, row.status, row.raw_status) for row in after]
     assert before_shape and before_shape == after_shape, f"{before_shape} != {after_shape}"
+
+
+def test_a_chatgpt_account_row_is_a_codex_login_not_a_server() -> None:
+    row = db_row("codex", base_url=CHATGPT_ACCOUNT_URL, api_type="openai-responses")
+    profile = _profile_from_row(row, None)
+    assert (profile.engine, profile.codex_auth, profile.env) == ("codex", "chatgpt", {})

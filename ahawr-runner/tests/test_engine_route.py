@@ -106,3 +106,10 @@ def test_a_route_is_priced_as_its_server_unless_it_has_its_own_price() -> None:
     assert flat_price_profile(profiles, "strata@codex") == "haiku"
     assert flat_price_profile(profiles, "openrouter@claude") is None
     assert flat_price_profile(profiles, "@codex") is None
+
+
+def test_a_stored_chatgpt_account_runs_codex_only() -> None:
+    account = ProviderProfile(name="CODEX", engine="codex", codex_auth="chatgpt")
+    assert routed_profile("codex@codex", lambda name: account, hermes_enabled=False) is account
+    with pytest.raises(RouteError, match="ChatGPT account"):
+        routed_profile("codex@claude", lambda name: account, hermes_enabled=False)

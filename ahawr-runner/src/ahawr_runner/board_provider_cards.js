@@ -8,6 +8,16 @@
 
 const ICON_MAX_KB = 128; // provider_icons.py: ICON_MAX_BYTES
 const ICON_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+// a tile with a sign-in is titled by its engine; the provider keeps its own name in settings
+const ENGINE_TITLES = { claude: "claudecode" };
+// the provider record that holds the settings of an engine's own account (engine_route.CHATGPT_ACCOUNT_URL)
+const ACCOUNT_PROVIDERS = {
+  codex: { name: "codex", label: "ChatGPT account", api_type: "openai-responses", base_url: "https://chatgpt.com/backend-api/codex" },
+};
+
+function isAccount(provider) {
+  return Boolean(provider) && Object.values(ACCOUNT_PROVIDERS).some((a) => a.base_url === provider.base_url);
+}
 
 function svg(color, body) {
   return "data:image/svg+xml," + encodeURIComponent(
@@ -72,8 +82,8 @@ function engineOf(provider) {
   return mark === "openai" ? "codex" : "";
 }
 
-function tileHead(provider, pill, el) {
-  const parts = [iconNode(provider, el), el("span", { className: "mono bvprov-tilename", textContent: provider.name }, [])];
+function tileHead(provider, pill, el, title) {
+  const parts = [iconNode(provider, el), el("span", { className: "mono bvprov-tilename", textContent: title || provider.name }, [])];
   if (pill) parts.push(pill);
   return el("div", { className: "bvprov-tilehead" }, parts);
 }
@@ -82,7 +92,7 @@ function providerTile(provider, slot, deps) {
   const { L, el } = deps;
   const off = !provider.enabled;
   const pill = el("span", { className: "bvprov-pill" + (off ? " off" : ""), textContent: off ? L("prov.off", "off") : L("prov.on", "enabled") }, []);
-  const parts = [tileHead(provider, pill, el)];
+  const parts = [tileHead(provider, pill, el, slot && ENGINE_TITLES[engineOf(provider)])];
   const key = provider.key_state.has_key ? L("prov.key_short", "key set") : L("prov.key_no", "no key");
   // a signed-in subscription needs no key: "no key" would read as a fault there
   if (provider.key_state.has_key || !slot) parts.push(el("small", { textContent: key }, []));
@@ -93,19 +103,29 @@ function providerTile(provider, slot, deps) {
   return el("article", { className: "bvprov-tile glass" }, parts);
 }
 
-/* deps: L, el, providers, slots (engine -> sign-in node), open(name), add(). */
+/* deps: L, el, providers, slots (engine -> sign-in node), open(name), add(), setup(account). */
 function grid(deps) {
   const { L, el } = deps;
   const free = { ...deps.slots };
-  const tiles = deps.providers.map((provider) => {
+  const signIn = []; // sign-in tiles come first: providers with one, then engines without a provider
+  const keyed = [];
+  for (const provider of deps.providers) {
     const engine = engineOf(provider);
     const slot = free[engine];
     delete free[engine];
-    return providerTile(provider, slot, deps);
-  });
-  for (const [engine, slot] of Object.entries(free)) {
-    tiles.push(el("article", { className: "bvprov-tile glass" }, [tileHead({ name: engine }, null, el), slot]));
+    (slot ? signIn : keyed).push(providerTile(provider, slot, deps));
   }
+  for (const [engine, slot] of Object.entries(free)) {
+    const parts = [tileHead({ name: engine }, null, el, ENGINE_TITLES[engine]), slot];
+    const account = ACCOUNT_PROVIDERS[engine];
+    if (account) { // no record yet: Settings makes it and opens it
+      const settings = el("button", { type: "button", className: "bvprov-settings", textContent: L("prov.cards.settings", "Settings") }, []);
+      settings.addEventListener("click", () => deps.setup({ ...account }));
+      parts.push(settings);
+    }
+    signIn.push(el("article", { className: "bvprov-tile glass" }, parts));
+  }
+  const tiles = [...signIn, ...keyed];
   const add = el("button", { type: "button", className: "bvprov-tile bvprov-add", textContent: "+ " + L("prov.form.new", "New provider") }, []);
   add.addEventListener("click", () => deps.add());
   return el("div", { className: "bvprov-tiles" }, [...tiles, add]);
@@ -175,7 +195,7 @@ function iconField(provider, ui) {
   return { node: ui.el("div", { className: "bvprov-iconfield wide" }, parts), saveNew };
 }
 
-const BoardProviderCards = { BRAND_PATHS, grid, iconField, iconNode, markOf, engineOf, iconProblem };
+const BoardProviderCards = { ACCOUNT_PROVIDERS, BRAND_PATHS, isAccount, grid, iconField, iconNode, markOf, engineOf, iconProblem };
 if (typeof module !== "undefined" && module.exports) {
   module.exports = BoardProviderCards;
 } else {

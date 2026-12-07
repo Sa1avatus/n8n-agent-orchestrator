@@ -26,13 +26,26 @@ const opened = [];
 const slots = { claude: el("div", { textContent: "claude-slot" }, []), codex: el("div", { textContent: "codex-slot" }, []) };
 const grid = cards.grid({ L, el, slots, add: () => opened.push(""), open: (name) => opened.push(name),
   providers: [provider("anthropic", "https://api.anthropic.com"), provider("mine", "http://localhost:1")] });
-const [first, second, codex, add] = grid.children;
+// the two sign-ins come first, side by side, before the key providers
+const [first, codex, second, add] = grid.children;
 assert.ok(text(first).includes("claude-slot") && !text(first).includes("no key"));
 assert.ok(text(second).includes("no key") && !text(second).includes("slot"));
 assert.ok(text(codex).includes("codex") && text(codex).includes("codex-slot"));
+assert.ok(text(first).includes("claudecode") && !text(first).includes("anthropic"));
 walk(first).find((n) => n.textContent === "Settings").handlers.click();
 add.handlers.click();
 assert.deepStrictEqual(opened, ["anthropic", ""]);
+
+// a sign-in without a record offers Settings, which makes the account record
+const made = [];
+const bare = cards.grid({ L, el, slots: { codex: slots.codex }, providers: [], add: () => {}, open: () => {},
+  setup: (account) => made.push(account) });
+walk(bare.children[0]).find((n) => n.textContent === "Settings").handlers.click();
+assert.strictEqual(made[0].name, "codex");
+assert.ok(cards.isAccount(made[0]) && !cards.isAccount(provider("mine", "http://localhost:1")));
+// the runner knows the account by the same address
+const route = require("fs").readFileSync(require("path").join(__dirname, "..", "src", "ahawr_runner", "engine_route.py"), "utf8");
+assert.ok(route.includes(made[0].base_url));
 
 const ui = { L };
 assert.strictEqual(cards.iconProblem({ type: "image/svg+xml", size: 10 }, ui), "");

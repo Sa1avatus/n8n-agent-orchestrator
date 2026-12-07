@@ -535,8 +535,8 @@ function modelsSection(provider, ui) {
   return ui.el("div", { className: "bvprov-card glass" }, [
     ui.el("div", { className: "bvprov-sechead" }, [
       ui.el("h4", { textContent: ui.L("prov.models.title", "Models") }, []),
-      fetcher.button,
-    ]),
+      isAccount(provider) ? null : fetcher.button,
+    ].filter(Boolean)),
     fetcher.panel,
     models.length ? null : ui.el("p", { textContent: ui.L("prov.models.none", "No models yet.") }, []),
     ui.el("div", { className: "bvprov-tablewrap" }, [
@@ -700,15 +700,17 @@ function providerFields(provider, isNew, ui) {
   save.addEventListener("click", () => saveProvider(provider, inputs, ui));
   const close = ui.el("button", { type: "button", textContent: ui.L("prov.close", "Close") }, []);
   close.addEventListener("click", () => ui.close());
+  const server = []; // the rows that describe a server: an account provider has none
+  const serverRow = (node) => { server.push(node); return node; };
   const parts = [
     labelled(ui, "prov.form.name", "Name", inputs.name),
     labelled(ui, "prov.form.label", "Label", inputs.label),
-    labelled(ui, "prov.form.api", "API type", inputs.api_type),
-    typeNotes,
-    labelled(ui, "prov.engine", "Engine", inputs.engine),
-    engineNote,
-    cli.container,
-    labelled(ui, "prov.form.url", "Base URL", inputs.base_url),
+    serverRow(labelled(ui, "prov.form.api", "API type", inputs.api_type)),
+    serverRow(typeNotes),
+    serverRow(labelled(ui, "prov.engine", "Engine", inputs.engine)),
+    serverRow(engineNote),
+    serverRow(cli.container),
+    serverRow(labelled(ui, "prov.form.url", "Base URL", inputs.base_url)),
     labelled(ui, "prov.form.enabled", "Enabled", inputs.enabled, "check"),
     labelled(ui, "prov.form.notes", "Notes", inputs.notes, "wide"),
     ui.el("div", { className: "bvprov-actions wide" }, [save, close]),
@@ -718,10 +720,15 @@ function providerFields(provider, isNew, ui) {
     parts.splice(2, 0, inputs.icon.node);
   }
   if (isNew) parts.unshift(templateRow(ui, inputs, typeNotes, cli, setEngine, engineMismatch));
+  if (isAccount(provider)) server.forEach((node) => { node.hidden = true; });
   return ui.el("div", { className: "bvprov-card glass" }, [
     ui.el("h4", { textContent: ui.L("prov.connection", "Connection") }, []),
     ui.el("div", { className: "bvprov-fields" }, parts),
   ]);
+}
+
+function isAccount(provider) {
+  return typeof BoardProviderCards !== "undefined" && BoardProviderCards.isAccount(provider);
 }
 
 function topRow(provider, title, ui) {
@@ -742,7 +749,8 @@ function build(provider, ui) {
     ? ui.L("prov.form.new", "New provider")
     : ui.L("prov.form.edit", "Provider {name}", { name: provider.name });
   const parts = [topRow(provider, title, ui), providerFields(provider, isNew, ui)];
-  if (!isNew) parts.push(keySection(provider, ui), modelsSection(provider, ui));
+  if (!isNew && !isAccount(provider)) parts.push(keySection(provider, ui));
+  if (!isNew) parts.push(modelsSection(provider, ui));
   return ui.el("section", { className: "bvprov-form glass" }, parts);
 }
 

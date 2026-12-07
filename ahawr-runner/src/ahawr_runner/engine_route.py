@@ -23,6 +23,9 @@ OPENCODE_TEMPLATE = "opencode"
 #: the variable the Codex config of a routed run reads the server's key from
 CODEX_KEY_VAR = "AHAWR_SERVER_API_KEY"
 OWN_CODEX_NAME = "CHATGPT"
+#: a stored provider with this address is the ChatGPT account of the Codex sign-in, not a server
+#: (board_provider_cards.js holds the same value)
+CHATGPT_ACCOUNT_URL = "https://chatgpt.com/backend-api/codex"
 
 
 class RouteError(ValueError):
@@ -74,6 +77,10 @@ def routed_profile(
 
 
 def _for_engine(server: ProviderProfile, engine: str) -> ProviderProfile:
+    if server.codex_auth == "chatgpt":
+        if engine != "codex":
+            raise RouteError(f"provider {server.name!r} is a ChatGPT account: engine codex only")
+        return server
     env = dict(server.env)
     root = api_root(env.get("ANTHROPIC_BASE_URL", ""))
     key = next((env[name] for name in KEY_VARS if env.get(name)), "")

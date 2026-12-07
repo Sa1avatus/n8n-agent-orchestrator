@@ -21,6 +21,7 @@ from ahawr_runner.config import (
 )
 from ahawr_runner.context_probe import window_env
 from ahawr_runner.contract_schema import validate_provider_block
+from ahawr_runner.engine_route import CHATGPT_ACCOUNT_URL
 from ahawr_runner.provider_api_types import (
     TEMPLATES_PATH,
     ProviderTemplate,
@@ -152,6 +153,8 @@ def _cli_env_from_vars(
 
 
 def _profile_from_row(row: dict[str, Any], api_key: str | None) -> ProviderProfile:
+    if row.get("base_url") == CHATGPT_ACCOUNT_URL:  # signed in, so no server and no key
+        return ProviderProfile(name=provider_key(row["name"]), engine="codex", codex_auth="chatgpt")
     # shortcut: api_type is not mapped, every row becomes Anthropic env; upgrade with routes
     env: dict[str, str] = {}
     if row.get("base_url"):

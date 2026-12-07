@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.9.000"
+        "1.10.000"
       ],
       [
         "Missions completed",
@@ -696,6 +696,10 @@
         [
           "ok",
           "1.9.000: the mission queue runs wholly in the ahawr-queue container (flag QUEUE_N8N_LAUNCH); fixes of an install from zero"
+        ],
+        [
+          "ok",
+          "1.10.000: Codex has settings like the other providers (on/off, models), the two sign-in tiles come first, the Claude tile is named claudecode"
         ],
         [
           "ok",

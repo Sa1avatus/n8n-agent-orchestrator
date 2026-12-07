@@ -308,6 +308,16 @@ function render() {
   root.appendChild(el("div", { className: "bvprov-grid" }, [listNode(), detailNode()]));
 }
 
+async function setUpAccount(account) {
+  try {
+    await providerWrite("POST", "/api/board/providers", account);
+    state.form = { name: account.name };
+    await reload();
+  } catch (err) {
+    formDeps().notify(err.message);
+  }
+}
+
 /* Tiles (flag provider_cards): the grid, or the form of one provider with a way back. */
 function cardNodes() {
   if (state.form) {
@@ -326,6 +336,7 @@ function cardNodes() {
     slots: state.slots,
     open: (name) => openForm(name),
     add: () => openForm(""),
+    setup: setUpAccount,
   });
   return state.proposals.length ? [grid, importNode()] : [grid];
 }
