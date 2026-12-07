@@ -37,6 +37,7 @@ from .board import (
 )
 from .board_common import _iso
 from .board_dependencies import build_dependencies
+from .n8n_tables import find_tables
 
 __all__ = [
     "DSN_ENV",
@@ -51,6 +52,7 @@ logger = logging.getLogger(__name__)
 
 # Physical names of the four n8n data tables (public schema), per
 # docs/board-data-model.md.  Fixed identifiers, never interpolated from values.
+# the four ids below are the fallback; _use_tables() replaces them with the ids of this install
 _MISSIONS_TABLE = '"data_table_user_hYAqO52ZGHXxhhHX"'  # quoted: the physical names are mixed case
 _LIVE_STATE_TABLE = '"data_table_user_Yn9lOhVhQ9gFymNs"'  # quoted: the physical names are mixed case
 _EVENT_LOG_TABLE = '"data_table_user_ceJ7PFzVJvPN0LsV"'  # quoted: the physical names are mixed case
@@ -77,13 +79,31 @@ _MODEL_SELECT = ", ".join(
     ("provider", "model", "probe_result", "probed_at", *_PROVIDER_MODEL_FIELDS, "updated_at")
 )
 _MODEL_JSON_COLUMNS = ("capability_overrides", "probe_result")
-# Legacy mission columns are read via the row JSON: a dropped column gives NULL, not an error.
-_MISSION_SELECT = ", ".join((
-    "mission_id", "name", "objective", "working_directory", "version", "enabled", "rules_json",
-    "acceptance_criteria_json", "overrides_json", '"createdAt"', '"updatedAt"',
-    f"to_jsonb({_MISSIONS_TABLE}) ->> 'state_namespace' AS state_namespace",
-    f"to_jsonb({_MISSIONS_TABLE}) ->> 'retrieval_corpora_json' AS retrieval_corpora_json",
-))
+
+
+def _mission_select(table: str) -> str:
+    """Legacy mission columns are read via the row JSON: a dropped column gives NULL, no error."""
+    return ", ".join((
+        "mission_id", "name", "objective", "working_directory", "version", "enabled",
+        "rules_json", "acceptance_criteria_json", "overrides_json", '"createdAt"', '"updatedAt"',
+        f"to_jsonb({table}) ->> 'state_namespace' AS state_namespace",
+        f"to_jsonb({table}) ->> 'retrieval_corpora_json' AS retrieval_corpora_json",
+    ))
+
+
+_MISSION_SELECT = _mission_select(_MISSIONS_TABLE)
+
+
+def _use_tables(found: dict[str, str]) -> None:
+    """One process reads one n8n database, so the table names are set once for the module."""
+    global _MISSIONS_TABLE, _LIVE_STATE_TABLE, _EVENT_LOG_TABLE, _HERMES_TABLE, _MISSION_SELECT
+    quoted = {role: f'"{name}"' for role, name in found.items()}
+    _MISSIONS_TABLE = quoted.get("missions", _MISSIONS_TABLE)
+    _LIVE_STATE_TABLE = quoted.get("task_state", _LIVE_STATE_TABLE)
+    _EVENT_LOG_TABLE = quoted.get("task_attempts", _EVENT_LOG_TABLE)
+    _HERMES_TABLE = quoted.get("hermes_config", _HERMES_TABLE)
+    _MISSION_SELECT = _mission_select(_MISSIONS_TABLE)
+
 
 _DDL = [
     "CREATE SCHEMA IF NOT EXISTS board",
@@ -412,6 +432,7 @@ class PgBoardStore(BoardStore):
         )  # no server-side prepared statements: a changed table schema must not break cached plans
         # Reads: board schema + public schema both on the search path.
         self._conn.execute("SET search_path TO board, public")
+        _use_tables(find_tables(self._conn))
         # Additive migration: a column the store needs may be missing on old schemas.
         self._ensure_queue_columns()
         # Version stamps for tables without a per-row version column.

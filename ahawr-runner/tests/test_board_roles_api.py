@@ -261,3 +261,23 @@ async def test_put_engine_invalid_value_is_rejected_and_not_stored(
     assert r.status_code == 400
     assert reason in r.text
     assert (await roles_client.get("/api/board/engine")).json()["engine_json"] == ""
+
+
+async def test_put_global_roles_accepts_database_providers_and_the_qa_agent_option(
+    roles_client: AsyncClient,
+) -> None:
+    """A provider that exists only as a board row, named plainly or with an engine, and the
+    stored QA option ``qa_agent`` used to be refused, so the saved settings could not be saved."""
+    app: Any = roles_client._transport.app  # type: ignore[attr-defined]
+    app.state.board_store.create_provider("strata", {"api_type": "anthropic"})
+    app.state.board_store.create_provider("off", {"api_type": "anthropic", "enabled": False})
+    text = json.dumps({
+        "worker": {"1": "strata@opencode/qwen"},
+        "qa": {"1": "strata/qwen", "options": {"qa_agent": True, "project_apps": True}},
+    })
+    saved = await roles_client.put("/api/board/roles", headers=HEADER, json={"roles_json": text})
+    assert saved.status_code == 200, saved.text
+    refused = await roles_client.put("/api/board/roles", headers=HEADER, json={
+        "roles_json": '{"worker": "off/qwen"}', "expected_version": saved.json()["version"],
+    })
+    assert refused.status_code == 400

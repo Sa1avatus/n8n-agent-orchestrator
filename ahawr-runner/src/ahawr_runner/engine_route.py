@@ -8,7 +8,7 @@ sign-in of the dashboard.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 
 from .config import CLI_ENGINE_NAME, ProviderProfile
@@ -40,6 +40,12 @@ def check_engine(server: str, engine: str) -> None:
         raise RouteError(f"unknown engine {engine!r}; engines are {', '.join(ENGINES)}")
     if not server and engine not in OWN_ACCOUNT_ENGINES:
         raise RouteError(f"engine {engine!r} needs a provider: <provider>@{engine}")
+
+
+def flat_price_profile(profiles: Mapping[str, str], value: str) -> str | None:
+    """The price set for this route, else the one of its server: the same hardware, any engine."""
+    name = value.lower()
+    return profiles.get(name) or profiles.get(split_route(name)[0])
 
 
 def api_root(base_url: str) -> str:

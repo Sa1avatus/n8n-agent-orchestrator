@@ -40,22 +40,26 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
 
 GRANT USAGE ON SEQUENCE board.changelog_id_seq TO board_operator;
 
--- n8n mission data tables (public schema, physical names):
---   missions       = data_table_user_hYAqO52ZGHXxhhHX
---   Live State     = data_table_user_Yn9lOhVhQ9gFymNs
---   Event log      = data_table_user_ceJ7PFzVJvPN0LsV
---   hermes_config  = data_table_user_1S21PsMqT0FpR7eD
-GRANT SELECT, INSERT, UPDATE ON
-    public."data_table_user_hYAqO52ZGHXxhhHX",
-    public."data_table_user_Yn9lOhVhQ9gFymNs",
-    public."data_table_user_ceJ7PFzVJvPN0LsV",
-    public."data_table_user_1S21PsMqT0FpR7eD"
-    TO board_operator;
-
--- Sequences backing the identity `id` columns of the four mission data tables.
-GRANT USAGE, SELECT ON SEQUENCE
-    public."data_table_user_hYAqO52ZGHXxhhHX_id_seq",
-    public."data_table_user_Yn9lOhVhQ9gFymNs_id_seq",
-    public."data_table_user_ceJ7PFzVJvPN0LsV_id_seq",
-    public."data_table_user_1S21PsMqT0FpR7eD_id_seq"
-    TO board_operator;
+-- n8n mission data tables: every install has its own ids, so they are found by name.
+-- Run this file again after creating the tables when it reports fewer than four.
+DO $$
+DECLARE
+    found record;
+    granted int := 0;
+BEGIN
+    FOR found IN
+        SELECT 'data_table_user_' || id AS physical FROM public.data_table
+        WHERE name IN ('missions', 'Autonomous Agent Task State',
+                       'Autonomous Agent Task Attempts', 'hermes_config', 'hermes config')
+    LOOP
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE ON public.%I TO board_operator',
+                       found.physical);
+        EXECUTE format('GRANT USAGE, SELECT ON SEQUENCE public.%I TO board_operator',
+                       found.physical || '_id_seq');
+        granted := granted + 1;
+    END LOOP;
+    IF granted < 4 THEN
+        RAISE WARNING 'only % of the 4 mission data tables exist', granted;
+    END IF;
+END
+$$;

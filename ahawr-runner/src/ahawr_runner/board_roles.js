@@ -8,7 +8,7 @@ const MAX_ROLE_KEYS = 10;
 const MAX_DISTINCT_MODELS = 8;
 const KNOWN_ROLES = ["architect", "worker", "reviewer", "service", "qa", "qa_agent", "report"];
 const COMMON_OPTION_KEYS = ["fresh", "think", "max_polls", "poll_seconds", "max_retries", "fallback"];
-const QA_OPTION_KEYS = [...COMMON_OPTION_KEYS, "mode", "max_minutes", "max_cost_usd", "layers"];
+const QA_OPTION_KEYS = [...COMMON_OPTION_KEYS, "mode", "max_minutes", "max_cost_usd", "layers", "smoke", "project_apps", "qa_agent"];
 // Mirrors QA_AGENT_OPTION_KEYS in roles_config.py: the qa_agent role's options.
 const QA_AGENT_OPTION_KEYS = [...COMMON_OPTION_KEYS, "max_minutes", "max_cost_usd"];
 // Mirrors QA_LAYERS and QA_DEFAULT_LAYERS in roles_config.py.

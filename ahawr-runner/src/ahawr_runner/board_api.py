@@ -29,7 +29,7 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -100,6 +100,10 @@ from .task_list_adapters import (
     hermes_task_rows,
     opencode_task_rows,
 )
+
+if TYPE_CHECKING:
+    # for the cast only: board_providers_api imports this module at run time
+    from .board_providers_api import ProviderStore
 
 __all__ = ["router", "add_board_routes", "start_engine_collector"]
 
@@ -337,16 +341,25 @@ def _require_dashboard_header(request: Request) -> None:
         raise GuardError("missing X-AHAWR-Dashboard header")
 
 
+def _role_provider_names(request: Request) -> set[str]:
+    """What a role may name: the enabled provider rows, and the env blocks. The rows are read from
+    the board because the dashboard app has no provider registry; env block keys are upper case,
+    roles write them in lower case."""
+    registry = getattr(request.app.state, "provider_registry", None)
+    settings = request.app.state.settings
+    profiles = registry.profiles() if registry else getattr(settings, "providers", {})
+    rows = cast("ProviderStore", _store_guard(request)).list_providers()
+    names = {str(row["name"]) for row in rows if row.get("enabled", True)}
+    return names | set(profiles) | {str(key).lower() for key in profiles}
+
+
 def _roles_text(request: Request, body: dict[str, Any]) -> str:
     text = body.get("roles_json", "")
     if not isinstance(text, str):
         raise ValueError("roles_json must be a string holding the JSON text")
     if not text.strip():
         return ""
-    registry = getattr(request.app.state, "provider_registry", None)
-    settings = request.app.state.settings
-    providers = registry.profiles() if registry else getattr(settings, "providers", {})
-    report = roles_config.validate_roles_json(text, list(providers))
+    report = roles_config.validate_roles_json(text, _role_provider_names(request))
     if report.errors:
         raise ValueError("; ".join(report.errors))
     return text

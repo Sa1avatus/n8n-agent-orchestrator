@@ -4,7 +4,13 @@ import pytest
 
 from ahawr_runner.cli_engine import _routed_model, _spec_for_provider
 from ahawr_runner.config import ProviderProfile
-from ahawr_runner.engine_route import CODEX_KEY_VAR, RouteError, routed_profile, split_route
+from ahawr_runner.engine_route import (
+    CODEX_KEY_VAR,
+    RouteError,
+    flat_price_profile,
+    routed_profile,
+    split_route,
+)
 
 STRATA = ProviderProfile(
     name="STRATA",
@@ -92,3 +98,11 @@ def test_hermes_needs_a_key() -> None:
     bare = ProviderProfile(name="BARE", env={"ANTHROPIC_BASE_URL": "http://host:8080"})
     with pytest.raises(RouteError, match="no key"):
         routed_profile("bare@hermes", lambda _: bare, hermes_enabled=True)
+
+
+def test_a_route_is_priced_as_its_server_unless_it_has_its_own_price() -> None:
+    profiles = {"strata": "sonnet", "strata@codex": "haiku"}
+    assert flat_price_profile(profiles, "Strata@opencode") == "sonnet"
+    assert flat_price_profile(profiles, "strata@codex") == "haiku"
+    assert flat_price_profile(profiles, "openrouter@claude") is None
+    assert flat_price_profile(profiles, "@codex") is None

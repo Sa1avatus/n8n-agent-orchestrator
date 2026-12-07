@@ -26,6 +26,7 @@ QA_OPTION_KEYS = COMMON_OPTION_KEYS | {
     "layers",
     "smoke",
     "project_apps",
+    "qa_agent",
 }
 QA_MODES = ("off", "final", "ui_tasks", "nightly")
 QA_DEFAULT_OPTIONS: dict[str, Any] = {"mode": "off", "max_minutes": 20, "max_cost_usd": 1}
@@ -217,8 +218,9 @@ def _check_qa_options(role: str, options: dict[str, Any]) -> list[str]:
             errors.append(f"role {role!r}: option {key!r} must be a positive number")
     if "smoke" in options and not isinstance(options["smoke"], bool):
         errors.append(f"role {role!r}: option 'smoke' must be true or false")
-    if "project_apps" in options and not isinstance(options["project_apps"], bool):
-        errors.append(f"role {role!r}: option 'project_apps' must be true or false")
+    for key in ("project_apps", "qa_agent"):
+        if key in options and not isinstance(options[key], bool):
+            errors.append(f"role {role!r}: option {key!r} must be true or false")
     if "layers" in options:
         errors.extend(_check_layers(role, options["layers"]))
     return errors

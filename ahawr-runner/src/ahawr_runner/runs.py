@@ -42,7 +42,7 @@ from .cli_engine import CLI_ENGINE_FLAG, CLI_ENGINE_NAME
 from .config import DEFAULT_ENGINE, ROLES, ProviderProfile, Settings, map_host_path
 from .context_probe import probe_context, resume_compact_threshold, window_env
 from .engine_contract import UnknownEngineError, engine_for
-from .engine_route import RouteError, routed_profile
+from .engine_route import RouteError, flat_price_profile, routed_profile
 from .events import EventLog, usage_from_steps
 from .features_config import parse_features
 from .git_snapshot import take_snapshot
@@ -1115,7 +1115,7 @@ class RunManager:
             details["run_duration_api_ms"] = int(api_ms)
         cost = run_cost(details.get("total_cost_usd"), previous)
         provider_name = str(record.get("provider") or "")
-        flat_profile = self.settings.flat_price_profiles.get(provider_name.lower())
+        flat_profile = flat_price_profile(self.settings.flat_price_profiles, provider_name)
         if flat_profile or (provider_name == "local" and self.local_pricing.enabled):
             # what the run would have cost on a cloud model: steps made without
             # thinking at the cheaper model's rates, with thinking at the other's; an engine

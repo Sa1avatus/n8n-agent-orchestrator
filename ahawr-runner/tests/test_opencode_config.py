@@ -54,6 +54,13 @@ def test_the_key_is_referenced_not_inlined(tmp_path: Path) -> None:
     assert "sk-" not in (directory / CONFIG_FILE_NAME).read_text(encoding="utf-8")
 
 
+def test_a_rejected_tool_call_does_not_end_the_run(tmp_path: Path) -> None:
+    directory = build_opencode_config("run-deny", *ARGS, root=str(tmp_path))
+    config = json.loads((directory / CONFIG_FILE_NAME).read_text(encoding="utf-8"))
+    assert config["experimental"] == {"continue_loop_on_deny": True}
+    assert "permission" not in config
+
+
 def test_a_base_url_without_the_api_version_gets_one(tmp_path: Path) -> None:
     args = ("strata", "http://host:8080", "strata/m", "OPENAI_API_KEY")
     directory = build_opencode_config("run-v", *args, root=str(tmp_path))

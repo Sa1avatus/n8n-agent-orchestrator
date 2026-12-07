@@ -1,0 +1,1 @@
+worker_session_id,state_key,plan_json,task_index,task_attempt,status,review_feedback,last_review_score,last_review_reason,updated_at,reviewer_session_id,reviewer_run_id,reviewer_status,worker_run_id,worker_status,architect_run_id,architect_status,architect_session_id

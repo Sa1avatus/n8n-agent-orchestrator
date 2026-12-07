@@ -28,6 +28,7 @@ from typing import Any
 from . import board
 from .board import ConflictError, now
 from .board_common import _iso
+from .n8n_tables import find_tables
 
 __all__ = [
     "FLAG_WHITELIST",
@@ -216,6 +217,7 @@ class PgLiveStateStore(LiveStateStore):
         )  # no server-side prepared statements: a changed table schema must not break cached plans
         # Reads: board schema + public schema both on the search path.
         self._conn.execute("SET search_path TO board, public")
+        self._TABLE = find_tables(self._conn).get("live_state", self._TABLE)
 
     # ---- internals ----------------------------------------------------------
     def _audit(

@@ -77,6 +77,9 @@ def build_opencode_config(
         root_url += "/v1"  # a base URL saved without the API version, as the providers rows hold it
     config: dict[str, object] = {
         "model": model,
+        # "opencode run" rejects every permission question, and without this the run ends right
+        # there with exit 0 and half a report; the call stays rejected, the model goes on
+        "experimental": {"continue_loop_on_deny": True},
         "provider": {
             provider_id: {
                 "npm": COMPATIBLE_PACKAGE,
