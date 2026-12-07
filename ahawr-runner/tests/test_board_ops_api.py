@@ -8,14 +8,14 @@ from __future__ import annotations
 
 import inspect
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import psycopg
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from ahawr_runner.board import ConflictError
+from ahawr_runner.board import ConflictError, InMemoryBoardStore, LiveState, Mission
 from ahawr_runner.board_ops_api import (
     _on_conflict,
     _on_missing,
@@ -1232,3 +1232,28 @@ def test_status_missing_task_title_and_role_answer_null_not_an_error() -> None:
     queue_status = response.json()["queue_status"]
     assert queue_status["mission"] == {"id": None, "name": None}
     assert queue_status["task"] == {"id": None, "title": None, "role": None}
+
+
+def test_status_takes_mission_and_task_from_the_live_state_for_a_silent_agent() -> None:
+    """The host agent publishes no queue fields: the Control tab still names what runs."""
+    board = InMemoryBoardStore()
+    mission = Mission(mission_id="m1", state_namespace="ns1", name="Mission one")
+    done = Mission(mission_id="m0", state_namespace="ns0")
+    stamp = datetime.now(UTC).isoformat()
+    plan = {"tasks": [{"id": "T001"}, {"id": "T002", "title": "Second"}]}
+    rows = {
+        "ns1": LiveState(state_key="ns1", status="active", plan=plan, task_index=1,
+                         updated_at=stamp, worker_run_id="run_1"),
+        "ns0": LiveState(state_key="ns0", status="completed", updated_at=stamp),
+    }
+    board.list_missions = lambda: [done, mission]  # type: ignore[method-assign]
+    board.list_live_states = lambda: list(rows.values())  # type: ignore[method-assign]
+    app = _app_with(_empty_board_state())
+    app.state.board_store = board
+
+    body = TestClient(app).get("/api/board/ops/status").json()
+
+    assert body["queue_status"]["work"] == "stale"
+    assert body["queue_status"]["mission"] == {"id": "m1", "name": "Mission one"}
+    assert body["process_panel"]["queue"]["mission"] == "m1"
+    assert body["process_panel"]["queue"]["task"] == "T002"

@@ -87,7 +87,7 @@ function toolsHtml() {
     + ("ops:" + b.key === selectedOps ? " selected" : "") + ">" + ctx.esc(b.label) + "</option>").join("");
   const hint = chosen.disabled_reason || ctx.t("control.hint_" + chosen.key, "");
   // each part is built from escaped values above
-  return '<div class="ct-ops-row"><select data-ops-select aria-label="' + ctx.esc(ctx.t("control.ops_tools", "Operator tools")) + '">'
+  return '<div class="ct-ops-row"><select data-ops-select title="' + ctx.esc(hint) + '" aria-label="' + ctx.esc(ctx.t("control.ops_tools", "Operator tools")) + '">'
     + options + '</select><span class="ct-buttons"><button type="button" data-ops-run' + (chosen.enabled ? "" : " disabled") + ">"
     + ctx.esc(ctx.t("control.ops_run", "Run")) + "</button></span></div>"
     + '<div class="ct-sub ct-ops-hint">' + ctx.esc(hint) + "</div>";

@@ -53,6 +53,7 @@ module-level ``router`` is the pre-built router, importable on its own.
 
 from __future__ import annotations
 
+import logging
 import os
 import time
 from datetime import UTC, datetime
@@ -62,7 +63,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
 from . import board_ops_actions, board_ops_parsers, board_ops_settings, board_ops_state
-from .board import ConflictError, now
+from .board import ConflictError, is_stale_active, never_ran, now
 from .board_api import STORE_RETRY_SECONDS, _feature_enabled
 from .board_api import _store_guard as _board_store_guard
 from .board_common import (
@@ -90,6 +91,8 @@ from .board_pg import DSN_ENV, _redact_dsn
 from .board_queue_status import QUEUE_STALE_AFTER_SECONDS, derive_queue_status
 
 __all__ = ["router", "add_ops_routes"]
+
+log = logging.getLogger(__name__)
 
 
 def _store_guard(request: Request) -> OpsStore:
@@ -267,6 +270,38 @@ def _queue_panel(queue: dict[str, Any], queue_status: dict[str, Any]) -> dict[st
     }
 
 
+def _fill_running_work(request: Request, queue_status: dict[str, Any]) -> None:
+    """Take the mission and the task from the stored Live State (the board's own meaning of
+    running) when the agent publishes none, as the host agent does."""
+    if getattr(request.app.state, "board_store", None) is None:
+        return
+    try:
+        board = _board_store_guard(request)
+    except RuntimeError as exc:
+        log.warning("control status: no running mission, board store unavailable: %s", exc)
+        return
+    running = [
+        live
+        for live in board.list_live_states()
+        if live.status == "active" and not is_stale_active(live) and not never_ran(live)
+    ]
+    missions = {mission.state_namespace: mission for mission in board.list_missions()}
+    running = [live for live in running if live.state_key in missions]
+    if not running:
+        return
+    live = max(running, key=lambda row: row.updated_at or "")
+    mission = missions[live.state_key]
+    queue_status["mission"] = {"id": mission.mission_id, "name": mission.name or None}
+    tasks = (live.plan or {}).get("tasks") or []
+    index = int(live.task_index or 0)
+    if 0 <= index < len(tasks):
+        queue_status["task"] = {
+            "id": str(tasks[index].get("id") or f"T{index + 1:03d}"),
+            "title": tasks[index].get("title"),
+            "role": None,
+        }
+
+
 # ---------------------------------------------------------------------------
 # routers
 # ---------------------------------------------------------------------------
@@ -298,6 +333,8 @@ def _build_router() -> APIRouter:
             datetime.now(UTC),
             QUEUE_STALE_AFTER_SECONDS,
         )
+        if queue_status["work"] == "stale" and queue_status["mission"]["id"] is None:
+            _fill_running_work(request, queue_status)
         # The panel queue value follows the derivation, not the snapshot's
         # queue.alive (the host process-list guess, no publisher left).
         panel["queue"] = _queue_panel(panel["queue"], queue_status)

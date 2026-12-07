@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.8.000"
+        "1.8.100"
       ],
       [
         "Missions completed",
@@ -688,6 +688,10 @@
         [
           "ok",
           "1.7.100: fixes after 1.7.000: OpenCode runs go on after a rejected tool call, role settings save with database providers, routed runs are priced by their server, the board finds the n8n tables by name"
+        ],
+        [
+          "ok",
+          "1.8.100: the Control tab shows the running mission and task; its hints and texts follow the interface language"
         ],
         [
           "ok",

@@ -1846,7 +1846,7 @@ function loadGuards() {
     .catch(() => {});
 }
 // refresh the strip when the board's language choice changes
-fetch("/api/board/i18n", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+const guardStringsReady = fetch("/api/board/i18n", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then((d) => {
   if (!d || !d.strings) return;
   guardStrings = {};
   for (const lang of Object.keys(d.strings)) guardStrings[lang] = d.strings[lang] || {};
@@ -2074,6 +2074,10 @@ function mountFilterPanel() {
     }
     return body;
   }
+  // the board's own keys (control.*): guardT would look them up under "guards."
+  function controlT(key, fallback) {
+    return ((guardStrings && guardStrings[shellLang()]) || {})[key] || fallback;
+  }
   const pane = document.createElement("div");
   pane.id = "controlpane";
   pane.hidden = true;
@@ -2081,7 +2085,7 @@ function mountFilterPanel() {
   const btn = document.createElement("button");
   btn.id = "tabcontrol";
   btn.type = "button";
-  btn.textContent = guardT("control.tab", "Control");
+  btn.textContent = controlT("control.tab", "Control");
   document.getElementById("viewtabs").appendChild(btn);
   let mounted = false;
   function showControl(on) {
@@ -2095,7 +2099,7 @@ function mountFilterPanel() {
     }
     if (on && !mounted && globalThis.BoardControl) {
       mounted = true;
-      BoardControl.mount(pane, { t: guardT, esc, setHTML, fetchJson });
+      BoardControl.mount(pane, { t: controlT, esc, setHTML, fetchJson });
     } else if (!on && mounted) {
       mounted = false;
       BoardControl.unmount();
@@ -2112,6 +2116,14 @@ function mountFilterPanel() {
     return;
   }
   globalThis.addEventListener("hashchange", () => showControl(location.hash === "#control"));
+  function relabelControl() {
+    btn.textContent = controlT("control.tab", "Control");
+    if (mounted) BoardControl.refresh();
+  }
+  globalThis.addEventListener("storage", (e) => { if (e.key === "board.lang") relabelControl(); });
+  // the strings first: a poll repaints only the state, so buttons drawn early would stay English
+  if (typeof guardStringsReady !== "undefined") await guardStringsReady;
+  relabelControl();
   showControl(location.hash === "#control");
 })();
 </script>
