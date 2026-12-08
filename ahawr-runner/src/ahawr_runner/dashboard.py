@@ -90,6 +90,7 @@ from .provider_registry import (
 from .provider_secrets import ProviderSecrets
 from .qa_fixture import board_store_from_rows, load_fixture
 from .remote_manager import RemoteRunManager
+from .run_totals import RunTotals, totals_dsn
 from .sources import HERMES_PREFIX, HermesSource, RunnerSource, SourceError
 
 logger = logging.getLogger("ahawr_runner.dashboard")
@@ -327,7 +328,12 @@ def create_dashboard_app(
     if getattr(app.state, "manager", None) is None:
         # the board statistics read runs through a RunManager-like object; the dashboard has no
         # runner database, so it reads the runner over HTTP
-        app.state.manager = RemoteRunManager(settings.runner_url, settings.runner_api_key)
+        reports_url = totals_dsn()
+        app.state.manager = RemoteRunManager(
+            settings.runner_url,
+            settings.runner_api_key,
+            totals=RunTotals(reports_url) if reports_url else None,
+        )
 
     def sources(request: Request) -> list[Any]:
         return [s for s in (request.app.state.runner, request.app.state.hermes) if s]

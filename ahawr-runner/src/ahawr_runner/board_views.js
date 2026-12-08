@@ -226,6 +226,12 @@ function applyFilter(body) {
     const queryOk = !q || card.dataset.search.includes(q);
     card.hidden = !(projectOk && queryOk);
   });
+  // the number in a Kanban column head is the number of cards the filter leaves
+  body.querySelectorAll(".kcol").forEach((column) => {
+    const mark = column.querySelector("h3 .mono");
+    if (!mark || !column.querySelector(".kcol-cards")) return;
+    mark.textContent = String(column.querySelectorAll(".kcard:not([hidden])").length);
+  });
 }
 
 function drawBody(body) {

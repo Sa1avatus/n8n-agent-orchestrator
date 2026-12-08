@@ -25,6 +25,7 @@ from typing import Any, Protocol
 
 from ahawr_runner import settings_defaults
 from ahawr_runner.board_agent import host_bridge, ops_tools
+from ahawr_runner.n8n_tables import find_tables
 from ahawr_runner.queue_ctl.full_queue import full_queue_enabled
 from ahawr_runner.queue_ctl.selection import DASHBOARD
 from ahawr_runner.queue_ctl.state_store import state_dir_from_env
@@ -319,15 +320,37 @@ CLAIMED_SQL = (
     "SELECT id, action, args_json, confirm_token FROM board.commands "
     "WHERE status = 'running' ORDER BY started_at DESC, id DESC LIMIT 1"
 )
-# the mission at the head of the queue: the dispatched mission is the head of board.queue
-# (docs/board-ops.md "Authoritative sources", the mission row)
-QUEUE_HEAD_SQL = "SELECT mission_id FROM board.queue WHERE enabled ORDER BY position LIMIT 1"
+# the mission being worked on writes its task state last (docs/board-ops.md, the mission row);
+# the head of board.queue may be a mission that waits for another one.  A state namespace may
+# serve several missions: the one named like the key wins
+LAST_STATE_SQL = (
+    "SELECT s.status, coalesce(m.mission_id, s.state_key) AS mission_id FROM {task_state} s "
+    "LEFT JOIN {missions} m ON coalesce(nullif(m.state_namespace, ''), m.mission_id) = s.state_key "
+    "WHERE s.state_key <> '' "
+    'ORDER BY s."updatedAt" DESC, (m.mission_id = s.state_key) DESC LIMIT 1'
+)
+ACTIVE_STATUS = "active"
 
 
 class BoardDb(Protocol):
     def q(self, sql: str, params: Sequence[object] | None = None) -> list[Any]: ...
 
     def x(self, sql: str, params: Sequence[object] | None = None) -> int: ...
+
+
+class _TableRows:
+    """What n8n_tables.find_tables asks of a connection, over a BoardDb."""
+
+    def __init__(self, db: BoardDb) -> None:
+        self._db = db
+        self._rows: list[Any] = []
+
+    def execute(self, sql: str, params: Sequence[object]) -> _TableRows:
+        self._rows = self._db.q(sql, params)
+        return self
+
+    def fetchall(self) -> list[Any]:
+        return self._rows
 
 
 class PgdbDb:
@@ -456,14 +479,24 @@ class BoardClient:
             log.error("command %s is not running; rejection not written", command["id"])
         return changed == 1
 
-    def queue_head_mission(self) -> str | None:
-        """The mission_id at the head of board.queue, None when no row is enabled.
+    def running_mission(self) -> str | None:
+        """The mission_id of the task state written last, when it is still active.
 
-        A database failure raises (DB_ERRORS): the caller keeps the last published
-        value instead of reading an outage as an empty queue."""
-        rows = self._db.q(QUEUE_HEAD_SQL)
+        An older interrupted mission stays active in the table and is not named.  A
+        database failure raises (DB_ERRORS): the caller keeps the last published value
+        instead of reading an outage as no mission."""
+        tables = find_tables(_TableRows(self._db))
+        if not {"task_state", "missions"} <= tables.keys():
+            return None
+        # n8n table ids are letters and digits, quoted because of their case
+        sql = LAST_STATE_SQL.format(
+            task_state=f'"{tables["task_state"]}"', missions=f'"{tables["missions"]}"'
+        )
+        rows = self._db.q(sql)
         row = rows[0] if rows else None
-        value = row.get("mission_id") if isinstance(row, dict) else None
+        if not isinstance(row, dict) or row.get("status") != ACTIVE_STATUS:
+            return None
+        value = row.get("mission_id")
         return value if isinstance(value, str) and value else None
 
     def write_heartbeat(self) -> bool:
@@ -705,7 +738,7 @@ def _running_worker_run_id() -> str | None:
     return None
 
 
-_TASK_TITLE_PATTERN = re.compile(r"TASK\s+(\S+)")
+_TASK_TITLE_PATTERN = re.compile(r"TASK\s+([^\s:]+)")
 
 
 def _task_id_in_title(title: object) -> str | None:
@@ -894,7 +927,7 @@ def _due(last_at: float | None, now: float, interval_seconds: float) -> bool:
 def _refresh_queue_status(client: BoardClient) -> None:
     """Refresh the additive heartbeat fields from the live state (T005 contract).
 
-    Only while queue_ctl runs: the current Worker run and the head of board.queue are
+    Only while queue_ctl runs: the current Worker run and the running mission are
     read, and the state becomes RUNNING with a Worker run and IDLE without one.  A
     failed read keeps the last published values (the reader's freshness rule covers a
     stale row); the explicit outcomes STOPPED, PAUSED and ERROR belong to the command
@@ -913,7 +946,7 @@ def _refresh_queue_status(client: BoardClient) -> None:
         return
     try:
         run = _fetch_worker_run()
-        mission_id = client.queue_head_mission()
+        mission_id = client.running_mission()
     # DB_ERRORS covers AgentError: it is a RuntimeError (the runs read raises both kinds)
     except DB_ERRORS as exc:
         log.warning("queue status not refreshed: %s", exc)

@@ -88,6 +88,7 @@ from .board_stats import (
     lessons_stats_overall,
 )
 from .config import RUN_TASK_LIST_PANEL_FLAG, RUNS_LIST_MAX_ROWS
+from .mission_stats import figure_record
 from .qa import NIGHTLY_VERDICT_PATH
 from .qa_runner import RUN_DIR_PREFIX, RUNS_DIR
 from .runs import RunManager, RunnerError
@@ -227,7 +228,7 @@ def _run_window(manager: RunManager, run_ids: list[str]) -> tuple[str, str] | No
     starts: list[str] = []
     ends: list[str] = []
     for run_id in run_ids:
-        run = manager.store.get_run(run_id)
+        run = figure_record(manager, run_id)
         if not run or not run.get("started_at"):
             continue
         starts.append(run["started_at"])

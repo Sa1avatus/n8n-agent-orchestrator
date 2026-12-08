@@ -226,6 +226,8 @@ services:
       # batch run-stats route POST /v1/runs/batch (ahawr-runner/docs/runner-stats-performance.md):
       # 1 = the run ids of a mission come in one batch request; false = the per-id reads, as before
       - CLAUDE_RUNNER_RUN_STATS_BATCH=${CLAUDE_RUNNER_RUN_STATS_BATCH:-false}
+      # finished runs are written to AHAWR_REPORTS_DSN and read from there (docs/run-totals.md)
+      - CLAUDE_RUNNER_RUN_TOTALS=${CLAUDE_RUNNER_RUN_TOTALS:-0}
       - CLAUDE_CODE_ENABLE_TODO_TOOLS=1
       - CLAUDE_CODE_ENABLE_TASKS=1
 
@@ -503,6 +505,8 @@ services:
       # the same gate as the runner's: the dashboard's RemoteRunManager has no Settings, so its
       # batch stats request is decided by this env key (ahawr-runner/docs/runner-stats-performance.md)
       - CLAUDE_RUNNER_RUN_STATS_BATCH=${CLAUDE_RUNNER_RUN_STATS_BATCH:-false}
+      # finished runs are written to AHAWR_REPORTS_DSN and read from there (docs/run-totals.md)
+      - CLAUDE_RUNNER_RUN_TOTALS=${CLAUDE_RUNNER_RUN_TOTALS:-0}
       # Empty HERMES_API_URL= turns the Hermes source off.
       - DASHBOARD_HERMES_URL=${HERMES_API_URL-http://host.docker.internal:8642}
       - DASHBOARD_HERMES_API_KEY=${HERMES_API_KEY:-}

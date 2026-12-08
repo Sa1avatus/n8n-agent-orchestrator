@@ -5,6 +5,7 @@ import importlib.util
 import json
 import threading
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -861,7 +862,7 @@ def test_fetch_runs_batch_chunks_dedups_and_feeds_missing_ids_into_the_negative_
     assert m.store.get_run("run_x200") is None  # the negative cache answers, no HTTP
     assert m.store.get_run("run_a")["role"] == "worker"  # the batch record feeds the run cache
     assert len(calls) == before
-    assert len(m.not_found_cache.data) == NOT_FOUND_CACHE_SIZE  # 201 misses: the cache is bounded
+    assert len(m.not_found_cache.data) == 201  # every miss is remembered
 
 
 def test_fetch_runs_batch_failure_raises_with_reason_and_no_per_id_fallback() -> None:
@@ -1377,3 +1378,61 @@ def test_diagnostics_count_event_refreshes_fetched_and_skipped() -> None:
     assert counters["event_refresh_skips"] == 1  # inside EVENT_COOLDOWN_SECONDS: no HTTP
     assert sum("/events" in call for call in calls) == 2
     assert set(counters) == set(remote_manager.DIAGNOSTIC_KEYS)
+
+
+def test_the_figure_events_of_a_finished_run_are_asked_once_for_any_number_of_runs() -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        if request.url.params["after"] != "0":
+            return httpx.Response(200, json={"events": [], "run": {"status": "completed"}})
+        events = [
+            {"seq": 1, "kind": "text", "text": "x" * 100},
+            {"seq": 2, "kind": "step", "output_tokens": 7, "text": "x" * 100},
+        ]
+        body = {"events": events, "next": 2, "run": {"status": "completed"}}
+        return httpx.Response(200, json=body)
+
+    m = RemoteRunManager("http://runner", "k", transport=httpx.MockTransport(handler))
+    ids = [f"run_{i}" for i in range(500)]  # more runs than the full-event cache holds
+    for run_id in ids:
+        assert m.events.read_for_stats(run_id) == [{"kind": "step", "output_tokens": 7}]
+    first_pass = len(calls)
+    for run_id in ids:
+        m.events.read_for_stats(run_id)
+    assert len(calls) == first_pass
+
+
+def test_the_figure_events_of_a_running_or_unanswered_run_are_not_kept() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "run_down" in str(request.url):
+            return httpx.Response(500)
+        return httpx.Response(200, json={"events": [], "run": {"status": "running"}})
+
+    m = RemoteRunManager("http://runner", "k", transport=httpx.MockTransport(handler))
+    assert m.events.read_for_stats("run_down") == []
+    assert m.events.read_for_stats("run_live") == []
+    assert len(m.stats_events.data) == 0
+
+
+def test_the_compactions_of_a_quiet_session_are_asked_once_and_of_a_recent_one_again() -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        session_id = request.url.params["session_id"]
+        calls.append(session_id)
+        recent = session_id.startswith("new")
+        finished = datetime.now(UTC).isoformat() if recent else "2020-01-01T00:00:00+00:00"
+        row = {"run_id": f"c_{session_id}", "kind": "compact", "status": "completed",
+               "finished_at": finished}
+        return httpx.Response(200, json={"runs": [row]})
+
+    m = RemoteRunManager("http://runner", "k", transport=httpx.MockTransport(handler))
+    ids = [f"old_{i}" for i in range(100)] + ["new_1"]  # more than the list cache holds
+    for _ in range(2):
+        for session_id in ids:
+            assert [r["run_id"] for r in m.store.compactions_of(session_id)] == [f"c_{session_id}"]
+        m.list_cache.data.clear()  # the 10 s list cache has expired between two passes
+    assert calls.count("old_0") == 1
+    assert calls.count("new_1") == 2

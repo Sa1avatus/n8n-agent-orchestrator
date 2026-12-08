@@ -62,6 +62,7 @@ from .provider_secrets import ProviderSecrets
 from .qa_requests import QA_AGENT_LAYER, QaRequestStore, QaTransitionError, qa_agent_enabled
 from .report_facts import build_pack, collect_repo_facts, parse_digest
 from .roles_config import QA_LAYERS, qa_agent_config
+from .run_totals import start_loader, totals_dsn
 from .run_views import build_router, source_of
 from .runs import RunManager, RunnerError, StartRequest
 from .search import DEFAULT_LIMIT, MAX_LIMIT
@@ -559,9 +560,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 )
             else:
                 logger.error("Hermes gateway is on but its key cannot be set")
+        totals_url = totals_dsn()
+        totals_stop = (
+            start_loader(manager.store, manager.events, totals_url) if totals_url else None
+        )
         try:
             yield
         finally:
+            if totals_stop is not None:
+                totals_stop.set()
             if gateway_task is not None:
                 gateway_task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
@@ -574,7 +581,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app.state.provider_poll_stop.set()
             await manager.shutdown()
 
-    app = FastAPI(title="ahawr-runner", version="1.10.000", lifespan=lifespan)
+    app = FastAPI(title="ahawr-runner", version="1.11.000", lifespan=lifespan)
 
     def authorize(authorization: str = Header(default="")) -> None:
         if not settings.api_key:

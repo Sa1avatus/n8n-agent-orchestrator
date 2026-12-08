@@ -300,7 +300,7 @@ A model that returns no reasoning shows only answers and tool calls.
   * The Hermes key lives only in `ahawr-dashboard`. The ahawr-runner Worker runs arbitrary commands, and with that key it could drive Hermes on the host.
   * By default the dashboard is published on `127.0.0.1` only (`AHAWR_DASHBOARD_BIND`, see the LAN section below) and answers only to the host names in `DASHBOARD_HOSTS` (default `localhost,127.0.0.1`), which guards against DNS rebinding.
   * It shows prompts, code and command output, so do not publish it more widely.
-* **Storage.** Claude Code activity is kept in `/data/events/<run_id>.jsonl` in the `claude-runner-data` volume for `CLAUDE_RUNNER_EVENT_RETENTION_DAYS` days (default 14). Tool results are clipped to 20k characters per entry. Hermes data is read live from Hermes and not copied.
+* **Storage.** Claude Code activity is kept in `/data/events/<run_id>.jsonl` in the `claude-runner-data` volume and is not deleted (`CLAUDE_RUNNER_EVENT_RETENTION_DAYS`, default 0 = keep; a value above 0 removes older files at start). Run totals and steps can also go to the reporting database (`docs/run-totals.md`). Tool results are clipped to 20k characters per entry. Hermes data is read live from Hermes and not copied.
 * **Live tokens.** `CLAUDE_RUNNER_LIVE_TOKENS=false` turns off the token stream (`--include-partial-messages`). Finished blocks and token counts still appear, but step timings do not.
 * **Data API.** ahawr-runner serves the same data at `GET /v1/runs` and `GET /v1/runs/{id}/events`, with bearer auth when `CLAUDE_RUNNER_API_KEY` is set.
 

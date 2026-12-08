@@ -32,7 +32,13 @@ from .board_lessons import InMemoryLessonStore, PgLessonStore
 from .board_order import task_sort_key
 from .board_think import variant_for_task
 from .local_pricing import FIELDS
-from .mission_stats import StatsSnapshot, _minutes, stats_for_runs, token_totals
+from .mission_stats import (
+    StatsSnapshot,
+    _minutes,
+    figure_record,
+    stats_for_runs,
+    token_totals,
+)
 from .roles_config import effective_roles, resolve
 from .runs import RunManager
 
@@ -85,7 +91,7 @@ def _run_seconds(
     for run_id in run_ids:
         run = runs_by_id.get(run_id) if runs_by_id is not None else None
         if run is None:
-            run = manager.store.get_run(run_id)
+            run = figure_record(manager, run_id)
         if not run or not run.get("started_at"):
             continue
         start = datetime.fromisoformat(run["started_at"])
@@ -120,8 +126,8 @@ def _thinking_split(
     initial = str(switches[0].get("thinking") or "").lower() if switches else "on"
     on_steps = off_steps = on_tokens = off_tokens = 0
     for entry in entries:
-        if entry.get("kind") != "step":
-            continue
+        if entry.get("kind") != "step" or entry.get("from_usage"):
+            continue  # a total taken from the engine's usage is no single step
         started = float(entry.get("started") or entry.get("t") or 0)
         mode = initial
         for entry_ in switches:
@@ -829,7 +835,7 @@ def mission_timeline(
                     }
                 )
         for run_id, task in run_task.items():
-            run = manager.store.get_run(run_id)
+            run = figure_record(manager, run_id)
             if not run:
                 continue
             if run.get("status") == "interrupted":

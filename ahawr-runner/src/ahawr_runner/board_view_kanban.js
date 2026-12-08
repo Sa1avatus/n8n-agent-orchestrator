@@ -286,6 +286,7 @@ function moveCardAtOnce(missionId, toKey) {
   fromCards.replaceChildren(...[...fromCards.children].filter((c) => c !== card));
   toCards.replaceChildren(card, ...[...toCards.children]);
   for (const col of [from, to]) setCount(col, col.querySelectorAll(".kcard").length);
+  refilter(body);
   const { dnd } = queueModules();
   const groups = dnd && dnd.DndState.data ? dnd.DndState.data.groups : null;
   const group = Object.keys(STATE_OF_GROUP).find((key) => STATE_OF_GROUP[key] === toKey);
@@ -653,6 +654,12 @@ function requeue(controls, ctx) {
   attachQueuedCards(controls, [...col.querySelectorAll(".kcard")]);
   setCount(col, ordered.length);
   for (const leaving of leavingColumns) setCount(leaving, leaving.querySelectorAll(".kcard").length);
+  refilter(body);
+}
+
+// redrawn cards are filtered again, which also counts only the cards that stay visible
+function refilter(body) {
+  if (globalThis.BoardViews) globalThis.BoardViews.applyFilter(body);
 }
 
 function setCount(column, count) {

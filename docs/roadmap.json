@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.10.000"
+        "1.11.000"
       ],
       [
         "Missions completed",
@@ -700,6 +700,10 @@
         [
           "ok",
           "1.10.000: Codex has settings like the other providers (on/off, models), the two sign-in tiles come first, the Claude tile is named claudecode"
+        ],
+        [
+          "ok",
+          "1.11.000: run totals and steps kept in the reporting database (flag CLAUDE_RUNNER_RUN_TOTALS), event logs are not deleted any more, far fewer requests from the dashboard to the runner"
         ],
         [
           "ok",

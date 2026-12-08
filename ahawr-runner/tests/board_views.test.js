@@ -211,7 +211,7 @@ test("the no-folder project filters the missions with an empty project key, not 
   const BoardViews = require(path.join(SRC, "board_views.js"));
   const card = (project) => ({ hidden: false, dataset: { project, search: "m" } });
   const cards = [card(""), card("n8n"), card("")];
-  const body = { querySelectorAll: () => cards };
+  const body = { querySelectorAll: (selector) => (selector === ".bv-card" ? cards : []) };
   BoardViews.state.project = BoardViews.NO_PROJECT_KEY;
   BoardViews.state.query = "";
   BoardViews.applyFilter(body);
@@ -219,4 +219,22 @@ test("the no-folder project filters the missions with an empty project key, not 
   BoardViews.state.project = "n8n";
   BoardViews.applyFilter(body);
   assert.deepEqual(cards.map((c) => c.hidden), [true, false, true]);
+});
+
+test("a column head counts the cards the project filter leaves", () => {
+  const BoardViews = require(path.join(SRC, "board_views.js"));
+  const cards = ["n8n", "other", "n8n"].map((project) => ({ hidden: false, dataset: { project, search: "m" } }));
+  const mark = { textContent: "3" };
+  const column = {
+    querySelector: (selector) => (selector === "h3 .mono" ? mark : {}),
+    querySelectorAll: () => cards.filter((card) => !card.hidden),
+  };
+  const body = { querySelectorAll: (selector) => (selector === ".kcol" ? [column] : cards) };
+  BoardViews.state.project = "n8n";
+  BoardViews.state.query = "";
+  BoardViews.applyFilter(body);
+  assert.equal(mark.textContent, "2");
+  BoardViews.state.project = null;
+  BoardViews.applyFilter(body);
+  assert.equal(mark.textContent, "3");
 });

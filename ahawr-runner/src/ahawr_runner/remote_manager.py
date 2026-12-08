@@ -24,15 +24,20 @@ asking the same cold key reach the runner once, the second waits and finds the w
 from __future__ import annotations
 
 import asyncio
+import logging
 import threading
 import time
 from collections import OrderedDict
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import httpx
 
+from .run_totals import STATS_EVENT_FIELDS, STATS_EVENT_KINDS, RunTotals
 from .runs import RunnerError
+
+logger = logging.getLogger(__name__)
 
 FINISHED = ("completed", "failed", "cancelled", "interrupted", "timeout")
 CACHE_RUNS = 400
@@ -40,13 +45,20 @@ LIST_TTL = 15.0                  # seconds the run list used for the missing fie
 SESSION_LIST_TTL_SECONDS = 10.0  # seconds one (limit, session_id) list_runs answer is reused
 SESSION_LIST_CACHE_SIZE = 64     # (limit, session_id) entries kept in the bounded list cache
 NOT_FOUND_STATUS = 404           # the runner's answer for a run id it does not know
-NOT_FOUND_TTL_SECONDS = 10.0     # seconds a definite 404 is kept before get_run asks again
-NOT_FOUND_CACHE_SIZE = 200       # run ids kept in the bounded negative 404 cache
+NOT_FOUND_TTL_SECONDS = 3600.0   # seconds a definite 404 (a deleted run) is kept
+NOT_FOUND_CACHE_SIZE = 2000      # run ids kept in the bounded negative 404 cache
 STATUS_RECHECK_SECONDS = 60.0    # seconds before an active run's status is re-read from its record
 EVENT_COOLDOWN_SECONDS = 4.0     # seconds a warm active-run event cache answers with no HTTP
 EVENT_COOLDOWN_MIN_SECONDS = 1.0 # lower bound: a shorter window hammers the runner on every read
 EVENT_COOLDOWN_MAX_SECONDS = 60.0 # upper bound: longer leaves an active run's cached events stale
 KEY_LOCKS_SIZE = 2000  # key locks kept, one per run id or list query, bounded by the size above
+# the board warm-up threads walk every run of every mission: a smaller cache never hits and each
+# pass asks the runner for all of them again
+CACHE_RUN_RECORDS = 50_000  # finished run records, about 1 KB each
+CACHE_STATS_RUNS = 50_000   # finished runs whose figure events are kept (STATS_* below)
+CACHE_STATS_SESSIONS = 50_000  # quiet sessions whose compaction runs are kept
+SESSION_QUIET_SECONDS = 86_400.0  # a session with no run finished for this long gets no new ones
+SESSION_KEEP_SECONDS = 21_600.0  # how long its compaction runs are kept before one more look
 BATCH_CHUNK_IDS_MAX = 200  # ids per batch POST: the route cap BATCH_ROUTE_IDS_MAX of api.py
 
 # The only keys the aggregate counters of this manager can ever hold: a fixed set, so the
@@ -218,6 +230,37 @@ class _RemoteStore:
             return rows
 
 
+    def get_figure_record(self, run_id: str) -> dict[str, Any] | None:
+        """The record the statistics need: from the reporting database, else the runner."""
+        stored = self.owner.stored_stats([run_id])[0].get(run_id)
+        return stored if stored is not None else self.get_run(run_id)
+
+    def compactions_of(self, session_id: str) -> list[dict[str, Any]]:
+        """The compaction runs of a session, for the statistics. A quiet session (every run
+        finished long ago) is not asked again for ``SESSION_KEEP_SECONDS``."""
+        kept = self.owner.stats_sessions.get(session_id)
+        if kept is not None and time.monotonic() < kept[1]:
+            return kept[0]  # type: ignore[no-any-return]
+        rows = self.list_runs(500, session_id)
+        compactions = [row for row in rows if row.get("kind") == "compact"]
+        if rows and all(_is_quiet(row) for row in rows):
+            expires = time.monotonic() + SESSION_KEEP_SECONDS
+            self.owner.stats_sessions.put(session_id, (compactions, expires))
+        return compactions
+
+
+def _is_quiet(run: dict[str, Any]) -> bool:
+    if run.get("status") not in FINISHED:
+        return False
+    try:
+        finished = datetime.fromisoformat(str(run.get("finished_at") or ""))
+    except ValueError:
+        return False
+    if finished.tzinfo is None:
+        finished = finished.replace(tzinfo=UTC)
+    return (datetime.now(UTC) - finished).total_seconds() > SESSION_QUIET_SECONDS
+
+
 def _event_key(event: dict[str, Any]) -> Any:
     """Stable identity of a run event: the envelope ``seq`` (docs/run-event-format.md).
     shortcut: an event without ``seq`` is identified by object identity only."""
@@ -291,6 +334,25 @@ class _RemoteEvents:
             )
             return entries, cursor
 
+    def read_for_stats(self, run_id: str) -> list[dict[str, Any]]:
+        """The events the figures use. Once a run is finished they are kept in a small form and
+        the runner is not asked again; an empty list (an event log the runner has pruned) is
+        kept too, a failed read is not."""
+        kept = self.owner.stats_events.get(run_id)
+        if kept is not None:
+            return kept  # type: ignore[no-any-return]
+        entries, _ = self.read(run_id, 0)
+        warm = self.owner.events_cache.get(run_id)  # stored only when the runner answered
+        if warm is None or warm[2] not in FINISHED:
+            return entries
+        small = [
+            {name: entry[name] for name in STATS_EVENT_FIELDS if name in entry}
+            for entry in entries
+            if entry.get("kind") in STATS_EVENT_KINDS
+        ]
+        self.owner.stats_events.put(run_id, small)
+        return small
+
     def _fetch(self, run_id: str, after: int) -> tuple[list[dict[str, Any]], int, str, bool]:
         """Pages of events from ``after``: the entries, the cursor reached, the status the
         body carries for the run ("" when the body carries none), and whether the runner
@@ -329,12 +391,17 @@ class RemoteRunManager:
     keys of DIAGNOSTIC_KEYS, counts only, never the ids themselves."""
 
     def __init__(
-        self, url: str, api_key: str = "", timeout: float = 20.0, transport: httpx.BaseTransport | None = None
+        self, url: str, api_key: str = "", timeout: float = 20.0, transport: httpx.BaseTransport | None = None,
+        totals: RunTotals | None = None,
     ) -> None:
+        self.totals = totals
+        self.stored = _Cache(CACHE_STATS_RUNS)
         self.url = url.rstrip("/")
         self.headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
         self.client = httpx.Client(timeout=timeout, transport=transport)
-        self.runs = _Cache(CACHE_RUNS)
+        self.runs = _Cache(CACHE_RUN_RECORDS)
+        self.stats_events = _Cache(CACHE_STATS_RUNS)
+        self.stats_sessions = _Cache(CACHE_STATS_SESSIONS)
         self.events_cache = _Cache(CACHE_RUNS)
         self.list_cache = _Cache(SESSION_LIST_CACHE_SIZE)
         self.not_found_cache = _Cache(NOT_FOUND_CACHE_SIZE)
@@ -346,6 +413,39 @@ class RemoteRunManager:
         self._index: dict[str, dict[str, Any]] = {}
         self._index_at = 0.0
         self._index_lock = threading.Lock()
+
+    def stored_stats(
+        self, run_ids: list[str]
+    ) -> tuple[dict[str, dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+        """(records, figure events) of the runs the reporting database holds, with the
+        compaction runs of their sessions. Empty without a database or when it fails: the
+        caller then asks the runner."""
+        if self.totals is None:
+            return {}, {}
+        try:
+            found = self._stored_runs(run_ids)
+            sessions = {str(r.get("session_id") or "") for r, _ in found.values()} - {""}
+            found.update(self._stored_runs(self.totals.compaction_ids(sorted(sessions))))
+        except Exception as exc:  # the database is optional: the reason is logged
+            logger.warning("run totals not read: %s: %s", type(exc).__name__, exc)
+            return {}, {}
+        records = {run_id: record for run_id, (record, _) in found.items()}
+        return records, {run_id: events for run_id, (_, events) in found.items()}
+
+    def _stored_runs(
+        self, run_ids: list[str]
+    ) -> dict[str, tuple[dict[str, Any], list[dict[str, Any]]]]:
+        """A stored run never changes, so it is read from the database once."""
+        assert self.totals is not None
+        found = {}
+        for run_id in run_ids:
+            kept = self.stored.get(run_id)
+            if kept is not None:
+                found[run_id] = kept
+        loaded = self.totals.load([run_id for run_id in run_ids if run_id not in found])
+        for run_id, value in loaded.items():
+            self.stored.put(run_id, value)
+        return {**found, **loaded}
 
     def list_index(self) -> dict[str, dict[str, Any]]:
         """run id -> list row, from one ``GET /v1/runs?limit=500`` kept for ``LIST_TTL`` seconds.

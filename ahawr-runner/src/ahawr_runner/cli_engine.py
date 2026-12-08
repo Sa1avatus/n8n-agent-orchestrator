@@ -45,6 +45,7 @@ from .opencode_config import (
 from .provider_api_types import TEMPLATES_PATH, load_templates
 from .roles_config import MODEL_SEPARATOR, split_model
 from .run_limits import effective_run_limit_seconds
+from .run_totals import DSN_ENV as REPORTS_DSN_ENV
 from .store import Store
 
 logger = logging.getLogger(__name__)
@@ -585,6 +586,9 @@ async def _spawn(
     without it."""
     if config_path and env is not None:
         env = {**env, OPENCODE_CONFIG_ENV_VAR: config_path}
+    if env is None and REPORTS_DSN_ENV in os.environ:
+        # the reporting database is the runner's own: an agent does not inherit it
+        env = {name: value for name, value in os.environ.items() if name != REPORTS_DSN_ENV}
     stdin = asyncio.subprocess.PIPE if prompt_mode == "stdin" else asyncio.subprocess.DEVNULL
     proc = await asyncio.create_subprocess_exec(
         *manager._limited(argv),

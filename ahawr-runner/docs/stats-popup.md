@@ -67,15 +67,13 @@ The cost uses the runner's local pricing Sonnet profile, else the named constant
 run of the scope is priced as Sonnet, as the bench table does; per-run profiles are the
 upgrade path (`stats_figures.py:159-161`).
 
-## Run retention limit
+## Run retention
 
-Run records stay in the runner's sqlite store (no pruning found in the runner code: no
-`DELETE` touches the runs table), but the activity log files the step figures are read
-from are pruned after `CLAUDE_RUNNER_EVENT_RETENTION_DAYS` days, default **14**
-(`config.py:759,905`; the pruning in `events.py:321-326`; README: "Claude Code activity
-is kept ... for CLAUDE_RUNNER_EVENT_RETENTION_DAYS days (default 14)"). So the
-run-based metrics show for past missions only while their activity logs are inside that
-window; older missions lose the `steps`, `output_tokens` and generation-time figures.
+Run records stay in the runner's sqlite store (no `DELETE` touches the runs table). The
+activity log files are kept too: `CLAUDE_RUNNER_EVENT_RETENTION_DAYS` is **0** (never delete)
+by default. With a value above 0 the older files are removed at runner start, and the step
+figures of those runs then come only from the reporting database (`run-totals.md`). Logs
+removed before 1.11.000 are gone: such runs keep their token totals, not their speed.
 
 ## Engine metrics (`engine_window_figures`, `engine_samples.py:95-126`)
 

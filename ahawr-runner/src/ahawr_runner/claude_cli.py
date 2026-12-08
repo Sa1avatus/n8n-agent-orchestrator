@@ -14,6 +14,7 @@ from typing import Any
 from . import cloud_think
 from .board_engine import match_error_rule
 from .config import CREDENTIAL_VARS, ProviderProfile, RoleProfile, Settings, provider_key
+from .run_totals import DSN_ENV as REPORTS_DSN_ENV
 
 UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE
@@ -249,10 +250,11 @@ def child_env(
     shared_prefix: bool = False,
     cloud_think: cloud_think.CloudThinkSetting | None = None,
 ) -> dict[str, str]:
-    """The CLI inherits the container env (model credentials) minus the runner's own settings,
-    with the run's provider block on top. A provider with its own endpoint or credential does
-    not inherit the container's credentials, and all of Claude Code's secondary model names
-    default to the run's model, so hermes_config *_model alone decides the model.
+    """The CLI inherits the container env (model credentials) minus the runner's own settings
+    and the reporting database, with the run's provider block on top. A provider with its own
+    endpoint or credential does not inherit the container's credentials, and all of Claude Code's
+    secondary model names default to the run's model, so hermes_config *_model alone decides the
+    model.
 
     With ``local_tool_output_limits`` the caps from docs/cold-prefill.md Part B are added
     only for the Worker on the local provider; the default settings (flag off) add nothing,
@@ -260,7 +262,11 @@ def child_env(
     (the local model) gets the two switches that make the start of its prompt task-independent.
     With ``cloud_think`` the per-attempt thinking-mode env vars (``CLOUD_THINK_ENV_VARS``)
     are added for cloud runs; ``None`` leaves the env unchanged."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("CLAUDE_RUNNER_")}
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("CLAUDE_RUNNER_") and k != REPORTS_DSN_ENV
+    }
     if provider is not None:
         if provider.isolates_credentials:
             for key in CREDENTIAL_VARS:

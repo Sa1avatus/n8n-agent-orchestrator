@@ -386,6 +386,16 @@ class Store:
                     )
         return out
 
+    def finished_run_ids(self, before: str) -> list[str]:
+        """Ids of the runs finished before ``before`` (ISO time), oldest first."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT run_id FROM runs WHERE finished_at IS NOT NULL AND finished_at < ?"
+                " ORDER BY finished_at",
+                (before,),
+            ).fetchall()
+        return [str(row[0]) for row in rows]
+
     def list_runs(
         self, limit: int = 50, session_id: str = "", role: str = "", status: str = ""
     ) -> list[dict[str, Any]]:

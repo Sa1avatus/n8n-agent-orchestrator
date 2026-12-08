@@ -59,6 +59,13 @@ def host_file_only() -> None:
 host_only = pytest.mark.usefixtures("host_file_only")
 
 
+# the two n8n data tables the running mission is read from
+N8N_TABLES = [
+    {"id": "TaskState1", "name": "Autonomous Agent Task State"},
+    {"id": "Missions1", "name": "missions"},
+]
+
+
 class FakeDb:
     def __init__(
         self,
@@ -85,6 +92,8 @@ class FakeDb:
         self.q_calls.append(sql)
         if self.raise_error is not None:
             raise self.raise_error
+        if "public.data_table" in sql:
+            return list(N8N_TABLES)
         assert self.q_result is not None
         return self.q_result
 
@@ -858,14 +867,27 @@ def test_refresh_publishes_the_running_mission_and_task(
             "title": "TASK T003 — worker run",
         },
     )
-    db = FakeDb(q_result=[{"mission_id": "m1"}])
+    db = FakeDb(q_result=[{"mission_id": "m1", "status": "active"}])
     client = agent.BoardClient(db)
     agent.resume()
     agent._refresh_queue_status(client)
     assert agent.QUEUE_STATUS.queue_state == agent.QUEUE_STATE_RUNNING
     assert agent.QUEUE_STATUS.mission_id == "m1"
     assert agent.QUEUE_STATUS.task_id == "T003"
-    assert db.q_calls == [agent.QUEUE_HEAD_SQL]
+    # the state written last names the mission, not the head of board.queue
+    assert 'FROM "data_table_user_TaskState1" s' in db.q_calls[-1]
+    assert "board.queue" not in db.q_calls[-1]
+
+
+def test_the_task_id_of_a_run_title_has_no_colon() -> None:
+    agent = _load_agent()
+    assert agent._task_id_in_title("TASK T016: Store protocol") == "T016"
+
+
+def test_a_finished_last_state_names_no_mission() -> None:
+    agent = _load_agent()
+    db = FakeDb(q_result=[{"mission_id": "m1", "status": "completed"}])
+    assert agent.BoardClient(db).running_mission() is None
 
 
 def test_refresh_without_a_worker_run_reads_idle(
@@ -1005,7 +1027,7 @@ def test_run_tick_publishes_the_refreshed_fields_on_the_next_heartbeat(
             "title": "TASK T003 — worker run",
         },
     )
-    db = FakeDb(x_result=0, q_result=[{"mission_id": "m1"}])
+    db = FakeDb(x_result=0, q_result=[{"mission_id": "m1", "status": "active"}])
     client = agent.BoardClient(db, log_path=_log_file(tmp_path))
     agent.run_tick(client, agent.LoopState(), 0.0)
     agent.run_tick(client, agent.LoopState(), 10.0)
@@ -1043,7 +1065,7 @@ def test_refresh_reports_a_queue_ctl_that_died_on_its_own(
         "_fetch_worker_run",
         lambda: {"run_id": "r1", "role": "worker", "status": "running"},
     )
-    db = FakeDb(q_result=[{"mission_id": "m1"}])
+    db = FakeDb(q_result=[{"mission_id": "m1", "status": "active"}])
     client = agent.BoardClient(db)
 
     class DeadQueueCtl:
@@ -1128,7 +1150,7 @@ def test_heartbeat_publishes_the_mission_and_task_when_a_task_starts(
     agent = _load_agent()
     monkeypatch.setattr(agent, "QUEUE_STATUS", agent.QueueStatus())
     monkeypatch.setattr(agent, "_fetch_worker_run", lambda: _worker_run("T003"))
-    db = FakeDb(x_result=0, q_result=[{"mission_id": "m1"}])
+    db = FakeDb(x_result=0, q_result=[{"mission_id": "m1", "status": "active"}])
     client = agent.BoardClient(db, log_path=_log_file(tmp_path))
     agent.resume()
     agent.run_tick(client, agent.LoopState(), 0.0)
@@ -1154,7 +1176,7 @@ def test_heartbeat_task_fields_change_when_the_queue_advances_to_the_next_task(
     monkeypatch.setattr(agent, "QUEUE_STATUS", agent.QueueStatus())
     runs = [_worker_run("T003")]
     monkeypatch.setattr(agent, "_fetch_worker_run", lambda: runs[0] if runs else None)
-    db = FakeDb(x_result=0, q_result=[{"mission_id": "m1"}])
+    db = FakeDb(x_result=0, q_result=[{"mission_id": "m1", "status": "active"}])
     client = agent.BoardClient(db, log_path=_log_file(tmp_path))
     agent.resume()
     agent.run_tick(client, agent.LoopState(), 0.0)
@@ -1181,7 +1203,7 @@ def test_heartbeat_clears_the_task_and_mission_when_the_mission_completes(
     monkeypatch.setattr(agent, "QUEUE_STATUS", agent.QueueStatus())
     runs = [_worker_run("T003")]
     monkeypatch.setattr(agent, "_fetch_worker_run", lambda: runs[0] if runs else None)
-    db = FakeDb(x_result=0, q_result=[{"mission_id": "m1"}])
+    db = FakeDb(x_result=0, q_result=[{"mission_id": "m1", "status": "active"}])
     client = agent.BoardClient(db, log_path=_log_file(tmp_path))
     agent.resume()
     agent.run_tick(client, agent.LoopState(), 0.0)

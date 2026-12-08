@@ -17,7 +17,7 @@ scope here (`codex_events.py` documents its own mapping in `docs/codex-executor.
 | line shape | one JSON object per line, UTF-8, no wrapping | `events.py:338` |
 | run id in the file name | `[A-Za-z0-9_-]{1,80}` | `events.py:304-306` |
 | opened / closed | opened before the first event, closed after the `end` event | `runs.py:428`, `runs.py:823` |
-| retention | files older than `event_retention_days` (default 14) are deleted on start-up | `events.py:308-318`, `config.py:714,850` |
+| retention | files are kept; with `event_retention_days` above 0 (default 0) older ones are deleted on start-up | `events.py:308-318`, `config.py:714,850` |
 | entry point | `GET /v1/runs/{run_id}/events` returns `events` + `next` + `live`; the dashboard mirrors it at `/api/runs/{run_id}/events` | `run_views.py:110-122`, `dashboard.py:508-518,567-569` |
 
 Token deltas (`--include-partial-messages`) are **not** stored: they only feed the live block

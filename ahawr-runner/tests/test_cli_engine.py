@@ -854,6 +854,22 @@ def test_cli_engine_cancel_stops_the_group_of_a_child_that_answered_the_stop_sig
     assert not _process_is_running(grandchild_pid), "the cancelled run left a group process alive"
 
 
+def test_cli_engine_child_that_inherits_the_env_does_not_get_the_reporting_database(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("AHAWR_REPORTS_DSN", "postgresql://reports")
+    code = "import os; print('AHAWR_REPORTS_DSN' in os.environ, 'PATH' in os.environ)"
+
+    async def drive() -> bytes:
+        stub_run = {"run_id": RUN_ID, "provider": "cli-test", "role": "worker"}
+        manager = StubManager(settings, stub_run)
+        proc = await _spawn(manager, [sys.executable, "-c", code], "", "", prompt_mode="argument")
+        out, _ = await proc.communicate()
+        return out
+
+    assert asyncio.run(drive()).split() == [b"False", b"True"]
+
+
 def test_cli_engine_classify_failure_reads_the_exit_table_and_falls_back_to_other(
     settings: Settings,
 ) -> None:

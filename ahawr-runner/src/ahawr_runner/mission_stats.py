@@ -120,11 +120,21 @@ def _run_ids_with_compactions(manager: RunManager, run_ids: list[str]) -> list[d
             runs[run_id] = run
             if run.get("session_id"):
                 sessions.add(run["session_id"])
+    # a remote store keeps the compactions of quiet sessions; a local one reads its own table
+    kept = getattr(manager.store, "compactions_of", None)
     for session_id in sessions:
-        for run in manager.store.list_runs(500, session_id):
+        rows = kept(session_id) if kept else manager.store.list_runs(500, session_id)
+        for run in rows:
             if run.get("kind") == "compact":
                 runs.setdefault(run["run_id"], run)
     return list(runs.values())
+
+
+def figure_record(manager: RunManager, run_id: str) -> dict[str, Any] | None:
+    """One run record for the statistics; the dashboard's store has a stored copy of it."""
+    store = manager.store
+    read = getattr(store, "get_figure_record", store.get_run)
+    return read(run_id)
 
 
 class StatsSnapshot:
@@ -136,13 +146,29 @@ class StatsSnapshot:
     """
 
     def __init__(self, manager: RunManager, run_ids: list[str]) -> None:
-        self.expanded_runs = _run_ids_with_compactions(manager, run_ids)
+        # the dashboard reads finished runs from the reporting database, the rest from the runner
+        stored = getattr(manager, "stored_stats", None)
+        records, events = stored(run_ids) if stored else ({}, {})
+        rest = [run_id for run_id in run_ids if run_id not in records]
+        runs = _run_ids_with_compactions(manager, rest)
+        if records:
+            merged = {**{run["run_id"]: run for run in runs}, **records}
+            linked = [merged.pop(run_id) for run_id in run_ids if run_id in merged]
+            runs = linked + list(merged.values())
+        self.expanded_runs = runs
         linked_ids = set(run_ids)
         self.runs = [run for run in self.expanded_runs if run["run_id"] in linked_ids]
-        self.events: dict[str, list[dict[str, Any]]] = {
-            run["run_id"]: manager.events.read(run["run_id"], 0)[0]
-            for run in self.expanded_runs
-        }
+        # a remote manager keeps the figure events of finished runs; a local one reads its own log
+        kept = getattr(manager.events, "read_for_stats", None)
+        self.events: dict[str, list[dict[str, Any]]] = {}
+        for run in self.expanded_runs:
+            run_id = run["run_id"]
+            if run_id in events:
+                self.events[run_id] = events[run_id]
+            else:
+                self.events[run_id] = (
+                    kept(run_id) if kept else manager.events.read(run_id, 0)[0]
+                )
         _stats_diagnostics.bump("stats_snapshots")
         _stats_diagnostics.bump("stats_event_reads", len(self.events))
 

@@ -278,6 +278,11 @@ def test_child_env_carries_the_local_provider_output_limits() -> None:
     assert not any(key.startswith("CLAUDE_RUNNER_") for key in env)
 
 
+def test_child_env_does_not_carry_the_reporting_database(monkeypatch) -> None:
+    monkeypatch.setenv("AHAWR_REPORTS_DSN", "postgresql://reports")
+    assert "AHAWR_REPORTS_DSN" not in child_env()
+
+
 def test_local_tool_output_limits_apply_only_to_the_local_worker() -> None:
     # Off by default: no role gets the caps, so the env Claude Code receives is unchanged.
     s = Settings.from_env({})
