@@ -170,12 +170,14 @@ function controlModel(status, history, now, L, opsToolsOn) {
   const running = !!queue.alive;
   const queueState = queueModel(status, running, L);
   const published = (status && status.queue_status) || {};
+  const taskId = queue.task || (published.task && published.task.id) || null;
+  const taskTitle = published.task && published.task.id === taskId ? published.task.title : null;
   return {
     agent,
     queue: queueState,
     current: {
       mission: queue.mission || (published.mission && published.mission.name) || null,
-      task: queue.task || (published.task && published.task.id) || null,
+      task: taskId && joinText([taskId, taskTitle]),
     },
     buttons: buttonsModel(agent.status === "alive", running, queueState.unknown, L),
     ops_buttons: opsToolButtons(!!opsToolsOn, agent.status === "alive", L),

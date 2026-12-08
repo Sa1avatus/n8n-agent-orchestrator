@@ -24,7 +24,14 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from ahawr_runner import board_api, board_stats, mission_export, stats_figures
-from ahawr_runner.board import ConflictError, InMemoryBoardStore, LiveState, Mission, QueueEntry
+from ahawr_runner.board import (
+    BoardStore,
+    ConflictError,
+    InMemoryBoardStore,
+    LiveState,
+    Mission,
+    QueueEntry,
+)
 from ahawr_runner.board_pg import _MISSIONS_TABLE, PgBoardStore
 from ahawr_runner.config import Settings
 from ahawr_runner.qa_runner import build_verdict
@@ -4126,6 +4133,7 @@ def test_run_missions_names_the_mission_of_every_run_in_the_live_states_and_the_
         list_live_states=lambda: [state],
         events=lambda key: [{"worker_run_id": "run_old", "reviewer_run_id": "run_rev"}],
     )
+    store.run_id_rows = lambda: BoardStore.run_id_rows(store)
     board_api._RUN_MISSIONS_CACHE.clear()
     answer = board_api._run_missions(store)
     assert set(answer) == {"run_live", "run_arch", "run_old", "run_rev"}
@@ -4244,3 +4252,33 @@ class TestMissionGroupsCharacterization:
             groups = await _groups(c)
         assert groups["running"] == ["m-split"]
         assert groups["queued"] == []
+
+
+def test_brief_mission_list_leaves_out_the_long_texts(monkeypatch: pytest.MonkeyPatch) -> None:
+    store = InMemoryBoardStore()
+    mission = Mission(
+        mission_id="m1", state_namespace="ns1", name="One", objective="long text",
+        rules=["r"], acceptance_criteria=["a"],
+    )
+    store.list_missions = lambda: [mission]  # type: ignore[method-assign]
+    monkeypatch.setattr(board_api, "_store_guard", lambda _request: store)
+    request = cast(Any, None)
+    full = board_api.list_missions(request)["missions"][0]
+    brief = board_api.list_missions(request, brief=True)["missions"][0]
+    assert full["objective"] == "long text"
+    assert brief["name"] == "One"
+    assert not {"objective", "rules", "acceptance_criteria"} & set(brief)
+
+
+def test_run_missions_reads_the_run_ids_once_not_mission_by_mission() -> None:
+    store = InMemoryBoardStore()
+    store.list_missions = lambda: [  # type: ignore[method-assign]
+        Mission(mission_id="m1", state_namespace="ns1", name="One"),
+    ]
+    store.run_id_rows = lambda: [  # type: ignore[method-assign]
+        {"state_key": "ns1", "worker_run_id": "run_a", "reviewer_run_id": None},
+        {"state_key": "unknown", "worker_run_id": "run_b"},
+    ]
+    store.events = lambda key: pytest.fail("the event log is read per mission")  # type: ignore[assignment]
+
+    assert board_api._run_missions(store) == {"run_a": {"mission_id": "m1", "name": "One"}}

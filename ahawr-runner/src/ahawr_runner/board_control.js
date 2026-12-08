@@ -45,7 +45,7 @@ function statusHtml() {
     tile(ctx.t("control.row_agent", "Host agent"), ctx.esc(agent.label), agent.status === "alive" ? "ct-dot ok" : "ct-dot error", ""),
     tile(ctx.t("control.row_queue", "Queue"), ctx.esc(model.queue.label), "ct-dot " + model.queue.cls, model.queue.note),
     tile(ctx.t("control.row_mission", "Mission"), dashEsc(current.mission), "", current.mission || ""),
-    tile(ctx.t("control.row_task", "Task"), dashEsc(current.task), "", current.task || ""),
+    tile(ctx.t("control.row_task", "Task"), dashEsc(current.task), "ct-wrap", current.task || ""),
   ];
   const banner = agent.banner ? `<div class="ct-banner">${ctx.esc(agent.banner)}</div>` : "";
   // tiles and banner are built from escaped parts above

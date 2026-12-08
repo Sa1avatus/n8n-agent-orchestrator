@@ -604,6 +604,16 @@ class PgBoardStore(BoardStore):
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def run_id_rows(self) -> list[dict[str, Any]]:
+        # one pass over each table and only the id columns: reading the event log mission by
+        # mission scanned it once per mission, with every stored run output
+        rows = self._conn.execute(
+            f"SELECT state_key, worker_run_id, reviewer_run_id, architect_run_id "
+            f"FROM {_LIVE_STATE_TABLE} UNION "
+            f"SELECT state_key, worker_run_id, reviewer_run_id, NULL FROM {_EVENT_LOG_TABLE}"
+        ).fetchall()
+        return [dict(r) for r in rows]
+
     def mission_times(self) -> dict[str, dict[str, str]]:
         rows = self._conn.execute(
             f'SELECT state_key, min("createdAt") AS first, max("createdAt") AS last '
@@ -656,6 +666,20 @@ class PgBoardStore(BoardStore):
         if row is None:
             return []
         return build_dependencies(row.get("depends_on"))
+
+    def list_all_dependencies(self) -> dict[str, list[str]]:
+        rows = self._conn.execute(
+            f"SELECT mission_id, depends_on FROM {_QUEUE_TABLE}"
+        ).fetchall()
+        return {r["mission_id"]: build_dependencies(r.get("depends_on")) for r in rows}
+
+    def mission_status_map(self) -> dict[str, str]:
+        # statuses only: the plans of the Live State rows are not needed for the queue
+        rows = self._conn.execute(
+            f"SELECT m.mission_id, l.status FROM {_MISSIONS_TABLE} m "
+            f"LEFT JOIN {_LIVE_STATE_TABLE} l ON l.state_key = m.state_namespace"
+        ).fetchall()
+        return {r["mission_id"]: r["status"] or "" for r in rows}
 
     def mission_config(self, mission_id: str) -> dict[str, Any] | None:
         row = self._conn.execute(

@@ -1257,3 +1257,24 @@ def test_status_takes_mission_and_task_from_the_live_state_for_a_silent_agent() 
     assert body["queue_status"]["mission"] == {"id": "m1", "name": "Mission one"}
     assert body["process_panel"]["queue"]["mission"] == "m1"
     assert body["process_panel"]["queue"]["task"] == "T002"
+
+
+def test_status_names_the_task_of_a_publishing_agent_from_the_stored_plan() -> None:
+    """The queue publishes ids only: the Control tab still shows the task's name."""
+    board = InMemoryBoardStore()
+    mission = Mission(mission_id="M1", state_namespace="ns1")
+    plan = {"tasks": [{"id": "T1", "title": "First"}, {"id": "T2", "title": "Second"}]}
+    live = LiveState(state_key="ns1", status="active", plan=plan, task_index=0)
+    board.get_mission = lambda mission_id: mission  # type: ignore[method-assign]
+    board.get_live_state = lambda state_key: live  # type: ignore[method-assign]
+    app = _app_with(
+        _empty_board_state(
+            host_info={"queue_state": "RUNNING", "mission_id": "M1", "task_id": "T2"}
+        )
+    )
+    app.state.board_store = board
+
+    body = TestClient(app).get("/api/board/ops/status").json()
+
+    assert body["queue_status"]["task"] == {"id": "T2", "title": "Second", "role": None}
+    assert body["process_panel"]["queue"]["task"] == "T2"

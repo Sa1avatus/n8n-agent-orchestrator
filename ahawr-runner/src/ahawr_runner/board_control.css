@@ -43,6 +43,7 @@
 .ct-tile { display: flex; flex-direction: column; gap: var(--glass-gap-xs); min-width: 0; padding: var(--glass-pad); background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius); }
 .ct-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; }
 .ct-dot::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: currentColor; }
+.ct-value.ct-wrap { white-space: normal; overflow-wrap: anywhere; }
 .ct-value.ok { color: var(--glass-success-text); } .ct-value.error { color: var(--glass-error-text); } .ct-value.off { color: var(--glass-disabled-text); }
 .ct-actions button { display: inline-flex; align-items: center; gap: 8px; }
 .ct-actions svg { width: 16px; height: 16px; }

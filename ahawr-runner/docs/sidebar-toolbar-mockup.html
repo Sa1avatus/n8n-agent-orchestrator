@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>AHAWR: шапка левой панели (выбран вариант B)</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; background: #05080f; color: #edf2ff;
+         font: 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 14px; margin: 0 0 8px; }
+  p.lead { margin: 0 0 18px; color: #9aa9c4; }
+  .row { display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-start; }
+  .theme { --bg: #131c2f; --card: #1a2540; --fg: #edf2ff; --muted: #9aa9c4;
+           --line: rgba(162,181,226,.16); --accent: #9a82ff; }
+  .theme.light { --bg: #f5f7fc; --card: #fff; --fg: #17203a; --muted: #5b6885;
+                 --line: rgba(40,60,110,.16); --accent: #6a4cf0; }
+  .panel { width: 330px; height: 460px; background: var(--bg); color: var(--fg);
+           border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+  .head { display: flex; align-items: center; gap: 9px; }
+  .logo { width: 42px; height: 42px; flex: none; }
+  .title { font-size: 16px; font-weight: 700; line-height: 1.1; }
+  .title small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+  .tools { margin-left: auto; display: flex; gap: 5px; }
+  button { font: inherit; color: var(--fg); background: transparent; cursor: pointer;
+           border: 1px solid var(--line); padding: 0; position: relative; }
+  button:focus-visible { outline: 2px solid #2a7de1; outline-offset: 2px; }
+  .ib { width: 30px; height: 30px; border-radius: 50%; display: inline-flex;
+        align-items: center; justify-content: center; }
+  .ib:hover { border-color: var(--accent); background: var(--card); }
+  svg { display: block; }
+  .flag { width: 18px; height: 13px; border-radius: 3px; overflow: hidden;
+          box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+  .code { font-size: 10px; font-weight: 700; text-transform: uppercase; }
+  [data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); right: 0;
+     white-space: nowrap; background: #0b1020; color: #fff; border: 1px solid rgba(255,255,255,.14);
+     border-radius: 7px; padding: 4px 8px; font-size: 11px; opacity: 0; pointer-events: none;
+     transition: opacity .12s .15s; z-index: 5; }
+  [data-tip]:hover::after, [data-tip]:focus-visible::after { opacity: 1; }
+  .wrap { position: relative; display: inline-flex; }
+  .menu { position: absolute; top: calc(100% + 6px); right: -80px; background: var(--card); z-index: 6;
+          border: 1px solid var(--line); border-radius: 10px; padding: 4px; display: none; }
+  .menu.open { display: block; }
+  .menu button { display: flex; gap: 8px; align-items: center; width: 130px; padding: 5px 8px;
+                 border-color: transparent; border-radius: 7px; text-align: left; }
+  .menu button[aria-current="true"] { border-color: var(--accent); }
+  .search { margin-top: 12px; height: 30px; border: 1px solid var(--line); border-radius: 9px;
+            padding: 7px 10px; color: var(--muted); font-size: 12px; }
+  .tabs { margin-top: 10px; display: flex; gap: 6px; }
+  .tabs span { border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; font-size: 12px; }
+  .card { margin-top: 10px; background: var(--card); border: 1px solid var(--line);
+          border-radius: 12px; padding: 10px; }
+  .card b { display: block; font-size: 12px; }
+  .card span { color: var(--muted); font-size: 11px; }
+  table { border-collapse: collapse; }
+  td { padding: 6px 14px 6px 0; vertical-align: middle; color: #9aa9c4; }
+  td .ib { cursor: default; }
+</style>
+
+<h1>Шапка левой панели: вариант B, «View» значком, логотип</h1>
+<p class="lead">Кнопки работают, подсказки появляются при наведении. Порядок: язык, тема, вид, переводы.</p>
+<div class="row">
+  <div><h2>Панель</h2><div class="panel theme" id="panel"></div></div>
+  <div class="theme"><h2>Состояния значков</h2><table id="states"></table></div>
+</div>
+
+<script>
+const LOGO = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyMDAgMjAwIiB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHJvbGU9ImltZyIgYXJpYS1sYWJlbD0iQUhBV1IiPjxkZWZzPjxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMxNzE5MWYiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMyYjIxMTMiLz48L2xpbmVhckdyYWRpZW50Pgo8bGluZWFyR3JhZGllbnQgaWQ9ImFtYmVyIiB4MT0iMCIgeTE9IjAiIHgyPSIxIiB5Mj0iMCI+PHN0b3Agb2Zmc2V0PSIwIiBzdG9wLWNvbG9yPSIjZmZjNzY2Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjZmY4YTNkIi8+PC9saW5lYXJHcmFkaWVudD4KPHBhdHRlcm4gaWQ9ImdyaWQiIHdpZHRoPSI0MCIgaGVpZ2h0PSI0MCIgcGF0dGVyblVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+PHBhdGggZD0iTTQwIDBIMFY0MCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utb3BhY2l0eT0iLjA1Ii8+PC9wYXR0ZXJuPgo8bWFya2VyIGlkPSJhIiB2aWV3Qm94PSIwIDAgMTAgMTAiIHJlZlg9IjgiIHJlZlk9IjUiIG1hcmtlcldpZHRoPSI3IiBtYXJrZXJIZWlnaHQ9IjciIG9yaWVudD0iYXV0by1zdGFydC1yZXZlcnNlIj48cGF0aCBkPSJNMCAwTDEwIDVMMCAxMHoiIGZpbGw9IiNhM2E5YjgiLz48L21hcmtlcj4KPG1hcmtlciBpZD0iYiIgdmlld0JveD0iMCAwIDEwIDEwIiByZWZYPSI4IiByZWZZPSI1IiBtYXJrZXJXaWR0aD0iNyIgbWFya2VySGVpZ2h0PSI3IiBvcmllbnQ9ImF1dG8tc3RhcnQtcmV2ZXJzZSI+PHBhdGggZD0iTTAgMEwxMCA1TDAgMTB6IiBmaWxsPSIjYjM5YmZmIi8+PC9tYXJrZXI+CjxtYXJrZXIgaWQ9ImciIHZpZXdCb3g9IjAgMCAxMCAxMCIgcmVmWD0iOCIgcmVmWT0iNSIgbWFya2VyV2lkdGg9IjciIG1hcmtlckhlaWdodD0iNyIgb3JpZW50PSJhdXRvLXN0YXJ0LXJldmVyc2UiPjxwYXRoIGQ9Ik0wIDBMMTAgNUwwIDEweiIgZmlsbD0iI2ZmNmI4YSIvPjwvbWFya2VyPjwvZGVmcz48cmVjdCB3aWR0aD0iMjAwIiBoZWlnaHQ9IjIwMCIgcng9IjI4IiBmaWxsPSIjMTcxOTFmIi8+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTAwIDEwMCkgc2NhbGUoMS4wMTMpIj48cGF0aCBkPSJNLTkuMyAtMTYuMUwtMjEuMyAtMzYuOSIgc3Ryb2tlPSIjZWNlZWYzIiBzdHJva2Utd2lkdGg9IjIuNiIgc3Ryb2tlLW9wYWNpdHk9Ii41IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz48cGF0aCBkPSJNOS4zIC0xNi4xTDIxLjMgLTM2LjkiIHN0cm9rZT0iI2VjZWVmMyIgc3Ryb2tlLXdpZHRoPSIyLjYiIHN0cm9rZS1vcGFjaXR5PSIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTTE4LjYgMC4wTDQyLjYgMC4wIiBzdHJva2U9IiNlY2VlZjMiIHN0cm9rZS13aWR0aD0iMi42IiBzdHJva2Utb3BhY2l0eT0iLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik05LjMgMTYuMUwyMS4zIDM2LjkiIHN0cm9rZT0iI2VjZWVmMyIgc3Ryb2tlLXdpZHRoPSIyLjYiIHN0cm9rZS1vcGFjaXR5PSIuNSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PHBhdGggZD0iTS05LjMgMTYuMUwtMjEuMyAzNi45IiBzdHJva2U9IiNlY2VlZjMiIHN0cm9rZS13aWR0aD0iMi42IiBzdHJva2Utb3BhY2l0eT0iLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwYXRoIGQ9Ik0tMTguNiAwLjBMLTQyLjYgMC4wIiBzdHJva2U9IiNlY2VlZjMiIHN0cm9rZS13aWR0aD0iMi42IiBzdHJva2Utb3BhY2l0eT0iLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxwb2x5Z29uIHBvaW50cz0iLTMuOCwtNTUuMiAzLjAsLTUzLjcgMy4wLC00Ni4xIC0zLjgsLTQ0LjYgLTQuNywtNDEuMSAtNi4yLC0zNy45IC0yLjAsLTMyLjQgLTYuOSwtMjYuNiAtMTMuMCwtMjkuNyAtMTYuMCwtMjcuNyAtMTkuMiwtMjYuMSAtMTkuNiwtMTkuMiAtMjcuMCwtMTcuOSAtMjkuNywtMjQuMyAtMzMuMiwtMjQuNyAtMzYuNywtMjUuNSAtNDEuNCwtMjAuNSAtNDguMCwtMjQuMyAtNDUuOSwtMzAuOSAtNDguNCwtMzMuNCAtNTAuNSwtMzYuMyAtNTcuNCwtMzUuNSAtNjAuMCwtNDIuNiAtNTQuMiwtNDYuMyAtNTQuNCwtNDkuOSAtNTQuMiwtNTMuNCAtNjAuMCwtNTcuMiAtNTcuNCwtNjQuMyAtNTAuNSwtNjMuNCAtNDguNCwtNjYuMyAtNDUuOSwtNjguOSAtNDguMCwtNzUuNSAtNDEuNCwtNzkuMyAtMzYuNywtNzQuMiAtMzMuMiwtNzUuMSAtMjkuNywtNzUuNSAtMjcuMCwtODEuOCAtMTkuNiwtODAuNSAtMTkuMiwtNzMuNiAtMTYuMCwtNzIuMSAtMTMuMCwtNzAuMSAtNi45LC03My4yIC0yLjAsLTY3LjQgLTYuMiwtNjEuOSAtNC43LC01OC42IiBmaWxsPSIjMjAyMzJiIiBzdHJva2U9IiM2YWE4ZmYiIHN0cm9rZS13aWR0aD0iNC4yIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iLTI4LjgiIGN5PSItNDkuOSIgcj0iMTUuMCIgZmlsbD0iIzEwMTMxYSIgc3Ryb2tlPSIjNmFhOGZmIiBzdHJva2Utd2lkdGg9IjIuNCIvPjxwb2x5Z29uIHBvaW50cz0iNTMuOCwtNTUuMiA2MC42LC01My43IDYwLjYsLTQ2LjEgNTMuOCwtNDQuNiA1Mi45LC00MS4xIDUxLjQsLTM3LjkgNTUuNiwtMzIuNCA1MC43LC0yNi42IDQ0LjYsLTI5LjcgNDEuNiwtMjcuNyAzOC40LC0yNi4xIDM4LjAsLTE5LjIgMzAuNiwtMTcuOSAyNy45LC0yNC4zIDI0LjQsLTI0LjcgMjAuOSwtMjUuNSAxNi4yLC0yMC41IDkuNiwtMjQuMyAxMS43LC0zMC45IDkuMiwtMzMuNCA3LjEsLTM2LjMgMC4yLC0zNS41IC0yLjQsLTQyLjYgMy40LC00Ni4zIDMuMiwtNDkuOSAzLjQsLTUzLjQgLTIuNCwtNTcuMiAwLjIsLTY0LjMgNy4xLC02My40IDkuMiwtNjYuMyAxMS43LC02OC45IDkuNiwtNzUuNSAxNi4yLC03OS4zIDIwLjksLTc0LjIgMjQuNCwtNzUuMSAyNy45LC03NS41IDMwLjYsLTgxLjggMzguMCwtODAuNSAzOC40LC03My42IDQxLjYsLTcyLjEgNDQuNiwtNzAuMSA1MC43LC03My4yIDU1LjYsLTY3LjQgNTEuNCwtNjEuOSA1Mi45LC01OC42IiBmaWxsPSIjMjAyMzJiIiBzdHJva2U9IiNmZmI0NTQiIHN0cm9rZS13aWR0aD0iNC4yIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iMjguOCIgY3k9Ii00OS45IiByPSIxNS4wIiBmaWxsPSIjMTAxMzFhIiBzdHJva2U9IiNmZmI0NTQiIHN0cm9rZS13aWR0aD0iMi40Ii8+PHBvbHlnb24gcG9pbnRzPSI4Mi42LC01LjMgODkuNCwtMy44IDg5LjQsMy44IDgyLjYsNS4zIDgxLjcsOC44IDgwLjIsMTIuMCA4NC40LDE3LjUgNzkuNSwyMy4zIDczLjQsMjAuMiA3MC40LDIyLjIgNjcuMiwyMy43IDY2LjgsMzAuNiA1OS40LDMyLjAgNTYuNywyNS42IDUzLjIsMjUuMiA0OS43LDI0LjMgNDUuMCwyOS40IDM4LjQsMjUuNiA0MC41LDE5LjAgMzguMCwxNi41IDM1LjksMTMuNiAyOS4wLDE0LjQgMjYuNCw3LjMgMzIuMiwzLjYgMzIuMCwwLjAgMzIuMiwtMy42IDI2LjQsLTcuMyAyOS4wLC0xNC40IDM1LjksLTEzLjYgMzguMCwtMTYuNSA0MC41LC0xOS4wIDM4LjQsLTI1LjYgNDUuMCwtMjkuNCA0OS43LC0yNC4zIDUzLjIsLTI1LjIgNTYuNywtMjUuNiA1OS40LC0zMi4wIDY2LjgsLTMwLjYgNjcuMiwtMjMuNyA3MC40LC0yMi4yIDczLjQsLTIwLjIgNzkuNSwtMjMuMyA4NC40LC0xNy41IDgwLjIsLTEyLjAgODEuNywtOC44IiBmaWxsPSIjMjAyMzJiIiBzdHJva2U9IiM0ZmQxYzUiIHN0cm9rZS13aWR0aD0iNC4yIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iNTcuNiIgY3k9IjAuMCIgcj0iMTUuMCIgZmlsbD0iIzEwMTMxYSIgc3Ryb2tlPSIjNGZkMWM1IiBzdHJva2Utd2lkdGg9IjIuNCIvPjxwb2x5Z29uIHBvaW50cz0iNTMuOCw0NC42IDYwLjYsNDYuMSA2MC42LDUzLjcgNTMuOCw1NS4yIDUyLjksNTguNiA1MS40LDYxLjkgNTUuNiw2Ny40IDUwLjcsNzMuMiA0NC42LDcwLjEgNDEuNiw3Mi4xIDM4LjQsNzMuNiAzOC4wLDgwLjUgMzAuNiw4MS44IDI3LjksNzUuNSAyNC40LDc1LjEgMjAuOSw3NC4yIDE2LjIsNzkuMyA5LjYsNzUuNSAxMS43LDY4LjkgOS4yLDY2LjMgNy4xLDYzLjQgMC4yLDY0LjMgLTIuNCw1Ny4yIDMuNCw1My40IDMuMiw0OS45IDMuNCw0Ni4zIC0yLjQsNDIuNiAwLjIsMzUuNSA3LjEsMzYuMyA5LjIsMzMuNCAxMS43LDMwLjkgOS42LDI0LjMgMTYuMiwyMC41IDIwLjksMjUuNSAyNC40LDI0LjcgMjcuOSwyNC4zIDMwLjYsMTcuOSAzOC4wLDE5LjIgMzguNCwyNi4xIDQxLjYsMjcuNyA0NC42LDI5LjcgNTAuNywyNi42IDU1LjYsMzIuNCA1MS40LDM3LjkgNTIuOSw0MS4xIiBmaWxsPSIjMjAyMzJiIiBzdHJva2U9IiNmZjhhM2QiIHN0cm9rZS13aWR0aD0iNC4yIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PGNpcmNsZSBjeD0iMjguOCIgY3k9IjQ5LjkiIHI9IjE1LjAiIGZpbGw9IiMxMDEzMWEiIHN0cm9rZT0iI2ZmOGEzZCIgc3Ryb2tlLXdpZHRoPSIyLjQiLz48cG9seWdvbiBwb2ludHM9Ii0zLjgsNDQuNiAzLjAsNDYuMSAzLjAsNTMuNyAtMy44LDU1LjIgLTQuNyw1OC42IC02LjIsNjEuOSAtMi4wLDY3LjQgLTYuOSw3My4yIC0xMy4wLDcwLjEgLTE2LjAsNzIuMSAtMTkuMiw3My42IC0xOS42LDgwLjUgLTI3LjAsODEuOCAtMjkuNyw3NS41IC0zMy4yLDc1LjEgLTM2LjcsNzQuMiAtNDEuNCw3OS4zIC00OC4wLDc1LjUgLTQ1LjksNjguOSAtNDguNCw2Ni4zIC01MC41LDYzLjQgLTU3LjQsNjQuMyAtNjAuMCw1Ny4yIC01NC4yLDUzLjQgLTU0LjQsNDkuOSAtNTQuMiw0Ni4zIC02MC4wLDQyLjYgLTU3LjQsMzUuNSAtNTAuNSwzNi4zIC00OC40LDMzLjQgLTQ1LjksMzAuOSAtNDguMCwyNC4zIC00MS40LDIwLjUgLTM2LjcsMjUuNSAtMzMuMiwyNC43IC0yOS43LDI0LjMgLTI3LjAsMTcuOSAtMTkuNiwxOS4yIC0xOS4yLDI2LjEgLTE2LjAsMjcuNyAtMTMuMCwyOS43IC02LjksMjYuNiAtMi4wLDMyLjQgLTYuMiwzNy45IC00LjcsNDEuMSIgZmlsbD0iIzIwMjMyYiIgc3Ryb2tlPSIjYjM5YmZmIiBzdHJva2Utd2lkdGg9IjQuMiIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxjaXJjbGUgY3g9Ii0yOC44IiBjeT0iNDkuOSIgcj0iMTUuMCIgZmlsbD0iIzEwMTMxYSIgc3Ryb2tlPSIjYjM5YmZmIiBzdHJva2Utd2lkdGg9IjIuNCIvPjxwb2x5Z29uIHBvaW50cz0iLTM1LjAsMTIuMCAtMzAuOCwxNy41IC0zNS43LDIzLjMgLTQxLjgsMjAuMiAtNDQuOCwyMi4yIC00OC4wLDIzLjcgLTQ4LjQsMzAuNiAtNTUuOCwzMi4wIC01OC41LDI1LjYgLTYyLjAsMjUuMiAtNjUuNSwyNC4zIC03MC4yLDI5LjQgLTc2LjgsMjUuNiAtNzQuNywxOS4wIC03Ny4yLDE2LjUgLTc5LjMsMTMuNiAtODYuMiwxNC40IC04OC44LDcuMyAtODMuMCwzLjYgLTgzLjIsMC4wIC04My4wLC0zLjYgLTg4LjgsLTcuMyAtODYuMiwtMTQuNCAtNzkuMywtMTMuNiAtNzcuMiwtMTYuNSAtNzQuNywtMTkuMCAtNzYuOCwtMjUuNiAtNzAuMiwtMjkuNCAtNjUuNSwtMjQuMyAtNjIuMCwtMjUuMiAtNTguNSwtMjUuNiAtNTUuOCwtMzIuMCAtNDguNCwtMzAuNiAtNDguMCwtMjMuNyAtNDQuOCwtMjIuMiAtNDEuOCwtMjAuMiAtMzUuNywtMjMuMyAtMzAuOCwtMTcuNSAtMzUuMCwtMTIuMCAtMzMuNSwtOC44IC0zMi42LC01LjMgLTI1LjgsLTMuOCAtMjUuOCwzLjggLTMyLjYsNS4zIC0zMy41LDguOCIgZmlsbD0iIzIwMjMyYiIgc3Ryb2tlPSIjZmY2YjhhIiBzdHJva2Utd2lkdGg9IjQuMiIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjxjaXJjbGUgY3g9Ii01Ny42IiBjeT0iMC4wIiByPSIxNS4wIiBmaWxsPSIjMTAxMzFhIiBzdHJva2U9IiNmZjZiOGEiIHN0cm9rZS13aWR0aD0iMi40Ii8+PGNpcmNsZSBjeD0iMCIgY3k9IjAiIHI9IjE4LjYiIGZpbGw9IiMxMDEzMWEiIHN0cm9rZT0iI2VjZWVmMyIgc3Ryb2tlLXdpZHRoPSIzLjIiLz48Y2lyY2xlIGN4PSIwIiBjeT0iMCIgcj0iNy44IiBmaWxsPSIjZWNlZWYzIi8+PC9nPjwvc3ZnPgo=";
+const FLAG = {
+  en: '<svg class="flag" viewBox="0 0 60 40"><rect width="60" height="40" fill="#012169"/><path d="M0 0L60 40M60 0L0 40" stroke="#fff" stroke-width="8"/><path d="M0 0L60 40M60 0L0 40" stroke="#C8102E" stroke-width="3.5"/><path d="M30 0V40M0 20H60" stroke="#fff" stroke-width="13"/><path d="M30 0V40M0 20H60" stroke="#C8102E" stroke-width="7.5"/></svg>',
+  ru: '<svg class="flag" viewBox="0 0 60 40"><rect width="60" height="40" fill="#fff"/><rect y="13.33" width="60" height="13.34" fill="#0039A6"/><rect y="26.67" width="60" height="13.33" fill="#D52B1E"/></svg>',
+};
+const NAME = { en: "English", ru: "Русский" };
+const line = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+const icon = (d) => `<svg width="17" height="17" viewBox="0 0 24 24" ${line}>${d}</svg>`;
+const THEMES = {
+  auto: [icon('<circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/>'), "Тема: как в системе"],
+  light: [icon('<circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/>'), "Тема: светлая"],
+  dark: [icon('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/>'), "Тема: тёмная"],
+};
+const VIEWS = {
+  auto: [icon('<rect x="2.5" y="4" width="14" height="11" rx="1.5"/><path d="M6 19h6"/><rect x="15.5" y="9" width="6" height="11" rx="1.5"/>'), "Вид: авто"],
+  mobile: [icon('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18h2"/>'), "Вид: телефон"],
+  desktop: [icon('<rect x="2.5" y="4" width="19" height="13" rx="1.5"/><path d="M8 21h8M12 17v4"/>'), "Вид: компьютер"],
+};
+const TR = '<svg width="18" height="18" viewBox="0 0 24 24"><rect x="1.5" y="2" width="13" height="13" rx="2.5" fill="currentColor"/><text x="8" y="12.2" font-size="10" text-anchor="middle" style="fill:var(--bg)" font-family="Microsoft YaHei,sans-serif">文</text><rect x="10" y="9.5" width="12.5" height="12.5" rx="2.5" style="fill:var(--bg)" stroke="currentColor" stroke-width="1.5"/><text x="16.25" y="19.2" font-size="10" font-weight="700" text-anchor="middle" fill="currentColor">A</text></svg>';
+
+const state = { lang: "ru", theme: "dark", view: "auto", open: false };
+const next = (map, key) => Object.keys(map)[(Object.keys(map).indexOf(key) + 1) % Object.keys(map).length];
+const btn = (tip, html, attrs = "") =>
+  `<button type="button" class="ib" data-tip="${tip}" aria-label="${tip}" ${attrs}>${html}</button>`;
+
+function paint() {
+  const panel = document.getElementById("panel");
+  const dark = state.theme === "dark" || (state.theme === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+  panel.className = "panel theme" + (dark ? "" : " light");
+  panel.innerHTML =
+    `<div class="head"><img class="logo" src="${LOGO}" alt="AHAWR">
+       <span class="title">AHAWR<small>trajectory</small></span>
+       <span class="tools">
+         <span class="wrap">${btn("Язык: " + NAME[state.lang], FLAG[state.lang], 'data-act="menu"')}
+           <span class="menu ${state.open ? "open" : ""}">${["en", "ru"].map((c) =>
+             `<button type="button" data-lang="${c}" aria-current="${c === state.lang}">${FLAG[c]}${NAME[c]}</button>`).join("")}</span></span>
+         ${btn(THEMES[state.theme][1], THEMES[state.theme][0], 'data-act="theme"')}
+         ${btn(VIEWS[state.view][1], VIEWS[state.view][0], 'data-act="view"')}
+         ${btn("Переводы интерфейса", TR)}
+       </span></div>
+     <div class="search">Search events (2+ chars)</div>
+     <div class="tabs"><span>Recent</span><span>Mission</span><span>Filters</span></div>
+     <div class="card"><b>TASK T023: Move the guards reads…</b><span>ahawr-settings-screen-v1-p2 · 14m</span></div>
+     <div class="card"><b>Review: Tests for guard_heartbeat.py</b><span>claude-opus-5-5 · 15m</span></div>
+     <div class="card"><b>TASK T022: Tests for the relay reads</b><span>ahawr-settings-screen-v1-p2 · 32m</span></div>`;
+  if (state.open) panel.querySelector(".menu").classList.add("open");
+}
+
+document.getElementById("panel").addEventListener("click", (event) => {
+  const target = event.target.closest("button");
+  if (!target) { state.open = false; return paint(); }
+  if (target.dataset.act === "menu") state.open = !state.open;
+  else {
+    if (target.dataset.lang) state.lang = target.dataset.lang;
+    if (target.dataset.act === "theme") state.theme = next(THEMES, state.theme);
+    if (target.dataset.act === "view") state.view = next(VIEWS, state.view);
+    state.open = false;
+  }
+  paint();
+});
+
+const cell = (tip, html) => `<td>${btn(tip, html)}</td><td>${tip}</td>`;
+document.getElementById("states").innerHTML = [
+  cell("Язык: English", FLAG.en) + cell("Язык: Русский", FLAG.ru) + cell("Язык без флага", '<span class="code">de</span>'),
+  Object.values(THEMES).map(([html, tip]) => cell(tip, html)).join(""),
+  Object.values(VIEWS).map(([html, tip]) => cell(tip, html)).join(""),
+  cell("Переводы интерфейса", TR),
+].map((cells) => `<tr>${cells}</tr>`).join("");
+paint();
+</script>
+</html>

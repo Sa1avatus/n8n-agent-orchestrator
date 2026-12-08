@@ -961,3 +961,8 @@ button.ew-pri:hover:not(:disabled) { background: var(--acc); filter: brightness(
 #boardviewbody .gridwrap { box-shadow: var(--glass-shadow-sm); }
 #boardviewbody table.g th { border-bottom: 1px solid var(--glass-border); }
 #boardviewbody .bv-note { background: var(--glass-surface); border: 1px solid var(--glass-border); border-radius: var(--glass-radius-sm); padding: var(--glass-pad-sm) var(--glass-pad); }
+
+/* the translation editor in its window: three columns that fit, long keys wrap */
+.bvi18n table { width: 100%; table-layout: fixed; }
+.bvi18n th, .bvi18n td { text-align: left; vertical-align: top; overflow-wrap: anywhere; padding: 3px 6px 3px 0; }
+.bvi18n td input[type="text"] { width: 100%; box-sizing: border-box; }

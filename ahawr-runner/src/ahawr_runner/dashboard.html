@@ -99,10 +99,6 @@ select, input[type=search] { background: var(--panel); border: 1px solid var(--l
 #side header { padding: 12px 14px 8px; }
 #side h1 { font-size: 15px; margin: 0 0 8px; font-weight: 650; letter-spacing: -.01em; }
 #side h1 small { color: var(--muted); font-weight: 450; }
-#theme { margin-top: 8px; }
-#theme button { font-size: 12px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--muted); cursor: pointer; }
-#theme button:hover { background: var(--hover); }
-#theme button:active { background: var(--sel); }
 .tags { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .tags:empty { margin-top: 0; }
 .tag { display: inline-flex; gap: 3px; align-items: baseline; font-size: 11.5px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 2px 5px; }
@@ -319,14 +315,12 @@ pre { margin: 0; font: 12px/1.45 var(--mono); white-space: pre-wrap; overflow-wr
 .ov-open, .ov-back { display: none; }
 html.view-mobile body { font-size: 15px; flex-direction: column; overflow-x: hidden; overflow-y: auto; }
 html.view-mobile #side { width: 100%; max-width: 100%; }
-html.view-mobile[data-pane="board"] #side, html.view-mobile[data-pane="guards"] #side { display: none; }
+html.view-mobile[data-pane="board"] #side > :not(header), html.view-mobile[data-pane="board"] #side header > :not(.brand), html.view-mobile[data-pane="guards"] #side > :not(header), html.view-mobile[data-pane="guards"] #side header > :not(.brand) { display: none !important; }
 html.view-mobile #list .item { margin: 6px 8px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 html.view-mobile #list .item .t, html.view-mobile #head h2 { white-space: normal; overflow-wrap: anywhere; }
 html.view-mobile #head .meta, html.view-mobile .stats, html.view-mobile .exports { flex-direction: column; align-items: flex-start; margin-left: 0; }
 html.view-mobile .kv { grid-template-columns: minmax(0, 1fr); }
 html.view-mobile button, html.view-mobile select, html.view-mobile .exports a, html.view-mobile .meta a, html.view-mobile #run-toolbar label { min-height: 44px; min-width: 44px; }
-html.view-mobile #theme { display: flex; flex-wrap: wrap; gap: 8px; }
-html.view-mobile #theme button { font-size: 15px; }
 html.view-mobile #viewtabs, html.view-mobile #run-toolbar { flex-wrap: wrap; }
 html.view-mobile #run-toolbar input[type=search] { width: 100%; margin-left: 0; }
 html.view-mobile .item, html.view-mobile .meta, html.view-mobile .stat, html.view-mobile .kv, html.view-mobile .prose, html.view-mobile .steprow, html.view-mobile .tabs button, html.view-mobile #run-toolbar, html.view-mobile #guardstrip { font-size: 15px; }
@@ -341,14 +335,12 @@ html.view-mobile #run-timeline.mpanel-open + .ov-back { display: block; position
 @media (max-width: 430px), (pointer: coarse) and (max-width: 1100px) {
   html:not(.view-desktop) body { font-size: 15px; flex-direction: column; overflow-x: hidden; overflow-y: auto; }
   html:not(.view-desktop) #side { width: 100%; max-width: 100%; }
-  html:not(.view-desktop)[data-pane="board"] #side, html:not(.view-desktop)[data-pane="guards"] #side { display: none; }
+  html:not(.view-desktop)[data-pane="board"] #side > :not(header), html:not(.view-desktop)[data-pane="board"] #side header > :not(.brand), html:not(.view-desktop)[data-pane="guards"] #side > :not(header), html:not(.view-desktop)[data-pane="guards"] #side header > :not(.brand) { display: none !important; }
   html:not(.view-desktop) #list .item { margin: 6px 8px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
   html:not(.view-desktop) #list .item .t, html:not(.view-desktop) #head h2 { white-space: normal; overflow-wrap: anywhere; }
   html:not(.view-desktop) #head .meta, html:not(.view-desktop) .stats, html:not(.view-desktop) .exports { flex-direction: column; align-items: flex-start; margin-left: 0; }
   html:not(.view-desktop) .kv { grid-template-columns: minmax(0, 1fr); }
   html:not(.view-desktop) button, html:not(.view-desktop) select, html:not(.view-desktop) .exports a, html:not(.view-desktop) .meta a, html:not(.view-desktop) #run-toolbar label { min-height: 44px; min-width: 44px; }
-  html:not(.view-desktop) #theme { display: flex; flex-wrap: wrap; gap: 8px; }
-  html:not(.view-desktop) #theme button { font-size: 15px; }
   html:not(.view-desktop) #viewtabs, html:not(.view-desktop) #run-toolbar { flex-wrap: wrap; }
   html:not(.view-desktop) #run-toolbar input[type=search] { width: 100%; margin-left: 0; }
   html:not(.view-desktop) .item, html:not(.view-desktop) .meta, html:not(.view-desktop) .stat, html:not(.view-desktop) .kv, html:not(.view-desktop) .prose, html:not(.view-desktop) .steprow, html:not(.view-desktop) .tabs button, html:not(.view-desktop) #run-toolbar, html:not(.view-desktop) #guardstrip { font-size: 15px; }
@@ -453,12 +445,22 @@ body:has(#tabruns:not(.on)) > .run-task-list-shell { display: none; }
 <!-- Glass Modern look: matches only while glass_flag.js sets data-glass="modern" from the glass_modern flag -->
 <link rel="stylesheet" href="/static/glass_modern.css?v=1.5.000">
 <script src="/static/glass_flag.js"></script>
+<link rel="stylesheet" href="/static/board_header.css">
+<script src="/static/board_header.js"></script>
 </head>
 <body>
 <aside id="side">
   <header>
-    <h1>AHAWR <small>trajectory</small></h1>
-    <div id="theme"><button id="themebtn" type="button" data-theme="auto" aria-label="Theme: Auto" title="Theme: Auto">Theme: Auto</button> <button id="viewbtn" type="button" data-view="auto" aria-label="View: Auto" title="View: Auto">View: Auto</button></div>
+    <div class="brand">
+      <span class="brand-logo" role="img" aria-label="AHAWR logo"></span>
+      <h1>AHAWR <small>trajectory</small></h1>
+      <div class="brand-tools">
+        <span class="hb-lang"><button id="langbtn" class="hb" type="button" aria-haspopup="true" aria-expanded="false"></button><span id="langmenu" class="hb-menu" hidden></span></span>
+        <button id="themebtn" class="hb" type="button" data-theme="auto"></button>
+        <button id="viewbtn" class="hb" type="button" data-view="auto"></button>
+        <button id="trbtn" class="hb" type="button"></button>
+      </div>
+    </div>
     <div id="tags" class="tags" hidden></div>
     <div id="taghint" class="taghint" hidden>Fields are combined with AND; values of one field are combined with OR.</div>
     <div id="srcstate"></div>
@@ -521,17 +523,11 @@ body:has(#tabruns:not(.on)) > .run-task-list-shell { display: none; }
       }
     } catch (_) { /* iframe not loaded yet */ }
   };
-  b.textContent = "Theme: " + cur[0].toUpperCase() + cur.slice(1);
-  b.setAttribute("data-theme", cur);
-  b.setAttribute("aria-label", "Theme: " + cur[0].toUpperCase() + cur.slice(1));
-  b.setAttribute("title", "Theme: " + cur[0].toUpperCase() + cur.slice(1));
+  window.ahawrHeader.paint("theme", cur);
   b.onclick = () => {
     cur = names[(names.indexOf(cur) + 1) % 3];
     apply(cur); persist(cur);
-    b.textContent = "Theme: " + cur[0].toUpperCase() + cur.slice(1);
-    b.setAttribute("data-theme", cur);
-    b.setAttribute("aria-label", "Theme: " + cur[0].toUpperCase() + cur.slice(1));
-    b.setAttribute("title", "Theme: " + cur[0].toUpperCase() + cur.slice(1));
+    window.ahawrHeader.paint("theme", cur);
   };
   // the timeline lanes are CSS-painted, so no redraw is needed on theme change;
   // if canvas-drawn charts are added later, read the palette via
@@ -543,13 +539,7 @@ body:has(#tabruns:not(.on)) > .run-task-list-shell { display: none; }
   const b = document.getElementById("viewbtn");
   if (!b) return;
   let cur = window.ahawrView.mode();
-  const show = () => {
-    const label = "View: " + cur[0].toUpperCase() + cur.slice(1);
-    b.textContent = label;
-    b.setAttribute("data-view", cur);
-    b.setAttribute("aria-label", label);
-    b.setAttribute("title", label);
-  };
+  const show = () => window.ahawrHeader.paint("view", cur);
   show();
   b.onclick = () => {
     cur = names[(names.indexOf(cur) + 1) % 3];
@@ -1850,6 +1840,7 @@ const guardStringsReady = fetch("/api/board/i18n", { cache: "no-store" }).then((
   if (!d || !d.strings) return;
   guardStrings = {};
   for (const lang of Object.keys(d.strings)) guardStrings[lang] = d.strings[lang] || {};
+  window.ahawrHeader.setStrings(d);
   renderGuardStrip(guardCache);
 }).catch(() => {});
 loadGuards();
@@ -1966,6 +1957,16 @@ window.addEventListener("message", (ev) => {
   setTab(TAB);
 });
 window.addEventListener("hashchange", syncTab);
+window.ahawrHeader.mount({
+  frame: () => boardframe,
+  boardShown: () => Boolean(boardframe && !boardframe.hidden),
+  showBoard() {
+    const view = boardframe.contentWindow && boardframe.contentWindow.BoardProvidersView;
+    if (view) view.close();
+    if (!(location.hash || "").startsWith("#board")) location.hash = "#board";
+    syncTab();
+  },
+});
 // later hash changes are forwarded into the iframe; the board script re-routes
 // from its own location.hash when the document reloads
 // loop guard of the forward: HASH_FORWARD_GUARD_LIMIT bounds how many times one identical

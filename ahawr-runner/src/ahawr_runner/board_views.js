@@ -158,6 +158,11 @@ function note() {
   return el("p", { class: "bv-note", text: tr("part2.note") });
 }
 
+// inside the dashboard the left panel header owns the language, theme and translations controls
+function embedded() {
+  return Boolean(globalThis.parent && globalThis.parent !== globalThis);
+}
+
 function drawHeader(host) {
   const languages = globalThis.BoardI18n && globalThis.BoardI18n.languages;
   const current = globalThis.BoardI18n ? globalThis.BoardI18n.getLanguage() : "en";
@@ -194,14 +199,16 @@ function drawHeader(host) {
       "aria-label": tr("search"),
       value: state.query,
     }),
-    el("select", { class: "bv-lang", "aria-label": tr("tr.lang") },
-      (languages || [{ code: "en", name: "English" }]).map((lang) => el("option", {
-        value: lang.code,
-        selected: lang.code === current,
-        text: lang.name,
-      }))),
-    el("button", { type: "button", id: "bvtheme", class: "bv-theme", text: themeLabel() }),
-    el("button", { type: "button", class: "bv-tr", text: tr("tr.open") }),
+    ...(embedded() ? [] : [
+      el("select", { class: "bv-lang", "aria-label": tr("tr.lang") },
+        (languages || [{ code: "en", name: "English" }]).map((lang) => el("option", {
+          value: lang.code,
+          selected: lang.code === current,
+          text: lang.name,
+        }))),
+      el("button", { type: "button", id: "bvtheme", class: "bv-theme", text: themeLabel() }),
+      el("button", { type: "button", class: "bv-tr", text: tr("tr.open") }),
+    ]),
   );
 }
 

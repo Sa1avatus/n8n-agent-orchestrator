@@ -659,11 +659,7 @@ def _ops_store_guard(request: Request) -> OpsStore:
 def _mission_statuses(store: BoardStore) -> dict[str, str]:
     """The Live State status of every mission by mission id ("" when it has no
     Live State row, which the dependency rule treats as an unmet dependency)."""
-    status_by_key = {live.state_key: live.status or "" for live in store.list_live_states()}
-    return {
-        mission.mission_id: status_by_key.get(mission.state_namespace, "")
-        for mission in store.list_missions()
-    }
+    return store.mission_status_map()
 
 
 def _stored_dependencies(store: BoardStore, mission_id: str) -> list[str]:
@@ -694,11 +690,9 @@ def _queue_dependency_rows(
     ``dependency_reason``, classified once by ``board_dependencies.classify_queue``
     (the rule lives only in that module)."""
     rows = [entry.model_dump() for entry in entries]
+    depends_on = store.list_all_dependencies()
     raw_entries = [
-        {
-            "mission_id": row["mission_id"],
-            "depends_on": _stored_dependencies(store, row["mission_id"]),
-        }
+        {"mission_id": row["mission_id"], "depends_on": depends_on.get(row["mission_id"], [])}
         for row in rows
     ]
     verdicts = board_dependencies.classify_queue(raw_entries, _mission_statuses(store))
@@ -1477,11 +1471,16 @@ def status(request: Request) -> dict[str, Any] | JSONResponse:
     return {"status": "ok"}
 
 
-def list_missions(request: Request) -> dict[str, Any]:
+#: the long texts of a mission: most of the list's size, and the board lists do not show them
+_BRIEF_OMITTED_FIELDS = {"objective", "rules", "acceptance_criteria"}
+
+
+def list_missions(request: Request, brief: bool = False) -> dict[str, Any]:
     store = _store_guard(request)
+    omitted = _BRIEF_OMITTED_FIELDS if brief else None
     return {
         "groups": store.mission_groups(),
-        "missions": [m.model_dump() for m in store.list_missions()],
+        "missions": [m.model_dump(exclude=omitted) for m in store.list_missions()],
     }
 
 
@@ -1734,7 +1733,7 @@ def delete_mission(request: Request, mission_id: str,
 
 #: the columns of a live state or an event-log row that name a run
 _RUN_ID_FIELDS = ("worker_run_id", "reviewer_run_id", "architect_run_id")
-#: seconds a run-to-mission answer is reused: the event log of every mission is read to build it
+#: seconds a run-to-mission answer is reused: the whole event log is read to build it
 RUN_MISSIONS_TTL_SECONDS = 30
 _RUN_MISSIONS_CACHE: dict[int, tuple[float, dict[str, dict[str, str]]]] = {}
 
@@ -1756,11 +1755,8 @@ def _run_missions(store: BoardStore) -> dict[str, dict[str, str]]:
             if run_id.startswith("run_"):
                 found[run_id] = {"mission_id": mission.mission_id, "name": mission.name}
 
-    for state in store.list_live_states():
-        note(state.state_key, state.model_dump())
-    for state_key in by_key:
-        for event in store.events(state_key):
-            note(state_key, event)
+    for row in store.run_id_rows():
+        note(str(row.get("state_key") or ""), row)
     _RUN_MISSIONS_CACHE.clear()  # one entry per store: a replaced store must not pile up
     _RUN_MISSIONS_CACHE[id(store)] = (time.monotonic(), found)
     return found

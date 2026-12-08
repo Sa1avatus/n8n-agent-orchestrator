@@ -188,3 +188,12 @@ test("the history names the action, counts equal neighbours and drops empty note
     [["Restart queue", 2, ""], ["Count archive candidates", 1, "unknown action"]]);
   assert.strictEqual(rows[1].when, "bad");
 });
+
+test("the current task carries its name when the status answer has one", () => {
+  const status = {
+    process_panel: { queue: { alive: true, mission: "m1", task: "T024" } },
+    queue_status: { work: "busy", task: { id: "T024", title: "Move the guards reads" } },
+  };
+  const model = V.controlModel(status, [], Date.now(), L, false);
+  assert.strictEqual(model.current.task, "T024 · Move the guards reads");
+});

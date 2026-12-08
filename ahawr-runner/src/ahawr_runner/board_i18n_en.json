@@ -180,5 +180,13 @@
 "run_task_list_run":"run",
 "run_export_run_label":"Export this run",
 "run_export_mission_label":"Export full mission",
-"run_full_mission_export_label":"Full Mission Export"
+"run_full_mission_export_label":"Full Mission Export",
+"header.language":"Language: {name}",
+"header.theme_auto":"Theme: Auto",
+"header.theme_light":"Theme: Light",
+"header.theme_dark":"Theme: Dark",
+"header.view_auto":"View: Auto",
+"header.view_mobile":"View: Mobile",
+"header.view_desktop":"View: Desktop",
+"header.translations":"Interface translations"
 }

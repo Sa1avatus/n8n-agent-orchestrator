@@ -302,6 +302,27 @@ def _fill_running_work(request: Request, queue_status: dict[str, Any]) -> None:
         }
 
 
+def _fill_task_title(request: Request, queue_status: dict[str, Any]) -> None:
+    """The queue heartbeat publishes ids only: name the task from the mission's stored plan."""
+    mission_id, task = queue_status["mission"]["id"], queue_status["task"]
+    if mission_id is None or task["id"] is None or task["title"] is not None:
+        return
+    if getattr(request.app.state, "board_store", None) is None:
+        return
+    try:
+        board = _board_store_guard(request)
+    except RuntimeError as exc:
+        log.warning("control status: no task title, board store unavailable: %s", exc)
+        return
+    mission = board.get_mission(mission_id)
+    live = board.get_live_state(mission.state_namespace) if mission else None
+    tasks = ((live.plan if live else None) or {}).get("tasks") or []
+    for index, planned in enumerate(tasks):
+        if str(planned.get("id") or f"T{index + 1:03d}") == task["id"]:
+            queue_status["task"] = {**task, "title": planned.get("title")}
+            return
+
+
 # ---------------------------------------------------------------------------
 # routers
 # ---------------------------------------------------------------------------
@@ -335,6 +356,7 @@ def _build_router() -> APIRouter:
         )
         if queue_status["work"] == "stale" and queue_status["mission"]["id"] is None:
             _fill_running_work(request, queue_status)
+        _fill_task_title(request, queue_status)
         # The panel queue value follows the derivation, not the snapshot's
         # queue.alive (the host process-list guess, no publisher left).
         panel["queue"] = _queue_panel(panel["queue"], queue_status)

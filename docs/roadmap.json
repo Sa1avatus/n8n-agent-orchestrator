@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.11.000"
+        "1.12.000"
       ],
       [
         "Missions completed",
@@ -704,6 +704,10 @@
         [
           "ok",
           "1.11.000: run totals and steps kept in the reporting database (flag CLAUDE_RUNNER_RUN_TOTALS), event logs are not deleted any more, far fewer requests from the dashboard to the runner"
+        ],
+        [
+          "ok",
+          "1.12.000: the AHAWR logo with language, theme, view and translation buttons in the left panel header, the task name on the Control tab, the Missions tab opens in about 3 s instead of more than 20 s"
         ],
         [
           "ok",

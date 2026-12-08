@@ -329,6 +329,28 @@ class BoardStore(ABC):
                 groups["queued"].append(mission.mission_id)
         return groups
 
+    def run_id_rows(self) -> list[dict[str, Any]]:
+        """The rows that name runs, each with its ``state_key``: the Live State rows and the
+        event-log rows of every mission.  The database store reads them in one query."""
+        rows = [live.model_dump() for live in self.list_live_states()]
+        for mission in self.list_missions():
+            state_key = mission.state_namespace
+            rows += [{**event, "state_key": state_key} for event in self.events(state_key)]
+        return rows
+
+    def list_all_dependencies(self) -> dict[str, list[str]]:
+        """``depends_on`` of every queue entry; a store without ``list_dependencies`` has no
+        dependency column and reports none.  The database store reads them in one query."""
+        getter = getattr(self, "list_dependencies", None)
+        if getter is None:
+            return {}
+        return {entry.mission_id: list(getter(entry.mission_id)) for entry in self.queue()}
+
+    def mission_status_map(self) -> dict[str, str]:
+        """The Live State status of every mission by mission id, "" without a Live State row."""
+        by_key = {live.state_key: live.status or "" for live in self.list_live_states()}
+        return {m.mission_id: by_key.get(m.state_namespace, "") for m in self.list_missions()}
+
     def task_views(self, state_key: str) -> list[TaskView]:
         """Per-task statuses derived from the Live State row and the event log
         (the derivation documented in ``docs/board-data-model.md``)."""

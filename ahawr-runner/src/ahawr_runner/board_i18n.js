@@ -17,6 +17,14 @@ const DEFAULT_LANG = "en";
 
 // Copy of board_i18n_en.json, used when the strings cannot be fetched.
 const BUNDLED_EN = {
+  "header.language": "Language: {name}",
+  "header.theme_auto": "Theme: Auto",
+  "header.theme_light": "Theme: Light",
+  "header.theme_dark": "Theme: Dark",
+  "header.view_auto": "View: Auto",
+  "header.view_mobile": "View: Mobile",
+  "header.view_desktop": "View: Desktop",
+  "header.translations": "Interface translations",
 
   "app.title": "Missions",
   "tab.proj": "Projects",

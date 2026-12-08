@@ -180,5 +180,13 @@
 "run_task_list_run":"прогон",
 "run_export_run_label":"Экспорт этого прогона",
 "run_export_mission_label":"Экспорт всей миссии",
-"run_full_mission_export_label":"Полный экспорт миссии"
+"run_full_mission_export_label":"Полный экспорт миссии",
+"header.language":"Язык: {name}",
+"header.theme_auto":"Тема: как в системе",
+"header.theme_light":"Тема: светлая",
+"header.theme_dark":"Тема: тёмная",
+"header.view_auto":"Вид: авто",
+"header.view_mobile":"Вид: телефон",
+"header.view_desktop":"Вид: компьютер",
+"header.translations":"Переводы интерфейса"
 }

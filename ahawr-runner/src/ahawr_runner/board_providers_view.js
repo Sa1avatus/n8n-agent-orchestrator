@@ -292,10 +292,15 @@ function closePage() {
 function render() {
   const root = state.root;
   root.textContent = "";
-  const back = el("button", { type: "button", textContent: L("prov.page_close", "Back to missions") }, []);
-  back.addEventListener("click", closePage);
-  root.appendChild(el("div", { className: "bvprov-head" }, [
-    el("h2", { textContent: L("prov.title", "Providers") }, []), back]));
+  const head = el("div", { className: "bvprov-head" }, [
+    el("h2", { textContent: L("prov.title", "Providers") }, [])]);
+  // inside the dashboard its tabs lead back; only the board opened on its own needs the button
+  if (!globalThis.parent || globalThis.parent === globalThis) {
+    const back = el("button", { type: "button", textContent: L("prov.page_close", "Back to missions") }, []);
+    back.addEventListener("click", closePage);
+    head.appendChild(back);
+  }
+  root.appendChild(head);
   root.appendChild(el("p", { textContent: L("prov.hint", "Stored in the database (board.providers). Keys are never shown: only whether a key is set and when it was set.") }, []));
   root.appendChild(el("p", { className: "bad", textContent: state.error }, []));
   state.noticeLine = el("p", { className: "mono bvprov-notice", textContent: state.notice }, []);

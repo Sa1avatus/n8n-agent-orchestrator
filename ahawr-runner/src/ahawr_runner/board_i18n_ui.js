@@ -1,9 +1,10 @@
 /* board-scope-wrapped */
 (function () {
-/* Board translation editor (T011): the screen opened from the header
- * Translations button (the boardviews:translations event).
+/* Board translation editor (T011): the popup window opened from the
+ * Translations button (the dashboard header, or the boardviews:translations
+ * event of the board opened on its own).
  *
- * open() reads GET /api/board/i18n and renders the editor into #board: a
+ * open() reads GET /api/board/i18n and renders the editor into the window: a
  * language select, the "only missing" filter, the counter (tr.saved),
  * one text input per English key and the add-language form. A change in a
  * translation input is saved with PUT /api/board/i18n/{lang}/{key}; the saved
@@ -14,7 +15,10 @@
  */
 "use strict";
 
-const state = { languages: [], strings: {}, lang: "en", onlyMissing: false, error: "", root: null };
+const state = {
+  languages: [], strings: {}, lang: "en", onlyMissing: false, error: "", root: null,
+  scrim: null, title: null, closeButton: null,
+};
 
 function el(tag, props, children) {
   const node = document.createElement(tag);
@@ -139,7 +143,7 @@ function render() {
 
   const root = state.root;
   root.textContent = "";
-  root.appendChild(el("h2", { textContent: BoardI18n.t("tr.title") }, []));
+  state.title.textContent = BoardI18n.t("tr.title");
   root.appendChild(el("p", { textContent: BoardI18n.t("tr.hint") }, []));
   root.appendChild(el("div", { className: "tr-bar" }, [
     el("label", { textContent: BoardI18n.t("tr.lang") + " " }, [langSelect]),
@@ -156,11 +160,54 @@ function render() {
   root.appendChild(el("table", { className: "t" }, [headerRow, ...rows]));
 }
 
+function isOpen() {
+  return Boolean(state.scrim && state.scrim.className.includes("open"));
+}
+
+function close() {
+  if (!isOpen()) return;
+  // leaving the field fires its change event, so a text typed just before closing is saved
+  const active = document.activeElement;
+  if (active && active.blur) active.blur();
+  state.scrim.className = "ew-scrim";
+  document.removeEventListener("keydown", onKey);
+}
+
+function onKey(event) {
+  if (event.key === "Escape") close();
+}
+
+// the window of the launch settings (board.css .ew-*): head with maximise and close, scrolling body
+function buildWindow() {
+  state.root = el("section", { className: "bvi18n" }, []);
+  state.title = el("h3", {}, []);
+  const body = el("div", { className: "ew-body" }, [state.root]);
+  const maxButton = el("button", {
+    type: "button", className: "ew-ib", textContent: "⤢", title: BoardI18n.t("ew.max"),
+  }, []);
+  state.closeButton = el("button", {
+    type: "button", className: "ew-ib", textContent: "✕", title: BoardI18n.t("ew.close"),
+  }, []);
+  const head = el("div", { className: "ew-head" }, [
+    state.title, el("span", { className: "ew-sp" }, []), maxButton, state.closeButton,
+  ]);
+  const win = el("div", { className: "ew-win", role: "dialog", ariaModal: "true" }, [head, body]);
+  maxButton.addEventListener("click", () => {
+    const max = !win.className.includes(" max");
+    win.className = max ? "ew-win max" : "ew-win";
+    maxButton.textContent = max ? "⤡" : "⤢";
+  });
+  state.closeButton.addEventListener("click", close);
+  state.scrim = el("div", { className: "ew-scrim" }, [win]);
+  state.scrim.addEventListener("click", (event) => { if (event.target === state.scrim) close(); });
+  (document.getElementById("board") || document.body).appendChild(state.scrim);
+}
+
 async function open() {
-  if (!state.root) {
-    state.root = el("section", { className: "bvi18n" }, []);
-    (document.getElementById("board") || document.body).appendChild(state.root);
-  }
+  if (!state.scrim) buildWindow();
+  state.scrim.className = "ew-scrim open";
+  document.addEventListener("keydown", onKey);
+  if (state.closeButton.focus) state.closeButton.focus();
   try {
     const view = await readI18n();
     state.languages = view.languages;
@@ -176,7 +223,7 @@ async function open() {
   render();
 }
 
-const BoardI18nUI = { open };
+const BoardI18nUI = { open, close, isOpen };
 if (typeof module !== "undefined" && module.exports) {
   module.exports = BoardI18nUI;
 } else {

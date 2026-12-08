@@ -173,7 +173,6 @@
 :root[data-glass="modern"] .exports button:hover { background: var(--glass-accent-soft); border-color: var(--glass-border-accent); }
 
 /* buttons, inputs, chips: rounded, translucent, accent on hover */
-:root[data-glass="modern"] #theme button,
 :root[data-glass="modern"] .grouprow .gbtn,
 :root[data-glass="modern"] .filtertoggle {
   border-radius: 10px;
@@ -181,7 +180,6 @@
   border-color: var(--glass-border);
   transition: background .18s ease, border-color .18s ease, color .18s ease;
 }
-:root[data-glass="modern"] #theme button:hover,
 :root[data-glass="modern"] .grouprow .gbtn:hover,
 :root[data-glass="modern"] .filtertoggle:hover { background: var(--glass-accent-soft); border-color: var(--glass-border-strong); color: var(--ink); }
 :root[data-glass="modern"] .grouprow .gbtn.on,
