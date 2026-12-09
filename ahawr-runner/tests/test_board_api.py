@@ -335,6 +335,21 @@ class TestMissions:
         actions = [e["action"] for e in r.json()["changelog"]]
         assert "mission update" in actions
 
+    async def test_changelog_mission_filter_is_optional(self, board_client):
+        r = await board_client.get("/api/board/missions/m1")
+        await board_client.post("/api/board/missions/m1", json={
+            "expected_version": r.json()["mission"]["updated_at"], "objective": "x", "who": "me",
+        })
+        everything = (await board_client.get("/api/board/changelog")).json()["changelog"]
+        url = "/api/board/changelog?mission_id="
+        own = (await board_client.get(url + "m1")).json()["changelog"]
+        none = (await board_client.get(url + "no-such")).json()["changelog"]
+        assert own and all(e["mission_id"] == "m1" for e in own)
+        assert len(own) <= len(everything)
+        assert none == []
+        limited = (await board_client.get(url + "m1&limit=1")).json()["changelog"]
+        assert len(limited) == 1
+
     async def test_update_mission_version_drift_is_409(self, board_client):
         r = await board_client.get("/api/board/missions/m1")
         expected = r.json()["mission"]["updated_at"]
@@ -4281,6 +4296,19 @@ class TestMissionGroupsCharacterization:
             })
             assert r.status_code == 200
             assert r.json()["live_state"]["updated_at"]  # the write stamps the update time
+            groups = await _groups(c)
+        assert groups["running"] == ["m-split"]
+        assert groups["queued"] == []
+
+    async def test_the_start_marker_alone_moves_the_mission_to_running(
+        self, settings: Settings
+    ) -> None:
+        """T011: the Running group is decided by the store, not the API layer:
+        ``BoardStore.mission_groups`` reads the durable start marker of
+        ``ensure_mission_started`` -- a mission whose first run started and
+        saved no Architect/Worker/Reviewer run id yet is Running, not Queued."""
+        async with _split_client(settings) as (c, store):
+            store.ensure_mission_started("m-split")  # the marker: active + write time, no run id
             groups = await _groups(c)
         assert groups["running"] == ["m-split"]
         assert groups["queued"] == []

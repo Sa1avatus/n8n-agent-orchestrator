@@ -277,7 +277,7 @@ const BUNDLED_EN = {
   "kpi.t": "time",
   "kpi.k": "tokens",
   "kpi.c": "cost",
-  "kan.hint": "A click highlights a card, a double click opens the runs dashboard filtered by the mission. In Queued, cards are dragged or moved with the buttons.",
+  "kan.hint": "A click highlights a card, a double click opens the mission for editing. In Queued, cards are dragged or moved with the buttons.",
   "kan.new": "New mission",
   "kan.progress": "Task progress",
   "kan.progress_loading": "Loading current progress",

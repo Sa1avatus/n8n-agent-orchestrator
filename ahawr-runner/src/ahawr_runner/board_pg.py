@@ -233,7 +233,7 @@ class UnavailableBoardStore(BoardStore):
         self._refuse()
         return []
 
-    def changelog(self, limit: int = 200) -> list[ChangelogEntry]:
+    def changelog(self, limit: int = 200, mission_id: str | None = None) -> list[ChangelogEntry]:
         self._refuse()
         return []
 
@@ -745,12 +745,14 @@ class PgBoardStore(BoardStore):
             for r in rows
         ]
 
-    def changelog(self, limit: int = 200) -> list[ChangelogEntry]:
+    def changelog(self, limit: int = 200, mission_id: str | None = None) -> list[ChangelogEntry]:
+        where = "" if mission_id is None else "WHERE mission_id = %s "
+        params: tuple[Any, ...] = (limit,) if mission_id is None else (mission_id, limit)
         rows = self._conn.execute(
             f"SELECT id, at, who, action, mission_id, task_key, "
             f"before_json, after_json FROM {_CHANGELOG_TABLE} "
-            "ORDER BY id DESC LIMIT %s",
-            (limit,),
+            + where + "ORDER BY id DESC LIMIT %s",
+            params,
         ).fetchall()
         return [
             ChangelogEntry(

@@ -10,11 +10,11 @@
 
 const KEY = "ahawr-board-tab";
 const PAGES = [
-  { id: "launch", label: "tabs.launch", panels: ["boardmission"] },
+  { id: "launch", label: "tabs.launch", panels: ["boardmission", "boardqa"] },
   { id: "tasks", label: "tabs.tasks", panels: ["boardtasks", "boardplanedit"] },
   { id: "think", label: "tabs.think", panels: ["boardthink"] },
   { id: "ready", label: "tabs.ready", panels: ["boardready"] },
-  { id: "hist", label: "tabs.hist", panels: ["boardhistory"] },
+  { id: "hist", label: "tabs.hist", panels: ["boardhistory", "boardlessons"] },
   { id: "claude", label: "tabs.claude", panels: ["boardclaudem"] },
 ];
 const ALL_PANELS = PAGES.flatMap((p) => p.panels);

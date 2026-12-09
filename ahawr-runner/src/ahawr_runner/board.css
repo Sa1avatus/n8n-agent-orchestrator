@@ -998,3 +998,70 @@ body[data-new-wizard="1"] .qnew { display: none; }
 .nm-win input[type="text"], .nm-win input[type="search"], .nm-win textarea, .nm-win select { width: 100%; min-width: 0; box-sizing: border-box; background: var(--bg); border: 1px solid var(--line2); border-radius: 8px; padding: 8px 10px; font: inherit; color: var(--ink); }
 .nm-win textarea { min-height: 96px; resize: vertical; line-height: 1.45; }
 .nm-win input:focus, .nm-win textarea:focus, .nm-win select:focus { outline: 2px solid var(--acc); outline-offset: -1px; border-color: var(--acc); }
+
+/* One look for every checkbox: the switch of the Features tab. Native checks stay only as the markup; the
+   dimensions are !important because several screens set their own width/height on checkboxes. */
+input[type="checkbox"] {
+  -webkit-appearance: none; appearance: none; box-sizing: border-box;
+  width: 32px !important; height: 18px !important; min-width: 32px; margin: 0 8px 0 0 !important; padding: 0;
+  border: 0; border-radius: 9px; position: relative; flex: none; vertical-align: middle; cursor: pointer;
+  background: var(--faint, #7c8aa8);
+  transition: background .18s ease;
+}
+input[type="checkbox"]::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+  background: #fff; transition: left .18s ease;
+}
+input[type="checkbox"]:checked { background: var(--ok, #54d6a0); }
+input[type="checkbox"]:checked::after { left: 16px; }
+input[type="checkbox"]:disabled { opacity: .5; cursor: not-allowed; }
+input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent, #9a82ff); outline-offset: 2px; }
+/* the file chooser button matches the other buttons */
+input[type="file"]::file-selector-button {
+  height: 32px; padding: 0 14px; margin-right: 10px; border: 1px solid var(--glass-border, var(--line)); border-radius: 10px;
+  background: var(--glass-surface-subtle, var(--panel)); color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer;
+}
+input[type="file"]::file-selector-button:hover { background: var(--glass-accent-soft, var(--accbg)); border-color: var(--glass-border-strong, var(--accent)); }
+/* single-choice selects: our own arrow in place of the system one */
+select:not([multiple]):not([size]) {
+  -webkit-appearance: none; appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%;
+  background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+}
+/* edit window: an empty note shows no bar, and every textarea of the window spans the row */
+.ew-win .ew-warn:empty { display: none; }
+.ew-win textarea { width: 100%; box-sizing: border-box; }
+/* the status line takes no room (and no auto margins) while it has no text */
+#boardstate:empty { display: none; }
+/* task table of the mission page: the title column keeps its room; the dependency select does not grow with its longest option */
+.ttable { width: 100%; border-collapse: collapse; table-layout: auto; font-size: 12.5px; }
+.ttable th { text-align: left; font-weight: 600; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--glass-border, var(--line)); white-space: nowrap; }
+.ttable td { padding: 8px 10px; border-bottom: 1px solid var(--glass-border, var(--line)); vertical-align: top; }
+.ttable td:nth-child(2) { min-width: 260px; width: 40%; }
+.ttable .tstatus { text-transform: uppercase; font-size: 11px; letter-spacing: .04em; color: var(--muted); white-space: nowrap; }
+.ttable .tstats { color: var(--muted); white-space: nowrap; }
+.ttable .dep-select { width: 170px; max-width: 100%; height: 26px; padding: 0 28px 0 10px; border: 1px solid var(--glass-border, var(--line)); border-radius: 10px; background-color: var(--glass-surface-subtle, var(--panel)); color: var(--ink); font: inherit; font-size: 12px; }
+/* dependency chips of the task table: pills in the accent colour, like the filter chips */
+.ttable .chip { display: inline-flex; align-items: center; height: 22px; margin: 0 4px 4px 0; padding: 0 9px; border: 1px solid var(--glass-border-accent, var(--acc)); border-radius: 999px; background: var(--accbg); color: var(--acc); font: inherit; font-size: 11.5px; cursor: pointer; transition: background .18s ease, border-color .18s ease; }
+.ttable .chip:hover { background: var(--glass-accent-soft, var(--accbg)); border-color: var(--acc); }
+/* lessons: the table, its action buttons and the figures */
+.bvlessons { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 0 0 12px; }
+.bvlessons th { text-align: left; font-weight: 600; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--glass-border, var(--line)); white-space: nowrap; }
+.bvlessons td { padding: 8px 10px; border-bottom: 1px solid var(--glass-border, var(--line)); vertical-align: top; }
+.bvlessons td:last-child { white-space: nowrap; }
+.bvlessons button { height: 26px; margin: 0 4px 4px 0; padding: 0 12px; border: 1px solid var(--glass-border, var(--line)); border-radius: 10px; background: var(--glass-surface-subtle, var(--panel)); color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; transition: background .18s ease, border-color .18s ease; }
+.bvlessons button:hover { background: var(--glass-accent-soft, var(--accbg)); border-color: var(--glass-border-strong, var(--acc)); }
+.lsstats { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.lsstats span { padding: 5px 11px; border: 1px solid var(--glass-border, var(--line)); border-radius: 10px; background: var(--glass-surface-subtle, var(--panel)); font-size: 12px; color: var(--muted); }
+.lsholdout { display: flex; align-items: center; margin: 0 0 12px; }
+.lsholdout label { display: inline-flex; align-items: center; cursor: pointer; }
+/* the window started from a view: the mission screen behind it stays empty, only the window shows */
+body[data-popup-only="1"] #board > :not(#boardmission), body[data-popup-only="1"] #boardmission > :not(.ew-scrim) { visibility: hidden; }
+.ew-page > #boardtasks, .ew-page > #boardthink, .ew-page > #boardready, .ew-page > #boardhistory, .ew-page > #boardclaudem, .ew-page > #boardplanedit { flex: none; overflow: visible; padding: 0; margin: 0 0 12px; }
+/* the line shown while a mission opens in its window */
+.ew-loading { position: fixed; inset: 0; display: grid; place-items: center; z-index: 40; color: var(--muted); font-size: 14px; pointer-events: none; }
+/* the window keeps one height on every step: Back / Next / Cancel stay in place and the body scrolls */
+.ew-win { height: min(760px, calc(100vh - 40px)); }
+.ew-win.max { height: calc(100vh - 40px); }
+.ew-body { min-height: 0; }

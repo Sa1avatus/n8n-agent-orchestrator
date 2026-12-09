@@ -770,8 +770,7 @@ function select(card) {
 }
 
 function open(id) {
-  const back = location.hash.replace(/^#/, "") || "board";
-  (typeof window !== "undefined" && window.top ? window.top : globalThis).location.href = "/#mission=" + encodeURIComponent(id) + "&from=" + encodeURIComponent(back);
+  location.hash = "#board/" + encodeURIComponent(id);
 }
 
 if (typeof module !== "undefined" && module.exports) {

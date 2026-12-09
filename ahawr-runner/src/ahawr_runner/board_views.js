@@ -309,9 +309,14 @@ async function refreshOnce(deps) {
 
 // containers the mission and task screens create inside #board
 const MISSION_PANELS = ["boardmission", "boardtasks", "boardplanedit", "boardthink", "boardready",
-  "boardhistory", "boardclaudem", "boardtask", "boardtabs", "boardpager"];
+  "boardhistory", "boardlessons", "boardqa", "boardclaudem", "boardtask", "boardtabs", "boardpager"];
 
 function setBodyMode(inView) {
+  if (inView) {
+    document.body.dataset.popupOnly = "";
+    const line = document.getElementById("ew-loading");
+    if (line) line.remove();
+  }
   const body = document.getElementById("boardviewbody");
   const shell = document.getElementById("boardstate");
   if (body) body.hidden = !inView;
@@ -389,6 +394,7 @@ function wireBody(body) {
     const card = event.target.closest(".bv-card");
     if (!card) return;
     const impl = views.get(state.view);
+    if (typeof BoardEditWin !== "undefined") BoardEditWin.markOpening(location.hash);
     if (impl && impl.open) impl.open(card.dataset.id, card);
     else location.hash = "#board/" + encodeURIComponent(card.dataset.id);
   });

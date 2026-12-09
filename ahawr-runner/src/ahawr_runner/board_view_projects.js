@@ -175,6 +175,7 @@ function wireMissionRows(rows) {
       // The double click navigates: the toggle a first click armed must not
       // fire against the row on the way out.
       cancelRowToggle(row.dataset.m);
+      if (typeof BoardEditWin !== "undefined") BoardEditWin.markOpening(location.hash);
       location.hash = "#board/" + encodeURIComponent(row.dataset.m);
     });
   }

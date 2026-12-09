@@ -129,7 +129,7 @@ globalThis.fetch = async (url, opts) => {
     ok: (status || 200) < 400, status: status || 200,
     json: async () => { done(); return payload; },
   });
-  if (u === "/api/board/changelog") {
+  if (u === "/api/board/changelog" || u.startsWith("/api/board/changelog?mission_id=")) {
     return jsonOf(changelogBody, 200);
   }
   const rb = u.match(/^\/api\/board\/changelog\/([^/]+)\/rollback$/);
@@ -163,6 +163,8 @@ globalThis.window = globalThis;
   ] };
   const c1 = makeContainer();
   await BH.render(c1, "m1");
+  check("the panel asks the route for its own mission only",
+    fetchLog.some((f) => f.url === "/api/board/changelog?mission_id=m1"));
   check("the list renders its header", has(c1.innerHTML, "Change history"));
   check("both entries render their id and action",
     has(c1.innerHTML, 'data-id="c2"') && has(c1.innerHTML, "edit") &&

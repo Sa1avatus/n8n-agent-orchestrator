@@ -265,8 +265,9 @@ class BoardStore(ABC):
         """Preflight records of one mission, newest first."""
 
     @abstractmethod
-    def changelog(self, limit: int = 200) -> list[ChangelogEntry]:
-        """Changelog rows, newest first, at most ``limit``."""
+    def changelog(self, limit: int = 200, mission_id: str | None = None) -> list[ChangelogEntry]:
+        """Changelog rows, newest first, at most ``limit``; with ``mission_id`` only the rows
+        of that mission (the limit then counts those rows)."""
 
     # ---- derived views ------------------------------------------------------
     def running_missions(self) -> list[Mission]:
@@ -815,9 +816,12 @@ class InMemoryBoardStore(BoardStore):
         with self._lock:
             return [dict(e) for e in self._preflight.get(mission_id, [])]
 
-    def changelog(self, limit: int = 200) -> list[ChangelogEntry]:
+    def changelog(self, limit: int = 200, mission_id: str | None = None) -> list[ChangelogEntry]:
         with self._lock:
-            return list(reversed(self._changelog[-limit:]))
+            rows = self._changelog
+            if mission_id is not None:
+                rows = [e for e in rows if e.mission_id == mission_id]
+            return list(reversed(rows[-limit:]))
 
     def audit_rollback(
         self,

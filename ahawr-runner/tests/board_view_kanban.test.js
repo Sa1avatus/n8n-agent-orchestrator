@@ -566,13 +566,13 @@ test("clicking a card selects it without redrawing", () => {
   assert.deepEqual(body.children, childrenBefore);
 });
 
-test("double-clicking a card opens the runs dashboard filtered by the mission, with a back target", () => {
+test("double-clicking a card opens the mission page (its edit summary), like the other views", () => {
   resetDom();
   stubFetch(queueHandler);
   const views = freshKanban();
   globalThis.location = { hash: "#board/view/kan" };
   views.open("q1");
-  assert.equal(globalThis.location.href, "/#mission=q1&from=board%2Fview%2Fkan");
+  assert.equal(globalThis.location.hash, "#board/q1");
   delete globalThis.location;
 });
 

@@ -314,31 +314,40 @@ async function BoardMission(missionId) {
           `<div class="terror">${esc(e.message || e)}</div>`;
       });
     if (typeof BoardPlanEdit !== "undefined") container("boardplanedit");
-    if (typeof BoardThinkUI !== "undefined") {
-      BoardThinkUI.render(container("boardthink"), data.mission.mission_id).catch(
-        (e) => container("boardthink").innerHTML =
-          `<div class="tkerror">${esc(e.message || e)}</div>`);
-    }
-    if (typeof BoardReadyUI !== "undefined") {
-      BoardReadyUI.render(container("boardready"), data.mission.mission_id, data.mission).catch(
-        (e) => container("boardready").innerHTML =
-          `<div class="rdresult">${esc(e.message || e)}</div>`);
-    }
-    if (typeof BoardHistoryUI !== "undefined") {
-      BoardHistoryUI.render(container("boardhistory"), data.mission.mission_id).catch(
-        (e) => container("boardhistory").innerHTML =
-          `<div class="chresult">${esc(e.message || e)}</div>`);
-    }
-    if (typeof BoardQa !== "undefined") {
-      renderQaSection(container("boardqa"), data.mission.mission_id).catch(
-        (e) => container("boardqa").innerHTML =
-          `<div class="terror">${esc(e.message || e)}</div>`);
-    }
-    if (typeof BoardLessonsUI !== "undefined") {
-      renderLessonsSection(container("boardlessons"), data.mission.mission_id, data.config).catch(
-        (e) => container("boardlessons").innerHTML =
-          `<div class="terror">${esc(e.message || e)}</div>`);
-    }
+    const startSections = () => {
+      if (typeof BoardThinkUI !== "undefined") {
+        BoardThinkUI.render(container("boardthink"), data.mission.mission_id).catch(
+          (e) => container("boardthink").innerHTML =
+            `<div class="tkerror">${esc(e.message || e)}</div>`);
+      }
+      if (typeof BoardReadyUI !== "undefined") {
+        BoardReadyUI.render(container("boardready"), data.mission.mission_id, data.mission).catch(
+          (e) => container("boardready").innerHTML =
+            `<div class="rdresult">${esc(e.message || e)}</div>`);
+      }
+      if (typeof BoardHistoryUI !== "undefined") {
+        BoardHistoryUI.render(container("boardhistory"), data.mission.mission_id).catch(
+          (e) => container("boardhistory").innerHTML =
+            `<div class="chresult">${esc(e.message || e)}</div>`);
+      }
+      if (typeof BoardQa !== "undefined") {
+        renderQaSection(container("boardqa"), data.mission.mission_id).catch(
+          (e) => container("boardqa").innerHTML =
+            `<div class="terror">${esc(e.message || e)}</div>`);
+      }
+      if (typeof BoardLessonsUI !== "undefined") {
+        renderLessonsSection(container("boardlessons"), data.mission.mission_id, data.config).catch(
+          (e) => container("boardlessons").innerHTML =
+            `<div class="terror">${esc(e.message || e)}</div>`);
+      }
+    };
+    // the containers exist at once (the tab bar is built from them); only their content comes later
+    if (typeof BoardThinkUI !== "undefined") container("boardthink");
+    if (typeof BoardReadyUI !== "undefined") container("boardready");
+    if (typeof BoardHistoryUI !== "undefined") container("boardhistory");
+    if (typeof BoardQa !== "undefined") container("boardqa");
+    if (typeof BoardLessonsUI !== "undefined") container("boardlessons");
+    deferSections(startSections);
   }
   if (box && typeof BoardMissionSave !== "undefined" && BoardMissionSave.attachToBox) {
     BoardMissionSave.attachToBox(box, data);
@@ -569,25 +578,66 @@ function failText(data) {
   return t("conflict.plan_changed");
 }
 
+// The think, readiness, history, QA and lessons panels each fetch their own data (some are large and slow): the
+// screen starts them after it is drawn (startTaskStats), or after a fallback delay when it is drawn another way.
+const SECTIONS_FALLBACK_MS = 4000;
+let pendingSections = null;
+
+function runPendingSections() {
+  const run = pendingSections;
+  pendingSections = null;
+  if (run) run();
+}
+
+function deferSections(run) {
+  runPendingSections();
+  if (typeof BoardTabs === "undefined" || typeof setTimeout === "undefined") { run(); return; }
+  pendingSections = run;
+  setTimeout(() => { if (pendingSections === run) runPendingSections(); }, SECTIONS_FALLBACK_MS);
+}
+
+const STATS_PARALLEL = 3; // per-task stats requests in flight at once: the browser allows six per host
+
 async function loadTasks(missionId) {
   const planResp = await fetchJson(planPath(missionId));
-  const tasks = taskModel({ plan: planResp.plan, tasks: planResp.tasks });
-  const stats = Object.create(null);
-  await Promise.all(tasks.map(async (x) => {
-    try {
-      stats[x.id] = await fetchJson("/api/board/missions/" + encodeURIComponent(missionId) +
-        "/tasks/" + encodeURIComponent(x.id) + "/stats");
-    } catch (e) {
-      stats[x.id] = null;
+  return { tasks: taskModel({ plan: planResp.plan, tasks: planResp.tasks }) };
+}
+
+// The figures of every task, a few at a time, after the table is already drawn; one redraw at the end.
+async function loadTaskStats(view) {
+  if (view.statsLoading) return;
+  view.statsLoading = true;
+  const queue = view.tasks.map((x) => x.id);
+  const worker = async () => {
+    while (queue.length) {
+      const id = queue.shift();
+      try {
+        view.stats[id] = await fetchJson("/api/board/missions/" + encodeURIComponent(view.missionId) +
+          "/tasks/" + encodeURIComponent(id) + "/stats");
+      } catch (e) {
+        view.stats[id] = null;
+      }
     }
-  }));
-  return { tasks, stats };
+  };
+  await Promise.all(Array.from({ length: STATS_PARALLEL }, worker));
+  view.statsLoading = false;
+  if (tasksView === view) renderTasksView();
 }
 
 async function refreshTasksView() {
   const loaded = await loadTasks(tasksView.missionId);
   Object.assign(tasksView, loaded);
   renderTasksView();
+  if (tasksView.statsAllowed) loadTaskStats(tasksView);
+}
+
+// The screen calls this when everything else of the mission is drawn: the per-task figures
+// (one request each) must not compete with the requests the screen waits for.
+function startTaskStats() {
+  runPendingSections();
+  if (!tasksView) return;
+  tasksView.statsAllowed = true;
+  loadTaskStats(tasksView);
 }
 
 async function saveOrder(order) {
@@ -737,8 +787,9 @@ async function renderQaSection(container, missionId) {
 // One line of the lessons statistics: "label: value".  A missing figure is
 // a dash, as elsewhere in the view.
 function statsLine(label, value) {
+  const shown = typeof value === "number" && !Number.isInteger(value) ? Math.round(value * 100) / 100 : value;
   return `<span>${esc(label)}: ` +
-    esc(value == null ? "—" : value) + `</span>`;
+    esc(shown == null ? "—" : shown) + `</span>`;
 }
 
 // The lessons statistics (T011): the tasks with and without a lesson block,
@@ -749,7 +800,7 @@ function lessonsStatsHtml(stats) {
   const withStats = (stats && stats.with_lessons) || {};
   const withoutStats = (stats && stats.without_lessons) || {};
   const attempts = (stats && stats.attempts_per_task) || {};
-  return `<div class="meta">` +
+  return `<div class="meta lsstats">` +
     statsLine(tOr("lessons.stat.with_tasks", "tasks with a lesson block"), withStats.tasks) +
     statsLine(tOr("lessons.stat.with_pass_rate", "first-attempt pass rate (with lessons)"), withStats.first_attempt_pass_rate) +
     statsLine(tOr("lessons.stat.without_tasks", "tasks without a lesson block"), withoutStats.tasks) +
@@ -872,6 +923,8 @@ async function renderLessonsSection(container, missionId, config, configVersion)
 // board_actions.js first).
 const fetchJson = (typeof BoardActions !== "undefined" ? BoardActions
   : require("./board_actions.js")).fetchJson;
+
+BoardMission.startTaskStats = startTaskStats;
 
 // === export (browser global + CommonJS module.exports) ===
 const BoardMissionView = {

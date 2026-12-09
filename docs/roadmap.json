@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.15.020"
+        "1.16.000"
       ],
       [
         "Missions completed",
@@ -740,6 +740,10 @@
         [
           "ok",
           "1.15.020: one control set on every tab (buttons, selects, inputs: same height, radius, fill, hover); README names the five data tables; env_check lists every engine"
+        ],
+        [
+          "ok",
+          "1.16.000: the mission opens in one window with every section (Mission, Execution, Context, Tasks, Thinking, Readiness, History, CLAUDE.md, Review) from a double click, closing returns to the same view; one switch look for every checkbox; faster open; history route filters by mission"
         ],
         [
           "ok",

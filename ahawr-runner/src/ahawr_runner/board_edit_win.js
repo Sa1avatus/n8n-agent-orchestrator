@@ -26,6 +26,20 @@ const PAGES = [
     "reviewer_provider", "architect_model", "architect_provider", "max_tasks"] },
   { id: "ctx", label: "ew.s3", keys: ["hints", "required_files"] },
 ];
+// Pages that show an existing panel of the mission screen inside the window (the panel is moved in while the page is open).
+const PANEL_PAGES = [
+  { id: "p-tasks", label: "tabs.tasks", panels: ["boardtasks", "boardplanedit"] },
+  { id: "p-think", label: "tabs.think", panels: ["boardthink"] },
+  { id: "p-ready", label: "tabs.ready", panels: ["boardready"] },
+  { id: "p-hist", label: "tabs.hist", panels: ["boardhistory", "boardlessons"] },
+  { id: "p-claude", label: "tabs.claude", panels: ["boardclaudem"] },
+];
+const STEPS = PAGES.concat(PANEL_PAGES);
+const OPEN_EDIT_KEY = "ahawr-open-edit";
+const OPENING_LIMIT_MS = 30000; // the loading line goes away by itself if the mission never opens
+let winWanted = false; // the window was open when the mission screen was drawn again: it opens again
+let returnHash = "";   // the view the window was started from; closing goes back to it
+const movedPanels = [];
 const ROLES = [
   ["ew.worker", "var(--r-worker, #ff8a3d)", "worker_model", "worker_provider"],
   ["ew.reviewer", "var(--r-reviewer, #b39bff)", "reviewer_model", "reviewer_provider"],
@@ -1132,10 +1146,10 @@ function problems(box) {
 function paint(box) {
   const win = document.getElementById("ew-win");
   if (!win) return;
-  const total = PAGES.length + 1;
+  const total = STEPS.length + 1;
   const dirty = isDirty(box);
   document.getElementById("ew-bar").style.width = ((step + 1) / total * 100) + "%";
-  const labels = PAGES.map((p) => tr(p.label)).concat([tr("ew.s4")]);
+  const labels = STEPS.map((p) => tr(p.label)).concat([tr("ew.s4")]);
   const steps = document.getElementById("ew-steps");
   steps.textContent = "";
   labels.forEach((text, i) => {
@@ -1145,10 +1159,12 @@ function paint(box) {
     b.addEventListener("click", () => { step = i; paint(box); });
     steps.appendChild(b);
   });
-  for (const p of PAGES) pageNode(p.id).hidden = PAGES[step] !== p;
-  pageNode("review").hidden = step !== PAGES.length;
-  if (step === PAGES.length) reviewHtml(box);
-  const last = step === PAGES.length;
+  restorePanels();
+  for (const p of STEPS) pageNode(p.id).hidden = STEPS[step] !== p;
+  if (STEPS[step] && STEPS[step].panels) movePanels(STEPS[step]);
+  pageNode("review").hidden = step !== STEPS.length;
+  if (step === STEPS.length) reviewHtml(box);
+  const last = step === STEPS.length;
   document.getElementById("ew-back").disabled = step === 0;
   const next = document.getElementById("ew-next");
   next.textContent = last ? tr("ew.save") : tr("ew.next") + " ›";
@@ -1157,6 +1173,50 @@ function paint(box) {
   document.getElementById("ew-dirty").classList.toggle("on", dirty);
   document.getElementById("ew-err").textContent = "";
   document.getElementById("ew-body").scrollTop = 0;
+}
+
+function movePanels(page) {
+  const host = pageNode(page.id);
+  for (const id of page.panels) {
+    const panel = document.getElementById(id);
+    if (!panel || host.contains(panel)) continue;
+    movedPanels.push({ panel, parent: panel.parentNode, next: panel.nextSibling, hidden: panel.hidden });
+    panel.hidden = false;
+    host.appendChild(panel);
+  }
+}
+
+function restorePanels() {
+  while (movedPanels.length) {
+    const { panel, parent, next, hidden } = movedPanels.pop();
+    if (parent && parent.isConnected) parent.insertBefore(panel, next && next.parentNode === parent ? next : null);
+    panel.hidden = hidden;
+  }
+}
+
+// The window was started from a view (a double click on a card): closing goes back to that view.
+// A double click on a card: the screen behind stays empty with a loading line until the window opens.
+function markOpening(hash) {
+  try { sessionStorage.setItem(OPEN_EDIT_KEY, hash || "#board"); } catch (e) { return; /* private mode: the page opens without the window */ }
+  document.body.dataset.popupOnly = "1";
+  const line = mk("div", "ew-loading", tr("tk.loading"));
+  line.id = "ew-loading";
+  document.body.appendChild(line);
+  setTimeout(clearOpening, OPENING_LIMIT_MS);
+}
+
+function clearOpening() {
+  const line = document.getElementById("ew-loading");
+  if (line) line.remove();
+  if (!winWanted) document.body.dataset.popupOnly = "";
+}
+
+function returnToView() {
+  clearOpening();
+  document.body.dataset.popupOnly = "";
+  const hash = returnHash;
+  returnHash = "";
+  if (hash) location.hash = hash;
 }
 
 function closeWin(box, force) {
@@ -1170,12 +1230,15 @@ function closeWin(box, force) {
   if (!force && ret) retField.value = ret.state.retrieval_json;
   if (!force && overrides) overField.value = overrides.state.overrides_json;
   if (!force && engine) fillEngine(engine.state.engine_json);
+  restorePanels();
+  winWanted = false;
   const scrim = document.getElementById("ew-scrim");
   if (scrim) scrim.classList.remove("open");
   document.body.dataset.editing = "";
   document.removeEventListener("keydown", onKey);
   const old = box.querySelector(".ew-summary");
   if (old) old.replaceWith(summaryCard(box));
+  returnToView();
 }
 
 function onKey(event) {
@@ -1184,7 +1247,7 @@ function onKey(event) {
 }
 
 async function onNext(box) {
-  if (step < PAGES.length) { step += 1; paint(box); return; }
+  if (step < STEPS.length) { step += 1; paint(box); return; }
   const bad = problems(box);
   if (bad) { step = bad.page; paint(box); document.getElementById("ew-err").textContent = bad.text; return; }
   const next = document.getElementById("ew-next");
@@ -1196,9 +1259,12 @@ async function onNext(box) {
     await saveThinking();
     await saveRetrieval();
     await saveEngine();
+    winWanted = false;                 // the mission screen is drawn again below: the window must not come back
     await save().doSave(box);          // re-renders #boardmission: the observer builds the card again
     await saveOverrides();
+    returnToView();
   } catch (e) {
+    winWanted = true;
     document.getElementById("ew-err").textContent = e.message || tr("ew.qa.loadfail");
     next.disabled = false;
   } finally {
@@ -1206,10 +1272,13 @@ async function onNext(box) {
   }
 }
 
-function openWin(box) {
+function openWin(box, keepStep) {
   const scrim = document.getElementById("ew-scrim");
   if (!scrim) return;
-  step = 0;
+  winWanted = true;
+  const loading = document.getElementById("ew-loading");
+  if (loading) loading.remove();
+  if (!keepStep) step = 0;
   scrim.classList.add("open");
   document.body.dataset.editing = "1";
   document.addEventListener("keydown", onKey);
@@ -1249,7 +1318,7 @@ function buildWindow(box) {
   steps.id = "ew-steps";
   const body = mk("div", "ew-body");
   body.id = "ew-body";
-  for (const p of PAGES.concat([{ id: "review" }])) {
+  for (const p of STEPS.concat([{ id: "review" }])) {
     const page = mk("div", "ew-page");
     page.id = "ew-page-" + p.id;
     body.appendChild(page);
@@ -1283,8 +1352,24 @@ function buildWindow(box) {
 function paint2(box) {
   const dirty = isDirty(box);
   document.getElementById("ew-dirty").classList.toggle("on", dirty);
-  if (step === PAGES.length) {
+  if (step === STEPS.length) {
     document.getElementById("ew-next").disabled = !dirty;
+  }
+}
+
+// A double click on a mission card leaves this flag: the mission opens with its edit window already up.
+function openIfRequested() {
+  const box = document.getElementById("boardmission");
+  if (!box || !document.getElementById("ew-scrim")) return;
+  let from = null;
+  try {
+    from = sessionStorage.getItem(OPEN_EDIT_KEY);
+    sessionStorage.removeItem(OPEN_EDIT_KEY);
+  } catch (e) { /* private mode: nothing to open */ }
+  if (from !== null) {
+    returnHash = from;
+    document.body.dataset.popupOnly = "1";
+    openWin(box);
   }
 }
 
@@ -1295,6 +1380,7 @@ function enhance(box) {
   const card = summaryCard(box);
   confbox.before(card);
   buildWindow(box);
+  if (winWanted) openWin(box, true);
   confbox.hidden = true;
   const heading = confbox.previousElementSibling && confbox.previousElementSibling.previousElementSibling;
   if (heading && heading.tagName === "H3") heading.hidden = true;
@@ -1317,7 +1403,7 @@ function watch() {
   }).observe(root, { childList: true, subtree: true });
 }
 
-const BoardEditWin = { enhance, openWin, closeWin, PAGES, ROLES, problems, engineCandidate, engineSavePlan, overridesSavePlan };
+const BoardEditWin = { enhance, openIfRequested, markOpening, clearOpening, openWin, closeWin, PAGES, STEPS, ROLES, problems, engineCandidate, engineSavePlan, overridesSavePlan };
 if (typeof module !== "undefined" && module.exports) {
   module.exports = BoardEditWin;
 } else if (typeof document !== "undefined") {

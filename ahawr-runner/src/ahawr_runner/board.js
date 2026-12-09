@@ -82,7 +82,7 @@ function needLogic() {
 
 // A mission or task screen replaces the queue list and the view body; the whole page scrolls then
 // (every panel would otherwise take its own slice of the height).
-const PANELS = ["boardmission", "boardtasks", "boardplanedit", "boardthink", "boardready", "boardhistory", "boardclaudem", "boardtask"];
+const PANELS = ["boardmission", "boardtasks", "boardplanedit", "boardthink", "boardready", "boardhistory", "boardlessons", "boardqa", "boardclaudem", "boardtask"];
 function showScreen(hash) {
   const deep = /^#board[/][^/]+/.test(hash || "");
   const set = (id, hidden) => { const el = document.getElementById(id); if (el) el.hidden = hidden; };
@@ -121,6 +121,8 @@ async function route() {
           catch (e) { state(t("board.claudemd_failed", { error: e.message || e }), "bad"); }
         }
         if (typeof BoardTabs !== "undefined") BoardTabs.apply();
+        if (typeof BoardEditWin !== "undefined") BoardEditWin.openIfRequested();
+        if (typeof BoardMission.startTaskStats === "function") BoardMission.startTaskStats();
         return;
       }
       catch (e) { state(t("board.mission_failed", { error: e.message }), "bad"); return; }

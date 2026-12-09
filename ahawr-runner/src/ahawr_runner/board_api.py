@@ -2847,9 +2847,14 @@ def _build_router() -> APIRouter:
 
     # ------------------------------------------------------------------ changelog
     @router.get("/changelog")
-    def get_changelog(request: Request, limit: int = Query(200, ge=1, le=1000)) -> dict[str, Any]:
+    def get_changelog(
+        request: Request,
+        limit: int = Query(200, ge=1, le=1000),
+        mission_id: str | None = Query(None, min_length=1, max_length=200),
+    ) -> dict[str, Any]:
         store = _store_guard(request)
-        return {"changelog": [e.model_dump() for e in store.changelog(limit)]}
+        rows = store.changelog(limit) if mission_id is None else store.changelog(limit, mission_id)
+        return {"changelog": [e.model_dump() for e in rows]}
 
     # ------------------------------------------------------------------ stats
     @router.get("/missions/{mission_id}/stats")

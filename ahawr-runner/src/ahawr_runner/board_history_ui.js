@@ -188,7 +188,9 @@ async function renderHistoryUI(container, missionId) {
   const el = resolveInto(container);
   let entries;
   try {
-    const data = await fetchJson("/api/board/changelog");
+    const hasMission = missionId != null && missionId !== "";
+    const data = await fetchJson("/api/board/changelog" +
+      (hasMission ? "?mission_id=" + encodeURIComponent(missionId) : ""));
     const all = data && Array.isArray(data.changelog) ? data.changelog : [];
     entries = missionId == null || missionId === ""
       ? all
