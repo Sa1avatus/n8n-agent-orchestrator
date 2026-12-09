@@ -37,5 +37,10 @@ steps:
       text: m12
       replace: true
     expect:
+      no_console_error: true
+  # A card is collapsed until clicked: its buttons and dependency lines are hidden
+  # (.card-details, board.css; board_view_kanban.js toggles .open).
+  - click: "0 out of 0"
+    expect:
       text_visible: ["run next", "run now"]
       no_console_error: true

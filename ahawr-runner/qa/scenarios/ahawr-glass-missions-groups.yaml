@@ -47,7 +47,7 @@ steps:
     expect:
       text_visible: ["Recent", "Mission", "No runs yet."]
       text_absent: ["mission map unavailable", "▣", "⌄", "Unassigned"]
-      request_2xx: ["/api/runs"]
+      request_2xx: ["/api/runs", "/api/board/run-missions"]
       no_console_error: true
       no_horizontal_scroll: true
   # C12/C13: the group texts the shell paints from: the mode label, the orphan label of the
@@ -75,12 +75,12 @@ steps:
     expect:
       no_console_error: true
   # C11 + C14: switching to Mission writes the mode to the hash (writeUrl, dashboard.html:799-800)
-  # and loads the run-to-mission map (loadMissionMap, dashboard.html:923-928). The two mode buttons
+  # The run-to-mission map was already read on page load and is kept for MISSION_MAP_TTL_MS, so
+  # the click asks for nothing (loadMissionMap). The two mode buttons
   # sit on one flex row, so qa_runner's order check (same y, _check_order_once:827-834) cannot pin
   # their left-to-right order; the order comes from GROUP_MODES and is not asserted here.
   - click: "Mission"
     expect:
-      request_2xx: ["/api/board/missions", "/api/board/live-states"]
       text_visible: ["Recent", "Mission"]
       text_absent: ["mission map unavailable", "▣", "⌄"]
       no_console_error: true
@@ -96,10 +96,11 @@ steps:
   # map; an unknown value falls back to recent (normalizeGroup, dashboard.html:663-666). This is
   # the step reload_persistence replays after reload: the hash keeps group=mission, so the same
   # texts hold with the mode taken from the URL rather than from the click.
-  - open: "/#/group=mission"
+  # a query makes this a real page load, so the hash is read as on a pasted link
+  - open: "/?reload=1#group=mission"
     expect:
       text_visible: ["Recent", "Mission", "No runs yet."]
-      request_2xx: ["/api/board/missions", "/api/board/live-states"]
+      request_2xx: ["/api/board/run-missions"]
       text_absent: ["mission map unavailable", "▣", "⌄", "Unassigned"]
       no_console_error: true
       no_horizontal_scroll: true

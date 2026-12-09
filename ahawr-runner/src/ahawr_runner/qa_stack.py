@@ -33,11 +33,22 @@ PRODUCTION_HOST_NAMES = frozenset(
 )
 PRODUCTION_DATABASE_NAMES = frozenset({"postgres", "n8n", "ahawr"})
 QA_POSTGRES_IMAGE = "postgres:16-alpine"
-QA_FIXTURES = ("default", "empty")
+QA_FIXTURES = ("default", "empty", "mission_dependencies")
 STACK_MODES = ("docker", "inprocess", "postgres")
 STACK_MODE_ENV = "QA_STACK_MODE"
 DASHBOARD_FIXTURE_ENV = "DASHBOARD_QA_FIXTURE"
 DASHBOARD_DSN_ENV = "DASHBOARD_BOARD_PG_DSN"
+# addresses and keys of live services that a throwaway dashboard must not inherit
+DASHBOARD_LIVE_ENV = frozenset({
+    DASHBOARD_DSN_ENV,
+    "CLAUDE_RUNNER_URL",
+    "CLAUDE_RUNNER_API_KEY",
+    "DASHBOARD_RUNNER_URL",
+    "DASHBOARD_RUNNER_API_KEY",
+    "DASHBOARD_HERMES_URL",
+    "DASHBOARD_HERMES_API_KEY",
+    "AHAWR_REPORTS_DSN",
+})
 # "postgres" mode: a throwaway Postgres server that already runs (the qa-postgres service of the
 # compose profile qa-container); each stack gets its own database there, no Docker access needed
 QA_PG_HOST_ENV = "QA_PG_HOST"
@@ -337,17 +348,12 @@ def _spawn_dashboard(
     port: int, fixture_file: Path | None, dsn: str | None = None
 ) -> subprocess.Popen[bytes]:
     search_path = [str(CLAUDE_RUNNER_DIR / "src"), os.environ.get("PYTHONPATH", "")]
-    # QA dashboard must use its isolated database and must not connect
-    # to the live Runner API. The QA worker itself retains these settings.
-    dashboard_env_excluded = {
-        DASHBOARD_DSN_ENV,
-        "CLAUDE_RUNNER_URL",
-        "CLAUDE_RUNNER_API_KEY",
-    }
+    # The QA dashboard uses its isolated database and a stand-in runner (qa_dashboard), never the
+    # live one. The QA worker itself retains these settings.
     env = {
         name: value
         for name, value in os.environ.items()
-        if name not in dashboard_env_excluded
+        if name not in DASHBOARD_LIVE_ENV
     }
     env["PYTHONPATH"] = os.pathsep.join(entry for entry in search_path if entry)
     if fixture_file is not None:
@@ -359,8 +365,7 @@ def _spawn_dashboard(
     env[SECRETS_FILE_ENV] = str(Path(tempfile.gettempdir()) / f"qa-provider-secrets-{port}.json")
     return subprocess.Popen(
         [
-            sys.executable, "-c",
-            "import sys; from ahawr_runner.dashboard import main; sys.exit(main(sys.argv[1:]))",
+            sys.executable, "-m", "ahawr_runner.qa_dashboard",
             "--host", QA_LOOPBACK_HOST, "--port", str(port),
         ],
         env=env,
@@ -433,6 +438,10 @@ def _seed_sql(fixture: str) -> str:
         hermes_rows.append({"profile_id": HERMES_CONFIG_PROFILE})
 
     statements = _n8n_table_statements()
+    # board_pg adds this column when the dashboard starts, which is after the seed rows go in
+    statements.append(
+        "ALTER TABLE board.queue ADD COLUMN IF NOT EXISTS depends_on jsonb NOT NULL DEFAULT '[]';"
+    )
     for table, rows in tables.items():
         for row in rows:
             if table.startswith(N8N_TABLE_PREFIX):
@@ -445,8 +454,23 @@ def _seed_sql(fixture: str) -> str:
                     _insert_statement(f"board.{_identifier(table)}", row)
                 )
 
+    statements.extend(_id_sequence_statements(tables))
     statements.extend(_provider_statements(fixture_data.get("providers") or []))
     return "\n".join(statements)
+
+
+def _id_sequence_statements(tables: dict[str, list[dict[str, object]]]) -> list[str]:
+    """Move the id counter of every n8n table past the ids the fixture wrote itself, so a row
+    the dashboard inserts later does not collide with a seeded one."""
+    statements = []
+    for table, rows in tables.items():
+        if table.startswith(N8N_TABLE_PREFIX) and any("id" in row for row in rows):
+            name = _identifier(table, MIXED_CASE)
+            statements.append(
+                f"SELECT setval(pg_get_serial_sequence('public.\"{name}\"', 'id'), "
+                f'max("id")) FROM public."{name}";'
+            )
+    return statements
 
 
 def _provider_statements(providers: list[dict[str, Any]]) -> list[str]:
@@ -513,6 +537,8 @@ def _sql_literal(value: object) -> str:
         return repr(value)
     if isinstance(value, str):
         return "'" + value.replace("'", "''") + "'"
+    if isinstance(value, list | dict):  # a jsonb column takes its JSON text
+        return _sql_literal(json.dumps(value))
     raise ValueError(f"fixture value {value!r} has no SQL literal")
 
 

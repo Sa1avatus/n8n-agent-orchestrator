@@ -11,6 +11,12 @@ target: dashboard
 steps:
   - open: /static/board.html#board/view/kan
     expect:
-      text_visible: [Kanban, "after: dep-failed", "blocked by dep-failed: a dependency is not completed"]
+      text_visible: [Kanban]
       request_2xx: [/api/board]
+      no_console_error: true
+  # A card is collapsed until clicked: its buttons and dependency lines are hidden
+  # (.card-details, board.css; board_view_kanban.js toggles .open).
+  - click: "Blocked by the failed run"
+    expect:
+      text_visible: ["after: dep-failed", "blocked by dep-failed: a dependency is not completed"]
       no_console_error: true

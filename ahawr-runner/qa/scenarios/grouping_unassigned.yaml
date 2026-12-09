@@ -37,7 +37,7 @@ steps:
       # C8: both mode buttons are painted on every page load, empty run list included
       # (renderGroupRow runs at init, dashboard.html:932).
       text_visible: ["Recent", "Mission", "No runs yet."]
-      request_2xx: ["/api/runs"]
+      request_2xx: ["/api/runs", "/api/board/run-missions"]
       no_console_error: true
       no_horizontal_scroll: true
   # C9: the orphan label in both languages, read from the same i18n store the board paints
@@ -54,9 +54,8 @@ steps:
       no_console_error: true
   - click: "Mission"
     expect:
-      # C10: the mode switch loads the run-to-mission map (loadMissionMap,
-      # dashboard.html:909-914); a reachable board store keeps the unavailable note off.
-      request_2xx: ["/api/board/missions", "/api/board/live-states"]
+      # C10: the run-to-mission map was read on page load and is kept for MISSION_MAP_TTL_MS
+      # (loadMissionMap); a reachable board store keeps the unavailable note off.
       text_visible: ["Recent", "Mission"]
       text_absent: ["mission map unavailable"]
       no_console_error: true

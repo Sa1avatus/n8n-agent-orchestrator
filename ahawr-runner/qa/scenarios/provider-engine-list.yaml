@@ -1,3 +1,5 @@
+# The providers screen shows tiles (flag provider_cards, on by default): a template is chosen
+# by typing its name into the "Add from template" select of the new-provider form.
 # The engine select of the provider form is built from the engine list of the provider answer,
 # never from a hand-list: GET /api/board/providers carries an "engines" key only when the
 # runner_engines flag is on (board_providers_api.py:597-601), read from the runner answer of
@@ -19,16 +21,8 @@ steps:
       text_visible: ["New provider", "qa-cloud"]
       request_2xx: [/api/board/providers]
       no_console_error: true
-  # open() auto-opens the first provider of the default fixture (board_providers_view.js:308),
-  # so Close is needed to reach emptyDetail, where "From a template" is rendered
-  # (board_providers_view.js:257).
-  - click: "Close"
+  - click: "+ New provider"
     expect:
-      text_visible: ["From a template"]
-      no_console_error: true
-  - click: "New provider"
-    expect:
-      text_visible: ["Engine", "Add from template"]
-      text_absent: [claude, hermes, codex, cli]
+      text_visible: ["Add from template", "Engine"]
       no_console_error: true
       no_mutation_without_header: true

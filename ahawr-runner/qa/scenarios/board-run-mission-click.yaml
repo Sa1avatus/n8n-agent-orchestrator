@@ -32,6 +32,11 @@ steps:
       text: Never started
       replace: true
     expect:
+      no_console_error: true
+  # A card is collapsed until clicked: its buttons and dependency lines are hidden
+  # (.card-details, board.css; board_view_kanban.js toggles .open).
+  - click: "Never started"
+    expect:
       text_visible: ["run next"]
       no_console_error: true
   # The confirm "Move m03 to the front of the queue?" (i18n run.confirm.next) is accepted by

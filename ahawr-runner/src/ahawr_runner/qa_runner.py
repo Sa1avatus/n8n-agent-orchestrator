@@ -64,8 +64,9 @@ TOP_LEVEL_KEYS = frozenset(
         "allow_http_status", "freeze_refresh", "target",
     }
 )
-# a scenario that provokes a conflict expects the browser to log the 409
-ALLOWED_HTTP_STATUSES = frozenset({409})
+# a scenario that provokes a refusal (bad value 400, guard 403, conflict 409) expects the
+# browser to log that status
+ALLOWED_HTTP_STATUSES = frozenset({400, 403, 409})
 FIXTURE_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
 DEFAULT_MAX_MINUTES = 20.0  # shortcut: roles max_minutes is not read by the DB-free CLI
 SECONDS_PER_MINUTE = 60
@@ -759,11 +760,22 @@ def _get_api(page: Any, base_url: str, step: Step, recorder: _Recorder) -> None:
     response = _api_request(page, "GET", base_url, _as_text(step.value), body)
     if step.extract:
         data = response.json()
-        for part in step.extract.split("."):
-            if not isinstance(data, dict) or part not in data:
-                raise StepFailed(f"extract path {step.extract!r} not found in response")
+        recorder.vars[step.extract.split(".")[-1]] = str(_extract(data, step.extract))
+
+
+def _extract(data: object, path: str) -> object:
+    """The value at a dotted path; where no key matches one part, the rest of the path is tried as
+    one key, because the translation tables are flat with dots inside their keys."""
+    parts = path.split(".")
+    for index, part in enumerate(parts):
+        if isinstance(data, dict) and part in data:
             data = data[part]
-        recorder.vars[step.extract.split(".")[-1]] = str(data)
+            continue
+        rest = ".".join(parts[index:])
+        if isinstance(data, dict) and rest in data:
+            return data[rest]
+        raise StepFailed(f"extract path {path!r} not found in response")
+    return data
 
 
 def _as_text(value: str | tuple[str, str] | tuple[int, int]) -> str:

@@ -20,7 +20,7 @@ preconditions:
 target: dashboard
 reload_persistence: true
 steps:
-  - open: "/#/role=worker"
+  - open: "/#role=worker"
     expect:
       text_visible:
         - "role: worker"
@@ -31,7 +31,7 @@ steps:
       request_2xx: ["/api/runs?limit=150&role=worker"]
       no_console_error: true
       no_horizontal_scroll: true
-  - open: "/#/role=worker&role=reviewer"
+  - open: "/#role=worker&role=reviewer"
     expect:
       # one span per (field, value) each closing with its own remove button, then the clear-all
       # button: the tag row reads exactly this when both values are in the filter

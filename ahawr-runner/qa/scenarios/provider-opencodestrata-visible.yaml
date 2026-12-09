@@ -1,3 +1,5 @@
+# The providers screen shows tiles (flag provider_cards, on by default): a template is chosen
+# by typing its name into the "Add from template" select of the new-provider form.
 # Browser criterion C1 of qa/contracts/ahawr-engine-opencode-live/contract.md: the
 # opencodestrata row of the OpenCode templates is visible in the provider view.
 # The chips are not a hand-list: GET /api/board/providers/templates (board_providers_api.py:523-530)
@@ -22,7 +24,7 @@
 # data-template="opencodestrata" (board_providers_form.js:561) is pinned by the chip text and the
 # applied hint, never by the attribute; upgrade when qa_runner reads an attribute, the same limit
 # as provider-opencode-flag-off.yaml:11-14.
-name: the providers page offers the opencodestrata chip when the opencode_engine flag is on
+name: the providers page offers the opencodestrata template when the opencode_engine flag is on
 tags: [ui, settings]
 preconditions:
   fixture: empty
@@ -34,24 +36,16 @@ steps:
         features_json: '{"opencode_engine": {"enabled": true}}'
   - open: /static/board.html#board/providers
     expect:
-      text_visible:
-        - "Providers"
-        - "No providers yet."
-        - "From a template"
-        - "Blank provider"
-        - "opencodestrata"
+      text_visible: ["Providers", "New provider"]
       request_2xx: [/api/board/providers, /api/board/providers/templates]
       no_console_error: true
-  # the chip of board_providers_view.js:239 calls openForm("", "opencodestrata"), so ui.template is
-  # set and templateRow applies it on open (board_providers_form.js:569-571): engine cli
-  # (provider_templates.json:82) shows the cli spec panel, whose labels come from
-  # CLI_SPEC_FIELDS (board_providers.js:90-91) and whose note is prov.cli.note
-  # (board_i18n_en.json:56), rendered at board_providers_form.js:192-194.
-  - click: "opencodestrata"
+  - click: "+ New provider"
     expect:
-      text_visible:
-        - "Add from template"
-        - "Engine"
-        - "The cli engine runs the command of the engine itself, built from the argv template here."
-        - "argv template"
+      text_visible: ["Add from template", "Engine"]
+      no_console_error: true
+  - type:
+      into: Add from template
+      text: "opencodestrata"
+    expect:
+      text_visible: ["The cli engine runs the command of the engine itself, built from the argv template here.", "argv template"]
       no_console_error: true

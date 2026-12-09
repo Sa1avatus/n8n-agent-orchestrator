@@ -19,6 +19,7 @@ tags: [ui, queue]
 preconditions:
   fixture: mission_dependencies
 target: dashboard
+allow_http_status: [403]
 steps:
   - open: /static/board.html#board/view/kan
     expect:

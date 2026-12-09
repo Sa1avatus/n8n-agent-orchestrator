@@ -414,7 +414,7 @@ rejected (`_mapping`, `qa_runner.py:216-222`), so these are the complete allowed
 | actions | `open`, `click`, `drag`, `type`, `press`, `wait_for_text`, `switch_language`, `viewport`, `color_scheme`, `api_post`, `api_put`, `api_delete`, `api_get` | `qa_runner.py:26-42` |
 | expectations | `text_visible`, `text_absent`, `order`, `placeholder_visible`, `request_2xx`, `no_console_error`, `no_mutation_without_header`, `no_horizontal_scroll` | `qa_runner.py:43-54` |
 | target | `dashboard` (the QA stack) or `app` (the handle passed to the runner) | `qa_runner.py:58-60` |
-| allow_http_status | only `409` | `qa_runner.py:68` |
+| allow_http_status | `400`, `403`, `409` | `qa_runner.py:68` |
 
 The demo-run start command and health path, from the `ui` block of the audio-translation profile
 in `qa/projects.yaml` — the local dashboard demo run (uvicorn on 127.0.0.1, demo SQLite under

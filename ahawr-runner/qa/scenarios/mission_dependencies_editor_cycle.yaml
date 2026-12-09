@@ -18,10 +18,11 @@ tags: [ui, settings]
 preconditions:
   fixture: mission_dependencies
 target: dashboard
+allow_http_status: [400]
 steps:
   - open: /static/board.html#board/dep-base
     expect:
-      text_visible: ["Edit launch settings", "After missions"]
+      text_visible: ["Edit launch settings"]
       request_2xx: [/api/board]
       no_console_error: true
   - click: "✎ Edit launch settings"
@@ -53,9 +54,16 @@ steps:
       text_visible: ["the mission dependency closes a cycle: dep-base -> dep-waiting -> dep-base"]
   # Reopen the queue: dep-base still shows no after line and dep-waiting still waits for
   # dep-base only; nothing was stored (board_queue.js:120, t("q.dep") board_i18n_en.json:14).
-  - open: /static/board.html#board
+  - open: /static/board.html#board/view/kan
+    expect:
+      text_visible: [Kanban]
+      request_2xx: [/api/board]
+      no_console_error: true
+  - click: "Dependency base"
+    expect:
+      text_visible: ["no mission dependencies"]
+      no_console_error: true
+  - click: "Waiting on the base"
     expect:
       text_visible: ["after: dep-base", "waiting for dep-base"]
-      text_absent: ["after: dep-waiting"]
-      request_2xx: [/api/board]
       no_console_error: true

@@ -264,6 +264,12 @@ def test_stack_repr_hides_dsn() -> None:
 
 def test_sql_literal_escapes_quotes() -> None:
     assert qa_stack._sql_literal("O'Brien") == "'O''Brien'"
+    assert qa_stack._sql_literal(["a'b"]) == "'[\"a''b\"]'"
+
+
+def test_dependency_fixture_seeds_the_depends_on_column() -> None:
+    sql = qa_stack._seed_sql("mission_dependencies")
+    assert sql.index("ADD COLUMN IF NOT EXISTS depends_on") < sql.index("INSERT INTO board.queue")
 
 
 def test_seeded_verdicts_match_board_api_glob(
@@ -630,3 +636,12 @@ def test_qa_stack_free_port_binds_to_loopback_by_default(
     port = qa_stack._free_port()
     assert bound == [("127.0.0.1", 0)]
     assert port == PINNED_QA_PORT
+
+
+def test_seed_sql_moves_the_id_counters_past_the_fixture_ids() -> None:
+    sql = qa_stack._seed_sql("mission_dependencies")
+    missions = "data_table_user_hYAqO52ZGHXxhhHX"
+    counter = f"SELECT setval(pg_get_serial_sequence('public.\"{missions}\"', 'id'), "
+    assert counter in sql
+    assert sql.rindex(f'INSERT INTO public."{missions}"') < sql.index(counter)
+    assert "setval" not in qa_stack._seed_sql("empty")

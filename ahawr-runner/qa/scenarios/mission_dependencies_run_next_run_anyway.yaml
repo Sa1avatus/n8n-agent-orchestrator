@@ -42,10 +42,11 @@ tags: [ui, queue]
 preconditions:
   fixture: mission_dependencies
 target: dashboard
+allow_http_status: [403]
 steps:
   - open: /static/board.html#board/view/kan
     expect:
-      text_visible: [Kanban, "blocked by dep-failed: a dependency is not completed"]
+      text_visible: [Kanban]
       request_2xx: [/api/board]
       no_console_error: true
   # Every open card carries a "run next" button (board_view_kanban.js:96-99) and _locate
@@ -59,6 +60,12 @@ steps:
     expect:
       text_visible: ["Blocked by the failed run"]
       text_absent: [Dependency base, "Failed dependency"]
+      no_console_error: true
+  # A card is collapsed until clicked: its buttons and dependency lines are hidden
+  # (.card-details, board.css; board_view_kanban.js toggles .open).
+  - click: "Blocked by the failed run"
+    expect:
+      text_visible: ["blocked by dep-failed: a dependency is not completed"]
       no_console_error: true
   # With the guard in place the first POST is refused and the auto-accepted confirm
   # resends with run_anyway: true; only that 2xx answer is asserted here.  Today the
@@ -81,10 +88,11 @@ steps:
   - click: "to the top"
     expect:
       request_2xx: [/api/board/queue/first]
-  - open: /static/board.html#board/view/kan
+  # ?reload=1 forces a fresh page: the same address would keep the search filter.
+  - open: /static/board.html?reload=1#board/view/kan
     expect:
-      text_visible: [Kanban, "blocked by dep-failed: a dependency is not completed"]
-      order: ["Blocked by the failed run", "Failed dependency"]
+      text_visible: [Kanban]
+      order: ["Blocked by the failed run", "Dependency base"]
       request_2xx: [/api/board]
       no_console_error: true
 reload_persistence: true

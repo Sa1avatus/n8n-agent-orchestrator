@@ -105,9 +105,16 @@ def _load(path: str) -> list[QaRequest]:
 
 
 class QaRequestStore:
-    def __init__(self, path: str, clock: Callable[[], str] = utc_now) -> None:
+    def __init__(
+        self,
+        path: str,
+        clock: Callable[[], str] = utc_now,
+        on_timeout: Callable[[QaRequest], None] | None = None,
+    ) -> None:
         self.path = path
         self._clock = clock
+        # told once about every request that ran out of time, so its run record can be closed
+        self._on_timeout = on_timeout
         self._lock = threading.Lock()
         self._requests = _load(path)
 
@@ -192,6 +199,9 @@ class QaRequestStore:
             transition(request, "timeout", at)
         if expired:
             self._save()
+        if self._on_timeout:
+            for request in expired:
+                self._on_timeout(request)
 
     def _trim(self) -> None:
         excess = len(self._requests) - QA_MAX_STORED_REQUESTS

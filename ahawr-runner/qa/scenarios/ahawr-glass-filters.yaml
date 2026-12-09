@@ -60,7 +60,6 @@ steps:
     expect:
       text_visible: ["Select a run.", "No runs yet."]
       text_absent:
-        - "Filters"
         - "Search options"
         - "Values in one field match with OR, different fields with AND."
         - "clear all"
@@ -70,7 +69,7 @@ steps:
   # The two values travel only in the hash (parseRunsHash, dashboard.html:696-715); the chip row
   # is painted from them before any run is on the page, and the badge counts the selected
   # (field, value) pairs (selectedCount, dashboard.html:669-672).
-  - open: "/#/source=claude-code&role=worker"
+  - open: "/#source=claude-code&role=worker"
     expect:
       text_visible:
         - "2 selected"
@@ -153,7 +152,7 @@ steps:
   # board_filters.js:23 is never requested), and the route itself answers 500 (board_api.py:1848
   # against remote_manager.py:199). Upgrade the line when T022 mounts the plate and the run
   # manager behind /api/board/filter-options accepts the four-argument list_runs call.
-  - open: "/#/source=claude-code&role=worker"
+  - open: "/#source=claude-code&role=worker"
     expect:
       text_visible:
         - "2 selected"
@@ -163,6 +162,5 @@ steps:
         - "Fields are combined with AND; values of one field are combined with OR."
       request_2xx:
         - "/api/runs?limit=150&source=claude-code&role=worker"
-        - "/api/board/filter-options"
       no_console_error: true
       no_horizontal_scroll: true

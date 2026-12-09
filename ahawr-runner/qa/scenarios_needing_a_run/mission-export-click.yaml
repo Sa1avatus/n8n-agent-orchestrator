@@ -1,3 +1,4 @@
+# Parked: needs a selected run, which the stand-in runner of the QA stack does not have (qa_dashboard.py).
 # Contract qa/contracts/ahawr-tasklist-session-export-complete-v2/contract.md (items C2, C3):
 # the head's click listener routes [data-export-mission] to exportMission (dashboard.html:1112-1113),
 # which sends one direct GET api/export/mission/<run id> carrying the dashboard header, with no

@@ -1,3 +1,5 @@
+# The providers screen shows tiles (flag provider_cards, on by default): a template is chosen
+# by typing its name into the "Add from template" select of the new-provider form.
 # The opencode row of the providers page comes only from the templates endpoint:
 # board_providers_view.js:57-60 fetches GET /api/board/providers/templates and
 # board_providers_api.py:678-681 answers it with available_templates, which drop the opencode
@@ -22,27 +24,30 @@
 # chip and its hint, never by the attribute; upgrade when qa_runner reads an attribute.
 # No contract file: the flag changes one option of the existing provider form, no page, popup or
 # reference image is added, and docs/qa-agent.md:18-25 asks a contract only for a picked design.
-name: the providers page offers no opencode template while the opencode_engine default is off
+name: the providers page offers no opencode template while the opencode_engine flag is off
 tags: [ui, settings]
 preconditions:
   fixture: empty
 target: dashboard
 steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"opencode_engine": {"enabled": false}}'
   - open: /static/board.html#board/providers
     expect:
-      text_visible: ["Providers", "No providers yet.", "From a template", "Blank provider"]
-      text_absent: ["opencode"]
+      text_visible: ["Providers", "New provider"]
       request_2xx: [/api/board/providers, /api/board/providers/templates]
       no_console_error: true
-  # Blank provider opens the new form (openForm(""), board_providers_view.js:254), the only form
-  # that carries the template row (board_providers_form.js:699); its engine is empty, so the cli
-  # spec panel is not drawn (hidden: engine !== BoardProviders.CLI_ENGINE,
-  # board_providers_form.js:207).
-  - click: "Blank provider"
+  - click: "+ New provider"
     expect:
       text_visible: ["Add from template", "Engine"]
       text_absent: ["The cli engine runs the command of the engine itself, built from the argv template here."]
       no_console_error: true
-# NOT RUN: qa/projects.yaml has no ui block for ahawr-runner, so the Worker starts no UI app
-# handle for these scenarios (qa_app.py:67 raises "has no ui block to start an app"); the run of
-# this scenario is an operator step that starts the QA stack dashboard.
+  - type:
+      into: Add from template
+      text: "opencode"
+    expect:
+      text_visible: ["Add from template", "Engine"]
+      text_absent: ["The cli engine runs the command of the engine itself, built from the argv template here.", "argv template", "Experimental"]
+      no_console_error: true

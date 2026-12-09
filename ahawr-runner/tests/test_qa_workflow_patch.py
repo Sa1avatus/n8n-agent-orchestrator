@@ -489,3 +489,21 @@ def test_second_run_with_layers_changes_nothing(
 def test_bad_layers_are_rejected(qwp: ModuleType, layers: Any, message: str) -> None:
     with pytest.raises(ValueError, match=re.escape(message)):
         qwp.patch_workflow({"nodes": [], "connections": {}}, "final", layers)
+
+
+def test_an_already_patched_workflow_gets_the_current_wait_bound(qwp: ModuleType) -> None:
+    code = "for (let run = 50; run >= 0; run--) { $('QA Poll').last(0, run); }"
+    workflow: dict[str, Any] = {
+        "nodes": [
+            {
+                "name": qwp.QA_POLL_LIMIT,
+                "parameters": {"conditions": {"conditions": [{"rightValue": 50}]}},
+            },
+            {"name": "QA Review", "parameters": {"jsCode": code}},
+        ]
+    }
+    assert qwp._update_poll_limit(workflow) is True
+    limit = workflow["nodes"][0]["parameters"]["conditions"]["conditions"][0]["rightValue"]
+    assert limit == qwp.QA_WAIT_MAX_POLLS
+    assert f"let run = {qwp.QA_WAIT_MAX_POLLS};" in workflow["nodes"][1]["parameters"]["jsCode"]
+    assert qwp._update_poll_limit(workflow) is False

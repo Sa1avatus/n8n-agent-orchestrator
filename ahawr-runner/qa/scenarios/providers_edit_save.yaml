@@ -15,7 +15,7 @@ steps:
   - api_post:
       path: /api/board/providers
       body:
-        name: qa-edit
+        name: a-qa-edit
         label: QA edit
         api_type: openai-chat
         base_url: https://made-up.example/v1
@@ -23,13 +23,13 @@ steps:
       no_mutation_without_header: true
   - open: /static/board.html#board/providers
     expect:
-      text_visible: ["qa-edit"]
+      text_visible: ["a-qa-edit"]
       request_2xx: [/api/board/providers]
       no_console_error: true
   # The row's own name opens the edit form, so one click targets one row unambiguously.
-  - click: "qa-edit"
+  - click: "Settings"
     expect:
-      text_visible: ["Provider qa-edit", "Label"]
+      text_visible: ["Provider a-qa-edit", "Label"]
       no_console_error: true
   - type:
       into: Label
@@ -40,17 +40,17 @@ steps:
       no_mutation_without_header: true
   - click: "Save"
     expect:
-      text_visible: ["Provider qa-edit saved."]
-      request_2xx: [/api/board/providers/qa-edit]
+      text_visible: ["Provider a-qa-edit saved."]
+      request_2xx: [/api/board/providers/a-qa-edit]
       no_console_error: true
       no_mutation_without_header: true
   # The form still holds the version of the first save. A second client PUTs the
   # fresh version, so the form becomes stale.
   - api_get:
-      path: /api/board/providers/qa-edit
+      path: /api/board/providers/a-qa-edit
       extract: provider.version
   - api_put:
-      path: /api/board/providers/qa-edit
+      path: /api/board/providers/a-qa-edit
       body:
         label: QA edit other client
         expected_version: "$version"
@@ -70,10 +70,10 @@ steps:
       no_mutation_without_header: true
   # Read the fresh version again, then delete with it so the delete succeeds.
   - api_get:
-      path: /api/board/providers/qa-edit
+      path: /api/board/providers/a-qa-edit
       extract: provider.version
   - api_delete:
-      path: /api/board/providers/qa-edit
+      path: /api/board/providers/a-qa-edit
       body:
         expected_version: "$version"
     expect:
@@ -84,6 +84,6 @@ steps:
   - open: /static/board.html?reload=1#board/providers
     expect:
       text_visible: ["qa-cloud"]
-      text_absent: [qa-edit]
+      text_absent: [a-qa-edit]
       no_console_error: true
 reload_persistence: false

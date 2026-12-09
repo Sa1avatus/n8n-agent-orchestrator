@@ -105,7 +105,7 @@
 # NOT RUN the selected run row: no fixture seeds a run (qa/fixtures/default.json carries no
 # runs), so the pane keeps the empty prompts "Select a run." (dashboard.html:479) and
 # "No runs yet." (dashboard.html:886); the step that would pin a real selection,
-# open "/#/source=claude-code&role=worker#run=<id>" (parseRunsHash, dashboard.html:696-715),
+# open "/#source=claude-code&role=worker#run=<id>" (parseRunsHash, dashboard.html:696-715),
 # stays NOT RUN until a fixture seeds a run.
 name: the Runs, Missions and Providers tabs and every Missions sub-view answer their API with no console error
 tags: [ui]
@@ -187,7 +187,7 @@ steps:
   # (dashboard.html:447), and the runner reads only the main frame (qa_runner.py:788). The hash
   # filter paints the chip row before any run exists (renderTags, dashboard.html:1053-1079), so
   # the chips are the state that must survive every theme click.
-  - open: "/#/source=claude-code&role=worker"
+  - open: "/#source=claude-code&role=worker"
     expect:
       # baseline: the chips, the hint and the run pane, with the label still "Theme: Auto"
       # (the fresh browser context has no ahawr-dashboard-theme key, so cur starts at auto,

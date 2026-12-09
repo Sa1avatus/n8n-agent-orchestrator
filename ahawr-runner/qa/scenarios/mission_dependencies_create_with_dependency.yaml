@@ -21,7 +21,7 @@ preconditions:
   fixture: mission_dependencies
 target: dashboard
 steps:
-  - open: /static/board.html#board
+  - open: /static/board.html#board/view/kan
     expect:
       text_visible: ["New mission", "Dependency base", "Waiting on the base"]
       request_2xx: [/api/board]
@@ -58,6 +58,10 @@ steps:
   - click: "create"
     expect:
       request_2xx: [/api/board/missions/create]
-      text_visible: ["Created with a dependency", "after: dep-base"]
+      text_visible: ["Created with a dependency"]
       no_console_error: true
       no_mutation_without_header: true
+  - click: "Created with a dependency"
+    expect:
+      text_visible: ["after: dep-base"]
+      no_console_error: true

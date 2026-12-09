@@ -9,8 +9,12 @@ preconditions:
   fixture: mission_dependencies
 target: dashboard
 steps:
-  - open: /static/board.html#board
+  - open: /static/board.html#board/view/kan
+    expect:
+      text_visible: [Kanban]
+      request_2xx: [/api/board]
+      no_console_error: true
+  - click: "Waiting on the base"
     expect:
       text_visible: ["after: dep-base", "waiting for dep-base"]
-      request_2xx: [/api/board]
       no_console_error: true

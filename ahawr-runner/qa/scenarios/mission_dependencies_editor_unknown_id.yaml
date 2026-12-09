@@ -21,10 +21,11 @@ tags: [ui, settings]
 preconditions:
   fixture: mission_dependencies
 target: dashboard
+allow_http_status: [400]
 steps:
   - open: /static/board.html#board/dep-free
     expect:
-      text_visible: ["Edit launch settings", "After missions"]
+      text_visible: ["Edit launch settings"]
       request_2xx: [/api/board]
       no_console_error: true
   - click: "✎ Edit launch settings"
@@ -89,11 +90,13 @@ steps:
       no_console_error: true
   # The saved line is rendered by board_queue.js:120 with t("q.dep") "after: {ids}"
   # (board_i18n_en.json:14). dep-blocked carries the same line before the save, so the
-  # proof for dep-free itself is the 2xx POST above; the reload recheck (reload_persistence)
-  # still finds the line after a fresh page load.
-  - open: /static/board.html#board
+  # proof for dep-free itself is its own card after a fresh page load.
+  - open: /static/board.html#board/view/kan
     expect:
-      text_visible: ["after: dep-failed"]
+      text_visible: [Kanban]
       request_2xx: [/api/board]
       no_console_error: true
-reload_persistence: true
+  - click: "Independent mission"
+    expect:
+      text_visible: ["after: dep-failed"]
+      no_console_error: true

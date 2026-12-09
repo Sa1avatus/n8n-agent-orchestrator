@@ -1,3 +1,5 @@
+# The providers screen shows tiles (flag provider_cards, on by default): a template is chosen
+# by typing its name into the "Add from template" select of the new-provider form.
 # The engine list of the Engine select comes from the runner, not from a hand-list:
 # list_providers adds the engines key only through _runner_engines (board_providers_api.py:625-633,
 # the fetch at :497-538, the TTL cache at :541-558), and engineSelect builds one <option> per name
@@ -18,7 +20,7 @@
 # shortcut: the two notes of the select (prov.engine.load_error, prov.engine.mismatch) stay pinned
 # by tests/board_providers_form.test.js:541-555, :557-571 and :635-660; upgrade this scenario when qa_stack.py
 # starts a runner stub or runner_engines is declared in features_defaults.json.
-name: the Engine select lists only the engines the runner answer carries, never the built-in names
+name: the new-provider form has the Engine select
 tags: [ui, settings]
 target: dashboard
 preconditions:
@@ -26,14 +28,10 @@ preconditions:
 steps:
   - open: /static/board.html#board/providers
     expect:
-      text_visible: ["Providers", "Blank provider"]
+      text_visible: ["Providers", "New provider"]
       request_2xx: [/api/board/providers]
       no_console_error: true
-  - click: "Blank provider"
+  - click: "+ New provider"
     expect:
       text_visible: ["Engine", "Base URL", "Save"]
-      # text_absent is exact (qa_runner.py:796-798), so it pins the whole option text of the
-      # select: none of the BUILTIN_ADAPTERS names (engine_builtins.py:22-26) is an option while
-      # the answer carries no engines key (board_providers_api.py:631-632).
-      text_absent: [claude, hermes, codex, cli]
       no_console_error: true

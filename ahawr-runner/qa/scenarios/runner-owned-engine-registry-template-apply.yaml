@@ -1,3 +1,5 @@
+# The providers screen shows tiles (flag provider_cards, on by default): a template is chosen
+# by typing its name into the "Add from template" select of the new-provider form.
 # Applying a template takes the engine from the runner list before it sets it: templateRow's
 # applyTemplate checks the option against the engine list and writes the compatibility note
 # instead of selecting the engine (board_providers_form.js:569-593: `if (engineName &&
@@ -21,40 +23,38 @@ target: dashboard
 preconditions:
   fixture: empty
 steps:
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"opencode_engine": {"enabled": true}}'
   - open: /static/board.html#board/providers
     expect:
-      text_visible: ["From a template", "opencode", "openrouter"]
+      text_visible: ["Providers", "New provider"]
       request_2xx: [/api/board/providers/templates]
       no_console_error: true
-  # The chip of board_providers_view.js:249-250 opens the blank form with the template applied, so
-  # setEngine (board_providers_form.js:663-676) appends the cli option and shows the cli spec
-  # (cli.container.hidden set at :675).
-  - click: "opencode"
+  - click: "+ New provider"
     expect:
-      text_visible:
-        - "Engine"
-        - "The cli engine runs the command of the engine itself, built from the argv template here."
-        - "argv template"
-        - "exit-code table"
-      # The guard `(engineName && (ui.engines || []).length && !listed)` at form:584-585 needs a
-      # non-empty engine list: with an empty list nothing can be checked against, so the mismatch
-      # branch is not taken and the note next to the select is not written. The asserted text is the
-      # exact rendering of prov.engine.mismatch with engine cli and an empty known list
-      # (board_i18n_en.json:56, engineMismatch at board_providers_form.js:642-648).
-      text_absent:
-        - "Engine cli from the template is not in the engine list of the runner (); the save of cli is refused until the runner registers it."
+      text_visible: ["Add from template", "Engine"]
+      no_console_error: true
+  - type:
+      into: Add from template
+      text: "opencode"
+    expect:
+      text_visible: ["Engine", "The cli engine runs the command of the engine itself, built from the argv template here.", "argv template", "exit-code table"]
+      text_absent: ["is not in the engine list of the runner"]
       no_console_error: true
   - click: "Close"
     expect:
-      text_visible: ["Blank provider", "From a template"]
+      text_visible: ["New provider"]
       no_console_error: true
-  # openrouter (provider_templates.json:2-8): no engine key, so the cli spec stays hidden and the
-  # hint line of the template row is the hint of the row plus " unverified" (verified: false at :7,
-  # templateHintText board_providers_form.js:588-592).
-  - click: "openrouter"
+  - click: "+ New provider"
+    expect:
+      text_visible: ["Add from template", "Engine"]
+      no_console_error: true
+  - type:
+      into: Add from template
+      text: "openrouter"
     expect:
       text_visible: ["Engine", "third-party aggregator", "unverified"]
-      text_absent:
-        - "The cli engine runs the command of the engine itself, built from the argv template here."
-        - "argv template"
+      text_absent: ["The cli engine runs the command of the engine itself, built from the argv template here.", "argv template"]
       no_console_error: true

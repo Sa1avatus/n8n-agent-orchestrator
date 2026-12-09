@@ -1,3 +1,5 @@
+# The providers screen shows tiles (flag provider_cards, on by default): a template is chosen
+# by typing its name into the "Add from template" select of the new-provider form.
 # The Engine select of the provider form and the note that says the runner did not answer.
 # The view takes the engine list from the providers answer (board_providers_view.js:64) and sets
 # enginesError only from a 503 of GET /api/board/providers (board_providers_view.js:80), which the
@@ -21,7 +23,7 @@
 # runner-unavailable engine list shows the loading reason, not an empty select); upgrade the
 # scenario when qa_stack.py starts a runner stub or runner_engines is declared in
 # features_defaults.json.
-name: the providers page renders the Engine select with no runner engine list and no load note
+name: the providers page renders the Engine select without a load note
 tags: [ui, settings]
 # fixture: empty: with providers in the fixture open() auto-opens the first one
 # (board_providers_view.js:308) and the detail with "Blank provider" (board_providers_view.js:253)
@@ -31,27 +33,20 @@ preconditions:
 steps:
   - open: /static/board.html#board/providers
     expect:
-      text_visible: ["Providers", "Back to missions", "No providers yet.", "Blank provider"]
+      text_visible: ["Providers", "Back to missions", "New provider"]
       request_2xx: [/api/board/providers]
       no_console_error: true
-  # The QA answer carries no engines key (board_providers_api.py:597-601), so engineSelect gets an
-  # empty ui.engines and renders no options: the built-in names of engine_builtins.py:23-26 must
-  # not appear, and enginesError stays empty (board_providers_view.js:74), leaving the load note
-  # without text. text_absent is an exact match (qa_runner.py:796-798), so it pins the whole option
-  # text of the select, not a substring of it.
-  - click: "Blank provider"
+  - click: "+ New provider"
     expect:
       text_visible: ["Engine", "Base URL", "Save"]
-      text_absent: [claude, hermes, codex, cli]
+      text_absent: ["The engine list did not load"]
       no_console_error: true
-  # Reopen reads the answer again: the note still has no text and the Engine select still has no
-  # options, because the 503 that fills it cannot happen in the stack (blocker above).
   - click: "Close"
     expect:
-      text_visible: ["Blank provider", "From a template"]
+      text_visible: ["New provider"]
       no_console_error: true
   - open: /static/board.html?reload=1#board/providers
     expect:
-      text_visible: ["Providers", "Blank provider"]
+      text_visible: ["Providers", "New provider"]
       request_2xx: [/api/board/providers]
       no_console_error: true

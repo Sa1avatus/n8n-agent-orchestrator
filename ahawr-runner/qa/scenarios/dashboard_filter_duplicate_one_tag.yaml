@@ -18,7 +18,7 @@ preconditions:
 target: dashboard
 reload_persistence: true
 steps:
-  - open: "/#/role=worker&role=worker"
+  - open: "/#role=worker&role=worker"
     expect:
       text_visible:
         - "role: worker"

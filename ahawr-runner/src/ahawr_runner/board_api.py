@@ -701,6 +701,18 @@ def _queue_dependency_rows(
     return rows
 
 
+def _add_summary_dependencies(store: BoardStore, missions: list[dict[str, Any]]) -> None:
+    """Add the dependency keys to the queued missions of the summary: the kanban
+    cards draw their "after:" line and state chip from them."""
+    rows = {row["mission_id"]: row for row in _queue_dependency_rows(store, store.queue())}
+    for mission in missions:
+        row = rows.get(mission["mission_id"])
+        if row is None:
+            continue
+        for key in ("depends_on", "dependency_state", "dependency_reason"):
+            mission[key] = row[key]
+
+
 def _mission_dependency_fields(store: BoardStore, mission_id: str) -> dict[str, Any]:
     """The dependency fields of one mission, by the same ``classify_queue`` rule."""
     verdict = board_dependencies.classify_queue(
@@ -3041,6 +3053,8 @@ def _build_router() -> APIRouter:
                     "thinking_share": figures["thinking_share"],
                 }
             )
+        if _feature_enabled(store, None, "mission_dependencies"):
+            _add_summary_dependencies(store, missions)
         return {"missions": missions, "projects": _summary_projects(rules, missions)}
 
     # ------------------------------------------------------------------ thinking policy

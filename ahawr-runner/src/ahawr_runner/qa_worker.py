@@ -29,7 +29,7 @@ from types import FrameType
 from typing import Any
 
 from ahawr_runner import qa_app, qa_regression, qa_runner, qa_smoke, settings_defaults
-from ahawr_runner.config import Settings, map_host_path
+from ahawr_runner.config import QA_MAX_MINUTES, Settings, map_host_path
 from ahawr_runner.guard_heartbeat import TIME_FORMAT
 from ahawr_runner.qa_agent_prompt import build_qa_agent_prompt
 from ahawr_runner.qa_agent_verdicts import parse_agent_verdicts
@@ -62,11 +62,11 @@ POLL_SECONDS = 60
 BACKOFF_MAX_SECONDS = 900
 MAX_CONSECUTIVE_ERRORS = 10
 MAX_POLL_CYCLES = 100_000
-QA_RUN_TIMEOUT_MINUTES = 20
+QA_RUN_TIMEOUT_MINUTES = QA_MAX_MINUTES
 RUN_TIMEOUT_SECONDS = QA_RUN_TIMEOUT_MINUTES * 60
-REGRESSION_TIMEOUT_MINUTES = 25
+REGRESSION_TIMEOUT_MINUTES = QA_MAX_MINUTES
 API_TIMEOUT_MINUTES = 5
-UI_TIMEOUT_MINUTES = 20
+UI_TIMEOUT_MINUTES = QA_MAX_MINUTES
 LAYER_TIMEOUT_SECONDS = {
     "regression": REGRESSION_TIMEOUT_MINUTES * 60,
     "api": API_TIMEOUT_MINUTES * 60,

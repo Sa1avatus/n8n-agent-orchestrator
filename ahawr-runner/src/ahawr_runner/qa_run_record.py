@@ -115,6 +115,12 @@ def start(manager: RunManager, request: dict[str, Any]) -> None:
         logger.exception("QA run record for %s not opened", request.get("id"))
 
 
+def timed_out(manager: RunManager, request: dict[str, Any]) -> None:
+    """Close the run of a request that ran out of time: the worker's result is refused afterwards,
+    so nothing else would end it."""
+    finish(manager, {**request, "error": "QA ran out of time before it reported verdicts"})
+
+
 def finish(manager: RunManager, request: dict[str, Any]) -> None:
     """Close the run with the verdicts of the result. Never raises, like ``start``."""
     run_id = run_id_of(str(request["id"]))

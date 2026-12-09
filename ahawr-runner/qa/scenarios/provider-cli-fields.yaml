@@ -1,3 +1,5 @@
+# The providers screen shows tiles (flag provider_cards, on by default): a template is chosen
+# by typing its name into the "Add from template" select of the new-provider form.
 # The cli spec panel of the provider form is the div id prov-cli-spec built by cliSpecPanel
 # (board_providers_form.js:170-208), hidden while the engine is not cli (hidden:
 # engine !== BoardProviders.CLI_ENGINE, board_providers_form.js:207) and shown when it is
@@ -30,49 +32,23 @@ steps:
       text_visible: ["qa-cloud"]
       request_2xx: [/api/board/providers, /api/board/providers/templates]
       no_console_error: true
-  # open() auto-opens the first provider of the default fixture (board_providers_view.js:308),
-  # so Close is needed to reach emptyDetail, where the template chips are rendered
-  # (board_providers_view.js:248-259, "From a template" at 257).
-  - click: "Close"
+  - click: "+ New provider"
     expect:
-      text_visible: ["From a template", "opencode", "qa-cloud"]
-      no_console_error: true
-  # Blank provider: the Engine label is there, the cli spec is not shown.
-  - click: "Blank provider"
-    expect:
-      text_visible: ["Engine", "Add from template"]
-      text_absent:
-        - "The cli engine runs the command of the engine itself"
-        - "argv template"
-        - "prompt mode"
-        - "resume flag"
-        - "stop signal"
-        - "grace seconds"
-        - "exit-code table"
-        - "output mode"
-        - "mapper"
+      text_visible: ["Add from template", "Engine"]
+      text_absent: ["argv template", "prompt mode", "resume flag", "exit-code table"]
       no_console_error: true
   - click: "Close"
     expect:
-      text_visible: ["Blank provider", "From a template"]
+      text_visible: ["New provider", "qa-cloud"]
       no_console_error: true
-  # The opencode chip applies the template, which sets engine cli and fills its spec. The mapper
-  # label is NOT drawn: the opencode row pins output_mode "text" (provider_templates.json:71) and
-  # the mapper field is shown only for the jsonl output mode (showMapper,
-  # board_providers_form.js:188, run by fill at :194).
-  - click: "opencode"
+  - click: "+ New provider"
     expect:
-      text_visible:
-        - "Engine"
-        - "The cli engine runs the command of the engine itself, built from the argv template here."
-        - "argv template"
-        - "prompt mode"
-        - "resume flag"
-        - "stop signal"
-        - "grace seconds"
-        - "exit-code table"
-        - "output mode"
-        - "cli engine, not an HTTP API"
-      text_absent: ["mapper"]
+      text_visible: ["Add from template", "Engine"]
+      no_console_error: true
+  - type:
+      into: Add from template
+      text: "opencode"
+    expect:
+      text_visible: ["The cli engine runs the command of the engine itself, built from the argv template here.", "argv template", "prompt mode", "resume flag", "stop signal", "grace seconds", "exit-code table", "output mode", "mapper"]
       no_console_error: true
       no_mutation_without_header: true

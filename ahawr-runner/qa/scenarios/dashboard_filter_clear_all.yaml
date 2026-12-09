@@ -18,7 +18,7 @@ preconditions:
 target: dashboard
 reload_persistence: true
 steps:
-  - open: "/#/session=hermes:qa-session&role=worker&provider=strata&cwd=/d/n8n"
+  - open: "/#session=hermes:qa-session&role=worker&provider=strata&cwd=/d/n8n"
     expect:
       text_visible:
         - "Session: qa-session"

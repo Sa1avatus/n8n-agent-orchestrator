@@ -1,3 +1,5 @@
+# The providers screen shows tiles (flag provider_cards, on by default): a template is chosen
+# by typing its name into the "Add from template" select of the new-provider form.
 # Same page as provider-opencode-flag-off.yaml with the flag switched on through the stored
 # features (api_put /api/board/features, the step provider-cli-fields.yaml:22-25 uses), which
 # board_providers_api.py:523-529 reads back in available_templates (provider_registry.py:90-97),
@@ -26,24 +28,16 @@ steps:
         features_json: '{"opencode_engine": {"enabled": true}}'
   - open: /static/board.html#board/providers
     expect:
-      text_visible: ["Providers", "From a template", "Blank provider", "opencode"]
+      text_visible: ["Providers", "New provider"]
       request_2xx: [/api/board/providers, /api/board/providers/templates]
       no_console_error: true
-  # The cli texts prove the template reached the form: engine cli shows the spec panel
-  # (board_providers_form.js:617) whose labels are CLI_SPEC_FIELDS (board_providers.js:91) and
-  # whose note is prov.cli.note (board_i18n_en.json:56).
-  - click: "opencode"
+  - click: "+ New provider"
     expect:
-      text_visible:
-        - "Add from template"
-        - "Engine"
-        # prov.opencode.hint (board_i18n_en.json:57) plus " unverified", appended because the
-        # opencode row is "verified": false (provider_templates.json:75) at
-        # board_providers_form.js:562-564. text_visible is a substring test (qa_runner.py:793-796),
-        # so the whole rendered paragraph is written here to pin the suffix too.
-        - "Experimental: the opencode template runs the OpenCode CLI through the cli engine; the \
-           opencode_engine feature flag is off by default until the fixture \
-           recordings are checked. unverified"
-        - "The cli engine runs the command of the engine itself, built from the argv template here."
-        - "argv template"
+      text_visible: ["Add from template", "Engine"]
+      no_console_error: true
+  - type:
+      into: Add from template
+      text: "opencode"
+    expect:
+      text_visible: ["Experimental: the opencode template runs the OpenCode CLI through the cli engine", "The cli engine runs the command of the engine itself, built from the argv template here.", "argv template"]
       no_console_error: true

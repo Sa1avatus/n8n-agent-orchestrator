@@ -1,3 +1,5 @@
+# The providers screen shows tiles (flag provider_cards, on by default): a template is chosen
+# by typing its name into the "Add from template" select of the new-provider form.
 # Browser criterion C2 and C3 of qa/contracts/ahawr-engine-opencode-live/contract.md: with the
 # opencode_engine flag off neither OpenCode row is offered, and the flag-off refusal reason stays
 # a registry constant, not page text.
@@ -38,19 +40,17 @@ steps:
         features_json: '{"opencode_engine": {"enabled": false}}'
   - open: /static/board.html#board/providers
     expect:
-      text_visible:
-        - "Providers"
-        - "No providers yet."
-        - "From a template"
-        - "Blank provider"
-      text_absent: ["opencodestrata", "opencode"]
+      text_visible: ["Providers", "New provider"]
       request_2xx: [/api/board/providers, /api/board/providers/templates]
       no_console_error: true
-  # Blank provider opens the new form (state.form = ""), the only form with the template select
-  # (board_providers_form.js:539-545); the select carries no OpenCode option, so applying one is
-  # impossible and the engine stays empty, which keeps the cli spec panel hidden.
-  - click: "Blank provider"
+  - click: "+ New provider"
     expect:
       text_visible: ["Add from template", "Engine"]
-      text_absent: ["opencodestrata", "opencode"]
+      no_console_error: true
+  - type:
+      into: Add from template
+      text: "opencodestrata"
+    expect:
+      text_visible: ["Add from template", "Engine"]
+      text_absent: ["The cli engine runs the command of the engine itself, built from the argv template here.", "argv template", "HERMESSTRATA"]
       no_console_error: true

@@ -808,7 +808,8 @@ function writeUrl(filter) {
     const query = parts.filter(Boolean).join("&");
     const newHash = (query ? "#" + query : "") + (S.sel ? "#run=" + encodeURIComponent(S.sel) : "");
     if (newHash === location.hash) return;  // guard: a re-render must not rewrite the same hash
-    history.replaceState(null, "", newHash);
+    // an empty URL would keep the old hash, so a cleared filter would come back after a reload
+    history.replaceState(null, "", newHash || location.pathname + location.search);
   } catch (e) { /* a failing history API must never throw */ }
 }
 // the source state as the client's own mark: brand colour when "ok", grey otherwise (the state text stays in the tooltip)
@@ -1842,6 +1843,7 @@ const guardStringsReady = fetch("/api/board/i18n", { cache: "no-store" }).then((
   for (const lang of Object.keys(d.strings)) guardStrings[lang] = d.strings[lang] || {};
   window.ahawrHeader.setStrings(d);
   renderGuardStrip(guardCache);
+  renderTags();  // the filter chips were painted before the labels arrived
 }).catch(() => {});
 loadGuards();
 window.addEventListener("storage", (e) => { if (e.key === "board.lang") renderGuardStrip(guardCache); });
@@ -1996,6 +1998,13 @@ window.addEventListener("hashchange", () => {
 function fromHash() {
   // "#...&run=<id>" and "#run=<id>" both name the deep-linked run, parsed the same way as writeUrl writes it
   const r = parseRunsHash(location.hash);
+  // a filtered link pasted into the open page applies like a click on a value
+  if (Object.keys(r.filter).length && filterToQuery(r.filter) !== filterToQuery(S.filter)) {
+    S.filter = r.filter;
+    S.known = null;
+    renderTags();
+    loadRuns();
+  }
   // guard: the run the state already holds needs no select, so a re-render cannot repeat the render
   if (!r.run || r.run === S.sel) return;
   select(r.run);

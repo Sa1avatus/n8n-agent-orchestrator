@@ -42,17 +42,13 @@ steps:
       text_absent: ["Export this run", "Export full mission", "Full Mission Export"]
       no_console_error: true
       no_horizontal_scroll: true
-  # C15 on this stack: navigating the page to the document route records the answer through
-  # _record_response (qa_runner.py:649) and _is_2xx matches the path (qa_runner.py:871-872).
-  - open: "/api/board/missions/m01/export"
+  # C15 on this stack: the route needs the dashboard header (_require_dashboard_header), which a
+  # page navigation does not carry, so the document is read with an api step; a refused answer
+  # or a missing key fails the step.
+  - api_get:
+      path: /api/board/missions/m01/export
+      extract: mission_root.name
     expect:
-      request_2xx: ["/api/board/missions/m01/export"]
-      text_visible: ["mission_root", "Parser rewrite"]
-      no_console_error: true
-  # back to the shell, so the viewport checks below run on the dashboard page
-  - open: "/"
-    expect:
-      request_2xx: ["/api/runs"]
       no_console_error: true
   # C16: html.view-mobile (dashboard.html:36, the View button dashboard.html:445) stacks the
   # export block at the narrow widths (dashboard.html:324) and sizes its anchors 44px

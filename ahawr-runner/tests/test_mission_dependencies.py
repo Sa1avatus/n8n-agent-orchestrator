@@ -1451,3 +1451,31 @@ def test_find_move_problems_ignore_a_dependency_already_out_of_the_queue() -> No
     ]
     assert BD.find_move_problems(entries, 1, "m2", state_by_id={"m1": "completed"}) == []
     assert BD.plan_move_order(entries, 1, "m2", state_by_id={"m1": "completed"}) == ["m3", "m2"]
+
+
+async def test_flag_on_summary_carries_the_dependencies_of_queued_missions(
+    chain_client: AsyncClient,
+) -> None:
+    """GET /api/board/summary feeds the kanban cards, so a queued mission carries
+    the same three dependency fields as its queue row."""
+    answer = await chain_client.get("/api/board/summary")
+    assert answer.status_code == 200
+    missions = {m["mission_id"]: m for m in answer.json()["missions"]}
+    assert missions["m1"]["depends_on"] == []
+    assert missions["m2"]["depends_on"] == ["m1"]
+    assert missions["m2"]["dependency_state"] == "waiting"
+    assert missions["m2"]["dependency_reason"] == "waiting for m1"
+
+
+async def test_flag_off_summary_has_no_dependency_fields(
+    settings: Settings, chain_store: DependencyStore
+) -> None:
+    chain_store.update_hermes_config(
+        None, features_json='{"mission_dependencies": {"enabled": false}}'
+    )
+    async for client in client_for_store(settings, chain_store):
+        answer = await client.get("/api/board/summary")
+        assert answer.status_code == 200
+        for mission in answer.json()["missions"]:
+            assert "depends_on" not in mission
+            assert "dependency_state" not in mission

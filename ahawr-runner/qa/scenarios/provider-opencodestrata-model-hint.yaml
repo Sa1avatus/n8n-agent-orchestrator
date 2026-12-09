@@ -1,3 +1,5 @@
+# The providers screen shows tiles (flag provider_cards, on by default): a template is chosen
+# by typing its name into the "Add from template" select of the new-provider form.
 # Browser criterion C4 of qa/contracts/ahawr-engine-opencode-live/contract.md: the hint of the
 # opencodestrata chip states where the model comes from and keeps the unverified mark.
 # The paragraph is the hint of the template row, not a page string:
@@ -32,20 +34,16 @@ steps:
         features_json: '{"opencode_engine": {"enabled": true}}'
   - open: /static/board.html#board/providers
     expect:
-      text_visible: ["From a template", "Blank provider", "opencodestrata"]
+      text_visible: ["Providers", "New provider"]
       request_2xx: [/api/board/providers/templates]
       no_console_error: true
-  # the chip click (board_providers_view.js:239) sets ui.template, so applyTemplate runs on open
-  # (board_providers_form.js:569-571) and writes the hint paragraph before any screenshot.
-  - click: "opencodestrata"
+  - click: "+ New provider"
     expect:
-      text_visible:
-        - "Add from template"
-        - "Engine"
-        - "the same OpenCode CLI spec as the opencode row above, aimed at the local Strata gateway \
-           the HERMESSTRATA provider reaches: the base URL, the model and the key reference are read \
-           from the provider profile of the run, never from this row"
-        - "the fixture gap of the opencode row (run_cancelled.txt) applies here too unverified"
-        - "The cli engine runs the command of the engine itself, built from the argv template here."
-        - "argv template"
+      text_visible: ["Add from template", "Engine"]
+      no_console_error: true
+  - type:
+      into: Add from template
+      text: "opencodestrata"
+    expect:
+      text_visible: ["aimed at the local Strata gateway", "never from this row", "applies here too unverified", "The cli engine runs the command of the engine itself, built from the argv template here.", "argv template"]
       no_console_error: true

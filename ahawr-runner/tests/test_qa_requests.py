@@ -121,6 +121,20 @@ def test_finish_after_run_bound_is_refused(tmp_path: Path) -> None:
     assert store.get(request.id).status == "timeout"  # type: ignore[union-attr]
 
 
+def test_a_request_that_runs_out_of_time_is_reported_once(tmp_path: Path) -> None:
+    clock = Clock()
+    expired: list[str] = []
+    store = QaRequestStore(
+        str(tmp_path / "qa.json"), clock, on_timeout=lambda r: expired.append(r.id)
+    )
+    request = store.create("m1", "/w", "final", "n1")
+    store.claim(request.id)
+    clock.advance(minutes=QA_RUN_BOUND_MINUTES, seconds=1)
+    store.get(request.id)
+    store.get(request.id)
+    assert expired == [request.id]
+
+
 def test_store_keeps_newest_requests_at_bound(tmp_path: Path) -> None:
     store = _store(tmp_path, Clock())
     created = [

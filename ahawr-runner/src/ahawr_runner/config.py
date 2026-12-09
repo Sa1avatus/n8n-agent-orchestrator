@@ -300,7 +300,7 @@ DEFAULT_THINK_PROXY_URL = settings_defaults.runner_loopback_url()
 AUTO_COMPACT_WINDOW = 65_536
 AUTO_COMPACT_TOOL_RESERVE = 20_000
 DEFAULT_MAX_OUTPUT_TOKENS = 8_192
-QA_MAX_MINUTES = 20
+QA_MAX_MINUTES = 40
 PROVIDERS_RELOAD_POLL_SECONDS = 30
 # QA complexity gate (qa_complexity.py): thresholds a function not named in the
 # baseline is checked against; C901 complexity is a mccabe score (branches and

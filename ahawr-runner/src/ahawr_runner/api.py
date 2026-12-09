@@ -478,7 +478,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         manager = RunManager(settings)
         app.state.manager = manager
-        app.state.qa_requests = QaRequestStore(str(settings.data_dir / "qa_requests.json"))
+        app.state.qa_requests = QaRequestStore(
+            str(settings.data_dir / "qa_requests.json"),
+            on_timeout=lambda expired: qa_run_record.timed_out(manager, asdict(expired)),
+        )
         if engine_login_on:
             app.state.engine_login = EngineLogin()
         if host_actions_on:
@@ -581,7 +584,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app.state.provider_poll_stop.set()
             await manager.shutdown()
 
-    app = FastAPI(title="ahawr-runner", version="1.12.000", lifespan=lifespan)
+    app = FastAPI(title="ahawr-runner", version="1.12.100", lifespan=lifespan)
 
     def authorize(authorization: str = Header(default="")) -> None:
         if not settings.api_key:
