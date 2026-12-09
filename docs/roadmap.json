@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.15.010"
+        "1.15.020"
       ],
       [
         "Missions completed",
@@ -736,6 +736,10 @@
         [
           "ok",
           "1.15.010: the Features tab (flag flags_tab) is on by default"
+        ],
+        [
+          "ok",
+          "1.15.020: one control set on every tab (buttons, selects, inputs: same height, radius, fill, hover); README names the five data tables; env_check lists every engine"
         ],
         [
           "ok",

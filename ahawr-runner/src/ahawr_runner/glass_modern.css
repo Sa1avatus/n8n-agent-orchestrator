@@ -265,6 +265,72 @@
 :root[data-glass="modern"] .qmove button,
 :root[data-glass="modern"] .qnew { border-radius: 9px; }
 
+/* 6b. One control set for every tab: the same height, radius, fill, border and hover on buttons,
+   selects and inputs of Missions, Providers, Control, Guards (Features has its own matching sizes). */
+:root[data-glass="modern"] {
+  --gm-ctl-h: 32px; --gm-ctl-h-sm: 26px; --gm-ctl-radius: 10px; --gm-ctl-font: 12.5px;
+}
+:root[data-glass="modern"] .sp-btn,
+:root[data-glass="modern"] .bvprov button:not(.bvprov-tile),
+:root[data-glass="modern"] #controlpane .ct-buttons button,
+:root[data-glass="modern"] #controlpane .ct-actions button,
+:root[data-glass="modern"] #guardspane .gt-views button,
+:root[data-glass="modern"] #guardspane .gt-windows button,
+:root[data-glass="modern"] #guardspane .gt-save {
+  box-sizing: border-box; min-height: var(--gm-ctl-h); padding: 0 14px;
+  border: 1px solid var(--glass-border); border-radius: var(--gm-ctl-radius);
+  background: var(--glass-surface-subtle); color: var(--ink);
+  font: inherit; font-size: var(--gm-ctl-font); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  transition: background .18s ease, border-color .18s ease, color .18s ease;
+}
+:root[data-glass="modern"] .bvprov button.bvprov-settings { width: 100%; }
+:root[data-glass="modern"] #guardspane .gt-views button,
+:root[data-glass="modern"] #guardspane .gt-windows button { min-height: var(--gm-ctl-h-sm); padding: 0 12px; color: var(--muted); }
+:root[data-glass="modern"] .sp-btn:hover,
+:root[data-glass="modern"] .bvprov button:not(.bvprov-tile):hover,
+:root[data-glass="modern"] #controlpane .ct-buttons button:hover:not(:disabled),
+:root[data-glass="modern"] #controlpane .ct-actions button:hover:not(:disabled),
+:root[data-glass="modern"] #guardspane .gt-views button:hover,
+:root[data-glass="modern"] #guardspane .gt-windows button:hover {
+  background: var(--glass-accent-soft); border-color: var(--glass-border-strong); color: var(--ink);
+}
+:root[data-glass="modern"] #guardspane .gt-views button.on,
+:root[data-glass="modern"] #guardspane .gt-windows button.on {
+  background: var(--accbg); border-color: var(--glass-border-accent); color: var(--ink); font-weight: 600;
+}
+:root[data-glass="modern"] #controlpane .ct-buttons button:disabled,
+:root[data-glass="modern"] #controlpane .ct-actions button:disabled { opacity: .5; cursor: not-allowed; }
+/* the one primary button: accent fill */
+:root[data-glass="modern"] #guardspane .gt-save,
+:root[data-glass="modern"] button.ew-pri {
+  background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600;
+}
+:root[data-glass="modern"] #guardspane .gt-save:hover,
+:root[data-glass="modern"] button.ew-pri:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+:root[data-glass="modern"] #controlpane select,
+:root[data-glass="modern"] #controlpane input,
+:root[data-glass="modern"] #guardspane .gt-fields input,
+:root[data-glass="modern"] #guardspane .gt-fields select {
+  box-sizing: border-box; height: var(--gm-ctl-h); padding: 0 12px;
+  border: 1px solid var(--glass-border); border-radius: var(--gm-ctl-radius);
+  background: var(--glass-surface-subtle); color: var(--ink); font: inherit; font-size: var(--gm-ctl-font);
+}
+:root[data-glass="modern"] #controlpane select:hover,
+:root[data-glass="modern"] #guardspane .gt-fields select:hover,
+:root[data-glass="modern"] #guardspane .gt-fields input:hover { border-color: var(--glass-border-strong); }
+
+:root[data-glass="modern"] .sp-btn { min-height: var(--gm-ctl-h-sm); margin: 8px 12px 10px; padding: 0 12px; }
+
+/* selects: our own arrow instead of the system one, so they match the inputs */
+:root[data-glass="modern"] #controlpane select,
+:root[data-glass="modern"] #guardspane .gt-fields select {
+  appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 17px) 14px, calc(100% - 12px) 14px;
+  background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+}
+
 /* 7. Accessibility: no blur for people who asked for less effects --------------------- */
 @media (prefers-reduced-transparency: reduce) {
   :root[data-glass="modern"] * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }

@@ -11,6 +11,12 @@ REQUIRED = {
     "provider secrets store": ["CLAUDE_RUNNER_SECRETS_KEY"],
     "claude code": ["ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN"],
 }
+# engines that need no required variable in .env: the account lives elsewhere or the variable is optional
+NOTES = {
+    "hermes": "optional: HERMES_API_URL and HERMES_API_KEY only for an external Hermes server; the bundled one needs none",
+    "codex": "no variable: sign in with the ChatGPT subscription (Providers tab, Sign in)",
+    "opencode": "no variable: the provider key goes into the write-only key store of the Providers tab",
+}
 
 
 def read_env(path: pathlib.Path) -> dict[str, str]:
@@ -39,6 +45,8 @@ def report(values: dict[str, str]) -> None:
     for group, rules in REQUIRED.items():
         for rule in rules:
             print(f"{'ok     ' if is_met(rule, values) else 'MISSING'} {group}: {rule}")
+    for group, note in NOTES.items():
+        print(f"info    {group}: {note}")
 
 
 if __name__ == "__main__":
