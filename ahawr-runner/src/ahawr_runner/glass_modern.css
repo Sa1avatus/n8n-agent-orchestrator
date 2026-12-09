@@ -127,6 +127,14 @@
   border-color: var(--glass-border-accent);
   box-shadow: inset 3px 0 0 var(--accent);
 }
+:root[data-glass="modern"] .taskblock {
+  margin: 0 0 4px;
+  border: 1px solid var(--glass-border-accent);
+  border-radius: 12px;
+  background: linear-gradient(110deg, var(--accbg), color-mix(in srgb, var(--accent-2) 8%, transparent));
+}
+:root[data-glass="modern"] .item.sel[data-role] { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--rc, var(--accent)) 55%, transparent); }
+:root[data-glass="modern"] .taskblock .item.sel { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 11px; }
 :root[data-glass="modern"] .mgroup { border-bottom: 0; }
 
 /* top tab strip of the shell: pill tabs with an accent underline on the active one */
@@ -173,21 +181,14 @@
 :root[data-glass="modern"] .exports button:hover { background: var(--glass-accent-soft); border-color: var(--glass-border-accent); }
 
 /* buttons, inputs, chips: rounded, translucent, accent on hover */
-:root[data-glass="modern"] .grouprow .gbtn,
-:root[data-glass="modern"] .filtertoggle {
+:root[data-glass="modern"] .grouprow .gbtn {
   border-radius: 10px;
   background: var(--glass-surface-subtle);
   border-color: var(--glass-border);
   transition: background .18s ease, border-color .18s ease, color .18s ease;
 }
-:root[data-glass="modern"] .grouprow .gbtn:hover,
-:root[data-glass="modern"] .filtertoggle:hover { background: var(--glass-accent-soft); border-color: var(--glass-border-strong); color: var(--ink); }
-:root[data-glass="modern"] .grouprow .gbtn.on,
-:root[data-glass="modern"] .filtertoggle.on { background: var(--accbg); border-color: var(--glass-border-accent); color: var(--ink); }
-:root[data-glass="modern"] .filtertoggle {
-  margin-top: 6px; padding: 4px 10px; font-size: 12px; color: var(--muted); cursor: pointer;
-  border: 1px solid var(--glass-border);
-}
+:root[data-glass="modern"] .grouprow .gbtn:hover { background: var(--glass-accent-soft); border-color: var(--glass-border-strong); color: var(--ink); }
+:root[data-glass="modern"] .grouprow .gbtn.on { background: var(--accbg); border-color: var(--glass-border-accent); color: var(--ink); }
 :root[data-glass="modern"] select,
 :root[data-glass="modern"] input[type=search],
 :root[data-glass="modern"] input[type=text],

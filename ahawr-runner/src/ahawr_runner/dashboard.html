@@ -123,6 +123,8 @@ select, input[type=search] { background: var(--panel); border: 1px solid var(--l
 #fqrow input[type=search] { flex: 1; min-width: 0; }
 #fqrow .x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0 4px; line-height: 1; }
 #fqrow .x:hover { color: var(--err); }
+#side .hb.filtertoggle.on { border-color: var(--accent); background: var(--hover); }
+.filtertoggle .fcount { position: absolute; top: -4px; right: -4px; min-width: 14px; padding: 0 3px; border-radius: 7px; background: var(--accent); color: var(--bg); font-size: 10px; line-height: 14px; font-weight: 700; }
 mark { background: color-mix(in srgb, var(--accent) 25%, transparent); color: var(--ink); border-radius: 2px; padding: 0 1px; }
 .sgroup { border-bottom: 1px solid var(--line); }
 .sg { padding: 7px 14px 3px; font-size: 11.5px; color: var(--muted); }
@@ -130,7 +132,9 @@ mark { background: color-mix(in srgb, var(--accent) 25%, transparent); color: va
 .sres .snip { font-size: 11.5px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sres .snip .sf { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--faint); margin-right: 5px; }
 .snote { color: var(--retry); }
-#srcstate { font-size: 11.5px; color: var(--muted); margin-top: 6px; display: flex; gap: 10px; flex-wrap: wrap; }
+#srcstate { font-size: 11.5px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+#srcstate .srcicon.working svg { animation: pulse 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { #srcstate .srcicon.working svg { animation: none; } }
 #srcstate .bad { color: var(--err); }
 #srcstate .srcicon { display: inline-flex; width: 20px; height: 20px; }
 #srcstate .srcicon svg { width: 100%; height: 100%; }
@@ -145,7 +149,11 @@ mark { background: color-mix(in srgb, var(--accent) 25%, transparent); color: va
 .item:hover { background: var(--hover); }
 .item.sel { background: var(--sel); }
 .item .t { font-weight: 520; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.item .m { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+/* one line, fixed columns: status, engine, role, model (cut, full name in the tooltip), provider, age */
+.item .m { display: grid; grid-template-columns: 18px 18px 18px minmax(0, 1fr) 88px 30px; gap: 6px; align-items: center; font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.item .m > span { min-width: 0; }
+.item .m .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .m .age { text-align: right; }
 .src { font: 600 10px/1 var(--mono); padding: 3px 5px; border-radius: 4px; letter-spacing: .03em; }
 .src.claude-code { color: var(--assistant); background: color-mix(in srgb, var(--assistant) 12%, transparent); }
 .src.codex { color: var(--tool); background: color-mix(in srgb, var(--tool) 14%, transparent); }
@@ -361,6 +369,15 @@ html.view-mobile #run-timeline.mpanel-open + .ov-back { display: block; position
    (docs/task-list-panel.md, section 6). The panel floats top-right over the current run; the
    persistent Tasks button lives in #run-toolbar so it can reopen the panel after any close path. */
 .run-task-list-shell { position: fixed; top: 12px; right: 12px; z-index: 8; max-width: 320px; }
+/* the runs of the selected run's task, framed as one block like the selected row */
+.taskblock { background: var(--sel); border-bottom: 1px solid var(--line); }
+/* a run row carries its role as a muted bar on the left, in the colour of the role mark */
+.item[data-role="architect"] { --rc: var(--r-architect); } .item[data-role="worker"] { --rc: var(--r-worker); }
+.item[data-role="reviewer"] { --rc: var(--r-reviewer); } .item[data-role="qa"], .item[data-role="qa_agent"] { --rc: var(--r-qa); }
+.item[data-role="retrieval"] { --rc: var(--r-retrieval); }
+.item[data-role] { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--rc, transparent) 55%, transparent); }
+html #list .taskblock .item { margin: 0; border: 0; background: transparent; }
+html #list .taskblock .item:hover, html #list .taskblock .item.sel { background: var(--hover); }
 .item .mtag { font-size: 11px; color: var(--accent); opacity: .85; margin: 1px 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-task-list-shell .tl-head { cursor: grab; user-select: none; touch-action: none; }
 .run-task-list-shell.tl-dragging { user-select: none; opacity: .92; }
@@ -461,15 +478,15 @@ body:has(#tabruns:not(.on)) > .run-task-list-shell { display: none; }
         <button id="trbtn" class="hb" type="button"></button>
       </div>
     </div>
+    <div id="srcstate"></div>
     <div id="tags" class="tags" hidden></div>
     <div id="taghint" class="taghint" hidden>Fields are combined with AND; values of one field are combined with OR.</div>
-    <div id="srcstate"></div>
     <div id="fqrow">
       <input type="search" id="fq" placeholder="Search events (2+ chars)" aria-label="Search run events" title="Full-text search over run events; Esc or × clears">
       <button id="fqx" type="button" class="x" title="Clear search" aria-label="Clear search">✕</button>
+      <button id="filtertoggle" type="button" class="hb filtertoggle" aria-controls="filterpanel" aria-expanded="false"></button>
     </div>
     <div id="grouprow" class="grouprow" hidden></div>
-    <button id="filtertoggle" type="button" class="filtertoggle" aria-controls="filterpanel" aria-expanded="false"></button>
   </header>
   <!-- filter panel (T022): the .filter-panel plate board_filters.js paints into when it is
        mounted; every label is a filter.* i18n key carried as data-i18n, no literal text or
@@ -676,6 +693,59 @@ function selectedCount(filter) {
   for (const [field, values] of Object.entries(filter)) n += normalizeFilterValue(values, field).length;
   return n;
 }
+// the name of a run in the list and the header: the task number and what the run is about (the
+// mission stands before it). A review prompt carries no task number, so it takes the one of the
+// worker run of the same mission and task title
+const TASK_TITLE_RE = /^TASK\s+(T\d+[A-Z]?):\s*(.*)$/;
+const REVIEW_PREFIX = "Review: ";
+// the task a run belongs to: the description its worker and review prompts share, "" for others.
+// A /compact belongs to the task of the next run of its session (the reviewer compacts, then reviews)
+function taskOfRun(r, runs = []) {
+  if (r.kind === "compact") {
+    const later = runs.filter((o) => o.kind !== "compact" && o.session_id === r.session_id && o.created_at >= r.created_at);
+    later.sort((x, y) => (x.created_at < y.created_at ? -1 : 1));
+    return later.length ? taskOfRun(later[0]) : "";
+  }
+  const title = r.title || "";
+  const task = TASK_TITLE_RE.exec(title);
+  if (task) return task[2];
+  return title.startsWith(REVIEW_PREFIX) ? title.slice(REVIEW_PREFIX.length) : "";
+}
+// a run whose mission is not known (a review no event names) still matches by its task title
+function sameTask(a, b, missionOf, runs) {
+  const key = taskOfRun(a, runs);
+  if (!key || key !== taskOfRun(b, runs)) return false;
+  const [x, y] = [a, b].map((r) => (missionOf[r.run_id] || {}).mission_id);
+  return !x || !y || x === y;
+}
+// the list cut into pieces: the neighbouring runs of the selected run's task stay together
+// (a piece of two or more is drawn as one block), every other run stands alone
+function taskSegments(runs, picked, missionOf) {
+  const segments = [];
+  let open = null;
+  for (const run of runs) {
+    if (picked && sameTask(run, picked, missionOf, runs)) {
+      if (!open) segments.push((open = []));
+      open.push(run);
+    } else {
+      open = null;
+      segments.push([run]);
+    }
+  }
+  return segments;
+}
+function runName(r, missionOf, runs) {
+  if (r.kind === "compact") return "/compact";
+  const title = r.title || r.run_id;
+  const task = TASK_TITLE_RE.exec(title);
+  if (task) return task[1] + " · " + task[2];
+  if (!title.startsWith(REVIEW_PREFIX)) return title;
+  for (const other of runs) {
+    const done = TASK_TITLE_RE.exec(other.title || "");
+    if (done && sameTask(r, other, missionOf, runs)) return done[1] + " · " + title;
+  }
+  return title;
+}
 // the runs split by mission: `missionOf` maps a run id to { mission_id, name }; a run with
 // no entry is an orphan and lands in the group labelled `unassigned`. Mission groups keep
 // the order of the runs (newest first); the orphan group is always last
@@ -852,7 +922,7 @@ function L(key, fallback) {
   const lang = shellLang();
   return ((guardStrings && guardStrings[lang]) || {})[key] || fallback;
 }
-function sourceBadge(client, state) {
+function sourceBadge(client, state, working) {
   const ok = state === "ok";
   // the tooltip wording comes from the board i18n key dashboard.srcstate.<key>.ok / .off; the
   // fallback keeps the "Label: ok" / "Label: not connected" text so an untranslated client renders as before
@@ -862,20 +932,31 @@ function sourceBadge(client, state) {
   const reason = ok || state === "not connected" ? "" : `: ${L(`dashboard.srcstate.${client.key}.reason.${state}`, state)}`;
   // T003's CSS colours only the OpenCode mark, and it needs the data-blue-ok marker on the ok span
   const blueOk = client.key === "opencode" && ok ? " data-blue-ok='1'" : "";
-  return `<span class="srcicon ${ok ? "ok" : "off"}" data-src="${esc(client.key)}" role="img" aria-label="${esc(base)}" title="${esc(base + reason)}"${blueOk}>${client.svg}</span>`;
+  return `<span class="srcicon ${ok ? "ok" : "off"}${working ? " working" : ""}" data-src="${esc(client.key)}" role="img" aria-label="${esc(base)}" title="${esc(base + reason)}"${blueOk}>${client.svg}</span>`;
 }
-function sourceStates(sources) {
+function sourceStates(sources, working = new Set()) {
   const known = new Set(SOURCE_CLIENTS.map((c) => c.key));
-  const icons = SOURCE_CLIENTS.map((c) => sourceBadge(c, sources[c.key] ?? (c.follows ? sources[c.follows] : undefined) ?? "not connected"));
+  const icons = SOURCE_CLIENTS.map((c) => sourceBadge(c, sources[c.key] ?? (c.follows ? sources[c.follows] : undefined) ?? "not connected", working.has(c.run)));
   const others = Object.entries(sources).filter(([k]) => !known.has(k)).map(([k, v]) => `<span class="${v === "ok" ? "" : "bad"}">${esc(k)}: ${esc(v)}</span>`);
   return icons.concat(others).join("");
+}
+// the engines with a run going right now (their marks blink); a filtered list can hide that run,
+// so then the newest runs are read without the filter
+const WORKING_RUNS_LIMIT = 20;
+async function workingSources(runs, filtered) {
+  let newest = runs;
+  if (filtered) {
+    try { newest = (await getJSON("api/runs?limit=" + WORKING_RUNS_LIMIT)).runs; }
+    catch (e) { console.warn("working engines not read:", e.message); }
+  }
+  return new Set(newest.filter((r) => isActive(r) && r.live !== false).map((r) => r.source || "claude-code"));
 }
 async function loadRuns() {
   const f = filterToQuery(S.filter);
   const q = "limit=150" + (f ? "&" + f : "");
   let data;
   try { data = await getJSON("api/runs?" + q); } catch (e) { $("#srcstate").innerHTML = `<span class="bad">dashboard offline: ${esc(e.message)}</span>`; return; }
-  $("#srcstate").innerHTML = sourceStates(data.sources || {});
+  $("#srcstate").innerHTML = sourceStates(data.sources || {}, await workingSources(data.runs, f !== ""));
   const ids = new Set(data.runs.map((r) => r.run_id));
   // never auto-select a fresh run when the filter holds a session; otherwise only follow a
   // run that just started when it matches the filter (runMatches)
@@ -895,21 +976,28 @@ function renderList() {
     return;
   }
   // one run row: the title line plus the status, source, role, model and time line
-  const row = (r) => `
-    <div class="item ${r.run_id === S.sel ? "sel" : ""}" data-id="${esc(r.run_id)}">
-      <div class="t">${esc(r.kind === "compact" ? "/compact" : r.title || r.run_id)}</div>
+  const row = (r) => {
+    const shownProvider = r.provider && r.provider !== "hermes" ? r.provider : "";
+    return `
+    <div class="item ${r.run_id === S.sel ? "sel" : ""}" data-id="${esc(r.run_id)}" data-role="${esc(r.role || "")}">
       ${S.missionOf[r.run_id] ? `<div class="mtag" title="${esc(S.missionOf[r.run_id].name || "")}">${esc(S.missionOf[r.run_id].mission_id)}</div>` : ""}
+      <div class="t">${esc(runName(r, S.missionOf, S.runs))}</div>
       <div class="m">${statusMark(r.status)}
         ${runSourceMark(r.source || "claude-code")}
         ${roleMark(r.role)}
-        <span>${esc(r.model || "")}</span>${r.provider && r.provider !== "hermes" ? `<span>${esc(r.provider)}</span>` : ""}
-        <span>${esc(ago(r.updated_at || r.created_at))}</span></div>
+        <span class="cut" title="${esc(r.model || "")}">${esc(r.model || "")}</span>
+        <span class="cut" title="${esc(shownProvider)}">${esc(shownProvider)}</span>
+        <span class="age">${esc(ago(r.updated_at || r.created_at))}</span></div>
     </div>`;
-  if (normalizeGroup(S.group) !== "mission") { setHTML(box, S.runs.map(row).join("")); return; }
+  };
+  const picked = S.runs.find((r) => r.run_id === S.sel);
+  const rows = (runs) => taskSegments(runs, picked, S.missionOf)
+    .map((s) => s.length > 1 ? `<div class="taskblock">${s.map(row).join("")}</div>` : row(s[0])).join("");
+  if (normalizeGroup(S.group) !== "mission") { setHTML(box, rows(S.runs)); return; }
   // the mission groups: each mission's runs under its own name, the runs no live state
   // names under "Unassigned" (groupRunsByMission puts that group last)
   setHTML(box, groupRunsByMission(S.runs, S.missionOf, L("dashboard.group.unassigned", "Unassigned")).map((g) =>
-    `<section class="mgroup"><div class="mhead"><b>${esc(g.label)}</b><span class="mcount">${g.runs.length}</span></div>${g.runs.map(row).join("")}</section>`
+    `<section class="mgroup"><div class="mhead"><b>${esc(g.label)}</b><span class="mcount">${g.runs.length}</span></div>${rows(g.runs)}</section>`
   ).join(""));
 }
 // the grouping of the run list: the mode is page state, written to the hash by writeUrl
@@ -1404,7 +1492,7 @@ function renderHead(m) {
   const end = epoch(r.finished_at) || (isActive(r) ? Date.now() / 1000 : epoch(r.updated_at));
   const wall = t.durationMs || (r.started_at && end ? (end - epoch(r.started_at)) * 1000 : null);
   setHTML($("#head"), `
-    <h2>${esc(r.kind === "compact" ? "/compact" : r.title || r.run_id)}</h2>
+    <h2>${esc([(S.missionOf[r.run_id] || {}).mission_id, runName(r, S.missionOf, S.runs)].filter(Boolean).join(" · "))}</h2>
     <div class="meta"><span>${statusMark(r.status, ' data-field="status" data-value="' + esc(r.status) + '"').replace('class="stmark', 'class="fv stmark')}</span>
       ${isActive(r) ? `<button id="run-stop" class="stop glass" data-stop="${esc(r.run_id)}" title="${r.source === "hermes" ? "Stop the run in the Hermes gateway (the n8n execution is not stopped)" : "Stop the Claude Code process and its tools (cancelling the n8n execution does not)"}"${S.stopping === r.run_id ? " disabled" : ""}>${S.stopping === r.run_id ? "stopping…" : "■ Stop"}</button>` : ""}
       ${runSourceMark(r.source || "claude-code", ' data-field="source" data-value="' + esc(r.source) + '"').replace('class="src srcmark', 'class="src fv srcmark').replace(/title="[^"]*"/, 'title="Filter by source"')}
@@ -2019,7 +2107,10 @@ let filterPanelMounted = false;
 function syncFilterToggle() {
   const toggle = $("#filtertoggle");
   const count = selectedCount(S.filter);
-  toggle.textContent = count ? L("filter.title", "Filters") + " · " + count : L("filter.title", "Filters");
+  const name = count ? L("filter.title", "Filters") + " · " + count : L("filter.title", "Filters");
+  toggle.innerHTML = FILTER_ICON + (count ? `<span class="fcount">${count}</span>` : "");
+  toggle.dataset.tip = name;
+  toggle.setAttribute("aria-label", name);
   toggle.setAttribute("aria-expanded", String(!$("#filterpanel").hidden));
   toggle.classList.toggle("on", count > 0);
 }
@@ -2081,6 +2172,8 @@ function mountFilterPanel() {
       err.status = res.status;
       err.body = body;
       throw err;
+// the funnel of the filters button (Tabler outline "filter", MIT)
+const FILTER_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v2.172a2 2 0 0 1-.586 1.414L15 12v7l-6 2v-8.5L4.52 7.572A2 2 0 0 1 4 6.227z"/></svg>';
     }
     return body;
   }

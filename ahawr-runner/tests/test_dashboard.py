@@ -209,6 +209,10 @@ def test_titles_and_roles() -> None:
     assert role_of("Ты независимый технический Reviewer") == "reviewer"
     assert role_of("hello") == "hermes"
 
+    # a prompt heading that starts with TASK is not the task line
+    worker = "TASK LIST: keep one\nTASK T018: Secrets section\n"
+    assert title_of(worker) == "TASK T018: Secrets section"
+    assert title_of("TASK SIZE (small):\nMISSION: Leftovers\n") == "Plan: Leftovers"
 
 # ------------------------------------------------------------------ Hermes source
 #: the retrieved-context block the fixtures share: one worker prompt with two chunks attached

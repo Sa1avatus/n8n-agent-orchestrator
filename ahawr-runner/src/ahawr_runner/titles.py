@@ -6,7 +6,8 @@ import re
 
 TITLE_MAX_CHARS = 160
 ROLE_HEAD_CHARS = 600  # the start of a prompt that names the role
-_TASK_RE = re.compile(r"^TASK\s+\S+.*$", re.MULTILINE)
+# a task line carries its id: prompt headings such as "TASK LIST:" are not a title
+_TASK_RE = re.compile(r"^TASK\s+T\d+[A-Z]?\b.*$", re.MULTILINE)
 _REVIEW_RE = re.compile(r"^CURRENT TASK:\s*\n\s*(\S.*)$", re.MULTILINE)
 _MISSION_RE = re.compile(r"^MISSION:\s*(\S.*)$", re.MULTILINE)
 

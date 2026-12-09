@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.12.200"
+        "1.13.000"
       ],
       [
         "Missions completed",
@@ -716,6 +716,10 @@
         [
           "ok",
           "1.12.200: task list panel works for every engine and keeps its scroll; Telegram no longer repeats old mission notices; guards reconnect to the database"
+        ],
+        [
+          "ok",
+          "1.13.000: run names with the mission, the task number and the description; the runs of the selected task as one block; role colours on run rows; engine marks under the header buttons, blinking while an engine works; filters as an icon in the search row; one-line run rows with fixed columns"
         ],
         [
           "ok",

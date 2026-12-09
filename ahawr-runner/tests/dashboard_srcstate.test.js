@@ -102,4 +102,15 @@ check("the label and title of the badge come from L, the client name only as its
   assert.ok(builder.includes('L(`dashboard.srcstate.${client.key}.${ok ? "ok" : "off"}`, `${client.label}:'), builder);
 });
 
+check("only the engine with a run going is marked as working", () => {
+  const badges = text.slice(text.indexOf("function sourceBadge"), text.indexOf("// the engines with a run going"));
+  const paint = new Function("SOURCE_CLIENTS", "L", "esc", badges + "\nreturn sourceStates;")(
+    [{ key: "ahawr-runner", run: "claude-code", label: "Claude", svg: "" },
+      { key: "opencode", run: "opencode", label: "OpenCode", svg: "" }], (k, f) => f, (v) => String(v));
+  const painted = paint({ "ahawr-runner": "ok", opencode: "ok" }, new Set(["opencode"]));
+  assert.ok(painted.includes('class="srcicon ok working" data-src="opencode"'), painted);
+  assert.ok(painted.includes('class="srcicon ok" data-src="ahawr-runner"'), painted);
+  assert.ok(!paint({}).includes("working"), paint({}));
+});
+
 console.log("all ok");
