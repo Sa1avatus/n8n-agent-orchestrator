@@ -71,6 +71,7 @@ PARTIAL_INPUTS: dict[str, str] = {
     "ops_tools": '{"ops_tools": {"enabled": true}}',
     "runner_engines": '{"runner_engines": {"enabled": true}}',
     "provider_cards": '{"provider_cards": {"enabled": true}}',
+    "new_mission_wizard": '{"new_mission_wizard": {"enabled": true}}',
 }
 MISSION_OVERRIDE_INPUTS: dict[str, str] = {
     "plan_no_truncate": '{"plan_no_truncate": {"enabled": true, "max_tasks": 20}}',
@@ -94,6 +95,7 @@ MISSION_OVERRIDE_INPUTS: dict[str, str] = {
     "ops_tools": '{"ops_tools": {"enabled": true}}',
     "runner_engines": '{"runner_engines": {"enabled": true}}',
     "provider_cards": '{"provider_cards": {"enabled": true}}',
+    "new_mission_wizard": '{"new_mission_wizard": {"enabled": true}}',
 }
 PINNED_FIXTURE = Path(__file__).parent / "fixtures" / "features_pinned.json"
 
@@ -137,6 +139,7 @@ ON_BY_DEFAULT = frozenset(
         "glass_modern",
         "mission_dependencies",
         "mission_export",
+        "new_mission_wizard",
         "opencode_blue_icon",
         "opencode_engine",
         "opencode_live_stream",

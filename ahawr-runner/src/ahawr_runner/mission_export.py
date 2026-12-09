@@ -201,11 +201,19 @@ def _run_entry(
     task_id = run.get("task_id") or None
     parent_run_id = run.get("parent_run") or None
     files_changed = run.get("files_changed")
-    error_message = run.get("error_message")
+    # the dashboard reads a run through the runner's public view: its error is {code, message}, its
+    # api time is ``api_ms`` and its totals are ``tokens``; a stored row has the flat names above
+    public_error: Any = run.get("error")
+    public: dict[str, Any] = public_error if isinstance(public_error, dict) else {}
+    error_code = run.get("error_code") or public.get("code") or None
+    error_message = run.get("error_message") or public.get("message") or None
     redacted_message = redact_text(error_message) if error_message else None
     entry = dict(run)
-    if error_message:
+    if run.get("error_message"):
         entry["error_message"] = redacted_message
+    if public:
+        has_message = bool(public.get("message"))
+        entry["error"] = {**public, "message": redacted_message} if has_message else public
     entry["engine"] = run.get("engine") or None
     entry["model"] = run.get("model") or details.get("model") or None
     entry["refs"] = run.get("refs") or None
@@ -220,21 +228,25 @@ def _run_entry(
     }
     entry["durations"] = {
         "wall_seconds": _wall_seconds(run.get("started_at"), run.get("finished_at")),
-        "api_ms": details.get("run_duration_api_ms") or None,
+        "api_ms": details.get("run_duration_api_ms") or run.get("api_ms") or None,
     }
+    totals: Any = run.get("tokens")
+    totals = totals if isinstance(totals, dict) else {}
     entry["tokens"] = {
-        "input": usage.get("input_tokens") or None,
-        "output": usage.get("output_tokens") or None,
-        "cache_read": usage.get("cache_read_input_tokens") or None,
-        "cache_write": usage.get("cache_creation_input_tokens") or None,
+        "input": usage.get("input_tokens") or totals.get("input") or None,
+        "output": usage.get("output_tokens") or totals.get("output") or None,
+        "cache_read": usage.get("cache_read_input_tokens") or totals.get("cache_read") or None,
+        "cache_write": (
+            usage.get("cache_creation_input_tokens") or totals.get("cache_write") or None
+        ),
     }
     entry["errors"] = (
         {
-            "code": run.get("error_code") or None,
+            "code": error_code,
             "message": redacted_message,
             "http_code": run.get("http_code") or None,
         }
-        if run.get("error_code") or error_message
+        if error_code or error_message
         else None
     )
     entry["edits"] = {

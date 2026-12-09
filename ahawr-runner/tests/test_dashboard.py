@@ -1694,7 +1694,7 @@ def test_source_state_is_drawn_as_the_client_icon_grey_unless_ok() -> None:
     from importlib import resources
 
     html = resources.files("ahawr_runner").joinpath("dashboard.html").read_text("utf-8")
-    assert 'sourceStates(data.sources || {})' in html
+    assert 'sourceStates(data.sources || {}, await workingSources(' in html
     for name in ("ahawr-runner", "hermes", "codex", "deepseek"):
         assert f'.srcicon.ok[data-src="{name}"]' in html
     assert "#srcstate .srcicon.off { color: var(--src-off); }" in html

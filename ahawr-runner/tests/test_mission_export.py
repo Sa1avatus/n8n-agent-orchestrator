@@ -322,6 +322,29 @@ def test_tokens_and_cost_come_from_the_record_not_from_thin_air() -> None:
     assert "cost_usd" not in bare, "a record with no cost carries no cost key"
 
 
+def test_the_dashboard_run_view_fills_tokens_errors_and_api_time() -> None:
+    """The dashboard reads a run through the runner's public view: ``tokens`` totals, an
+    ``error`` object and ``api_ms``; the entry must carry them, not null."""
+    run = _run(
+        "run_v",
+        "2026-12-01T10:00:00+00:00",
+        task_id="T001",
+        tokens={"input": 10, "output": 1519, "cache_read": 163649, "cache_write": 27254},
+        error={"code": "timeout", "message": "ran longer than 3600 seconds"},
+        api_ms=15961,
+    )
+    entry = build_mission_export(MISSION, PLAN, [run], generated_at=GENERATED_AT)["runs"][0]
+    assert entry["tokens"] == {
+        "input": 10,
+        "output": 1519,
+        "cache_read": 163649,
+        "cache_write": 27254,
+    }
+    assert entry["errors"]["code"] == "timeout"
+    assert entry["errors"]["message"] == "ran longer than 3600 seconds"
+    assert entry["durations"]["api_ms"] == 15961
+
+
 def test_runs_without_a_plan_link_land_in_unresolved_runs() -> None:
     runs = [
         _run("run_x", "2026-12-01T10:00:00+00:00", task_id="T001"),

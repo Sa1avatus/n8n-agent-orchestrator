@@ -196,6 +196,31 @@ The view switcher is `src/ahawr_runner/board_views.js`; the registered views:
 - `REFRESH_MS` is `15000`. A timer calls `refreshOnce` at that interval.
 - `refreshOnce(deps)` fetches the summary and compares its JSON with the last one. If the view is busy (for example the user is dragging a card or the mission form has unsaved changes), it stores the data, marks the view stale and returns `"deferred"`. Otherwise it redraws when the data changed or a redraw was deferred, and returns `"redrawn"`; with no change it returns `"unchanged"`.
 
+## New mission window (`new_mission_wizard`)
+
+Flag `new_mission_wizard`, ON by default (operator, 2026-12-09). With it off the board is unchanged: the wide `New mission` button above the
+views and the inline form of `board_actions.js` stay. With it on, that button is hidden and the views toolbar has a
+`+ New mission` button (`board_new_mission.js`) that opens a window of four steps, in the shell of the launch settings
+window (`ew-*` classes). The window does not close on a click outside it.
+
+1. **Start from.** Choose a project (cards, most recently active first) or `+ New project` with a folder. A project
+   copies the main settings of its latest mission (rules, acceptance criteria, retrieval corpora, roles/features/
+   attempts); the mission it copied from is named. Optionally search another mission and copy from that one; the
+   parts to copy are switched on and off (the objective is off by default). A field the operator has edited is not
+   overwritten when the source changes.
+2. **Mission.** name, mission id (made from the name, editable), objective, rules, acceptance criteria (one item per
+   line; a line that is a JSON object stays one).
+3. **Execution.** working folder, retrieval corpora, a note on where roles and settings come from, queue note.
+4. **Review.** A summary (project, source, name, id, counts, folder, corpora, settings) and the queue position (end, or
+   after a queued mission). `Create` posts to the existing `POST /api/board/missions/create`.
+
+The body has `mission_id`, `name`, `objective`, `rules`, `acceptance_criteria`, `retrieval_corpora`,
+`working_directory`, `who`, optionally `inherit_settings_from` (the source mission: its `overrides_json`, config row
+and attempts, the same field the split parts use), `queue_note` and `position`. No new route and no schema change.
+The lists come from the board summary of the view (or `GET /api/board/summary` when the window is opened without
+it); the fields of a source come from `GET /api/board/missions/<id>` when it is chosen, so a slow summary is the only
+wait. Tests: `tests/board_new_mission.test.js`, `test_create_mission_from_the_new_mission_window_body`.
+
 ## Frontend hooks
 
 - `board_i18n.js` holds the strings in the browser: `t(key, params)` looks the key up in the current language, then in English (the server strings, then the bundled table, then the key itself); `{name}` placeholders are filled from `params`. `setLanguage`/`getLanguage` keep the choice in `localStorage`; `setString(lang, key, text)` writes a translation into the in-memory table (an empty text deletes it) and notifies the `onChange` listeners. `load()` fetches from `GET /api/board/i18n` once, keeps only the enabled languages, and falls back to the bundled English table when the fetch fails.

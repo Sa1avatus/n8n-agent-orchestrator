@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.13.010"
+        "1.14.000"
       ],
       [
         "Missions completed",
@@ -724,6 +724,10 @@
         [
           "ok",
           "1.13.010: logo on a transparent background with a light-theme colouring; clean install fixes (filters icon error without runs, scratch folder default)"
+        ],
+        [
+          "ok",
+          "1.14.000: New mission window (flag new_mission_wizard, on by default): four steps, copy from a project or a mission, a summary at the end; the duplicate Full Mission Export button is removed, Export full mission works for QA runs, the mission export fills token totals and errors"
         ],
         [
           "ok",

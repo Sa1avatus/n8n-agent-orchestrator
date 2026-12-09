@@ -89,6 +89,7 @@ from .board_stats import (
 )
 from .config import RUN_TASK_LIST_PANEL_FLAG, RUNS_LIST_MAX_ROWS
 from .engine_route import split_route
+from .events import usage_from_steps
 from .mission_stats import figure_record
 from .qa import NIGHTLY_VERDICT_PATH
 from .qa_runner import RUN_DIR_PREFIX, RUNS_DIR
@@ -577,6 +578,25 @@ def _with_lineage(
     return enriched
 
 
+def _with_usage(runs: list[dict[str, Any]], manager: Any) -> list[dict[str, Any]]:
+    """The run records with the token totals of their step events, as the run page shows them:
+    the runner's run record carries no totals.  A record that has its own usage keeps it.
+    The loop is bounded by ``runs`` (at most ``max_runs``)."""
+    out: list[dict[str, Any]] = []
+    for run in runs:
+        details = run.get("details")
+        has_usage = isinstance(details, dict) and details.get("usage")
+        if has_usage or run.get("tokens"):
+            out.append(run)
+            continue
+        usage = usage_from_steps(manager.events.read(str(run.get("run_id") or ""))[0])
+        if usage:
+            base = details if isinstance(details, dict) else {}
+            run = {**run, "details": {**base, "usage": usage}}
+        out.append(run)
+    return out
+
+
 def _export_event_fetcher(manager: Any) -> Callable[[str, int], dict[str, Any]]:
     """The page reader of one run's event stream, in the shape the export builder walks.
 
@@ -610,6 +630,8 @@ def _mission_export_document(
         manager, board_stats._mission_run_ids(store, state_key), max_runs
     )
     runs = _with_lineage(runs, mission.mission_id, _export_lineage(store, state_key), manager)
+    if max_event_pages:  # zero pages means no event stream is read at all
+        runs = _with_usage(runs, manager)
     return mission_export.build_mission_export(
         mission.model_dump(),
         _export_plan(_live_plan(store, state_key)),

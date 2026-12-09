@@ -216,8 +216,6 @@ table.chunks td.mono { overflow-wrap: anywhere; }
 #run-toolbar { display: flex; gap: 8px; align-items: center; padding: 6px 18px; border-bottom: 1px solid var(--line); background: var(--panel); font-size: 12px; color: var(--muted); }
 #run-toolbar label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; }
 #run-toolbar input[type=search] { margin-left: auto; width: 200px; }
-#run-export-full-mission { font: inherit; font-size: 12px; color: var(--accent); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; cursor: pointer; }
-#run-export-full-mission:hover { border-color: var(--accent); }
 
 /* overview timeline */
 #run-timeline { display: grid; grid-template-columns: 52px 1fr; gap: 3px 8px; padding: 8px 18px 8px 10px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 10.5px; color: var(--faint); }
@@ -1216,7 +1214,6 @@ function select(id, keepTab) {
     <div id="run-toolbar" class="glass" role="toolbar"><label><input type="checkbox" id="o-think" ${S.show.thinking ? "checked" : ""}> thinking</label>
       <label><input type="checkbox" id="o-sys" ${S.show.system ? "checked" : ""}> system rows</label>
       <!--run-task-list-panel-->${window.RunTaskListPanel ? `<button type="button" id="run-task-list-toggle" aria-controls="run-task-list" aria-expanded="false">${esc(L("run_task_list_button_label", "Tasks"))}</button>` : ""}<!--/run-task-list-panel-->
-      ${missionExportOn ? `<button type="button" id="run-export-full-mission" aria-label="${esc(L("run_full_mission_export_label", "Full Mission Export"))}">${esc(L("run_full_mission_export_label", "Full Mission Export"))}</button>` : ""}
       <input type="search" id="o-q" placeholder="Search" value="${esc(S.q)}"></div>
     <button class="ov-open" type="button">Timeline</button>
     <section id="run-timeline" class="glass"></section>
@@ -1225,7 +1222,6 @@ function select(id, keepTab) {
   $("#o-think").onchange = (e) => { S.show.thinking = e.target.checked; render(); };
   $("#o-sys").onchange = (e) => { S.show.system = e.target.checked; render(); };
   $("#o-q").oninput = (e) => { S.q = e.target.value; render(); };
-  if (missionExportOn) $("#run-export-full-mission").onclick = () => exportMissionFull(S.sel);
   $("#run-ledger").addEventListener("click", onLedgerClick);
   $("#run-timeline").addEventListener("click", onLedgerClick);
   $(".ov-open").onclick = () => { $("#run-timeline").classList.add("mpanel-open"); syncMobileHistory(); };
@@ -1303,6 +1299,11 @@ async function exportMission(runId) {
       await loadMissionMap(true);
       missionId = String((S.missionOf[runId] && S.missionOf[runId].mission_id) || "").trim();
     }
+    if (!missionId && S.run && S.run.run_id === runId) {
+      // a QA run is not in the live-states map; its title names the mission ("QA request <id> of mission <mission_id> ...")
+      const named = /\bof mission ([a-z0-9][a-z0-9._-]*)/.exec(String(S.run.title || ""));
+      if (named) missionId = named[1];
+    }
     if (!missionId) {
       throw new Error("Не удалось определить mission_id для этого запуска. Запуск не сопоставлен с миссией в live-states.");
     }
@@ -1322,44 +1323,6 @@ async function exportMission(runId) {
       .replace(/[^A-Za-z0-9]+/g, "-").slice(0, 60) || "mission";
     saveDownload(`ahawr-mission-${name}-${missionId.slice(-8)}.json`, JSON.stringify(body, null, 2), "application/json");
   } catch (e) { alert("Mission export failed: " + e.message); }
-}
-// Flag gate for the toolbar control (T017): the board feature flags are read once at page
-// boot. When mission_export is off the run-keyed export routes answer 404, so the button is
-// not painted and its wiring is skipped. shortcut: the board-level flag only, a per-mission
-// override is not consulted; upgrade when the mission row carries its own features_json.
-let missionExportOn = false;
-async function loadMissionExportFlag() {
-  try {
-    const res = await fetch("/api/board/features", { cache: "no-store" });
-    if (!res.ok) return;
-    const body = await res.json();
-    const saved = JSON.parse(String(body.features_json || "{}"));
-    const flag = saved.mission_export || (body.feature_defaults || {}).mission_export || {};
-    missionExportOn = Boolean(flag.enabled);
-  } catch (e) {
-    missionExportOn = false;  // flags unreadable: the control stays hidden
-  }
-}
-// The toolbar action: the run-keyed mission export routes (api.py mounts both for any run of
-// the graph, so an architect, worker or reviewer run all reach the same mission row), saved
-// as JSON and as Markdown through the same download helper.
-async function exportMissionFull(runId) {
-  try {
-    const dashHeaders = { "X-AHAWR-Dashboard": "1" };
-    const res = await fetch(`api/export/mission/${encodeURIComponent(runId)}`, { headers: dashHeaders });
-    const body = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error((body && (body.error || body.detail)) || res.status);
-    }
-    const name = String((body && body.mission_root && body.mission_root.name) || runId)
-      .replace(/[^A-Za-z0-9]+/g, "-").slice(0, 60) || "mission";
-    saveDownload(`ahawr-mission-${name}-${runId.slice(-8)}-full.json`, JSON.stringify(body, null, 2), "application/json");
-    const mdRes = await fetch(`api/export/mission/${encodeURIComponent(runId)}/markdown`, { headers: dashHeaders });
-    if (!mdRes.ok) {
-      throw new Error(mdRes.status === 404 ? "404: the Markdown route is not mounted (mission_export flag off)." : mdRes.status);
-    }
-    saveDownload(`ahawr-mission-${name}-${runId.slice(-8)}-full.md`, await mdRes.text(), "text/markdown");
-  } catch (e) { alert("Full mission export failed: " + e.message); }
 }
 async function poll() {
   const id = S.sel;
@@ -2153,7 +2116,6 @@ function mountFilterPanel() {
   mountFilterPanel();
   await loadRuns();
   if (S.group === "mission") await loadMissionMap();
-  await loadMissionExportFlag();  // read the flag before the first select() paints the toolbar
   fromHash();
   if (!S.sel && S.runs[0]) select(S.runs[0].run_id, TAB !== "runs");
   setInterval(loadRuns, 3000);

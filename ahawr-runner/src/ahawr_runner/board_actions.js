@@ -450,6 +450,10 @@ function dirtyForm() {
 // Open or close the creation form; the form is built lazily with a
 // dataset.initial per field so dirtyForm() can detect edits.
 function toggleNewMission() {
+  if (globalThis.BoardNewMission && globalThis.BoardNewMission.isOn()) {
+    globalThis.BoardNewMission.open();
+    return;
+  }
   const open = newMissionButton.dataset.formOpen === "1";
   if (open) {
     newMissionButton.dataset.formOpen = "0";

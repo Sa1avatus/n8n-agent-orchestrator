@@ -376,6 +376,28 @@ class TestMissions:
         r = await board_client.get("/api/board/missions")
         assert [m["mission_id"] for m in r.json()["missions"]] == ["m1", "m2"]
 
+    async def test_create_mission_from_the_new_mission_window_body(self, board_client):
+        """The window sends the fields it shows, inherit_settings_from and a position behind a
+        queued mission; the new mission has those fields, the source's config and that place."""
+        r = await board_client.post("/api/board/missions/create", json={
+            "mission_id": "m2", "name": "Window", "objective": "plan this",
+            "rules": ["own rule", {"k": 1}], "acceptance_criteria": ["own criterion"],
+            "retrieval_corpora": ["other"], "working_directory": "/tmp/y",
+            "inherit_settings_from": "m1", "queue_note": "from the window", "position": 1,
+            "who": "dashboard",
+        })
+        assert r.status_code == 200
+        detail = (await board_client.get("/api/board/missions/m2")).json()
+        mission = detail["mission"]
+        assert (mission["name"], mission["objective"]) == ("Window", "plan this")
+        assert mission["rules"] == ["own rule", {"k": 1}]
+        assert mission["acceptance_criteria"] == ["own criterion"]
+        assert mission["retrieval_corpora"] == ["other"]
+        assert mission["working_directory"] == "/tmp/y"
+        assert detail["config"]["hints"] == "HINTS", "the config row of the source is inherited"
+        queue = (await board_client.get("/api/board/queue")).json()["queue"]
+        assert [e["mission_id"] for e in queue] == ["m1", "m2"]
+
     async def test_a_split_part_sent_again_is_refreshed_not_refused(self, board_client):
         """The head planned twice sends its parts again: a part that has not started takes the new
         plan, a part that started is kept; nothing answers 500."""

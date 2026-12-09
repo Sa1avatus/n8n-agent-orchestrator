@@ -67,6 +67,9 @@
     },
     "provider_cards": {
       "enabled": true
+    },
+    "new_mission_wizard": {
+      "enabled": true
     }
   },
   "param_minimums": {

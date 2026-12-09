@@ -199,6 +199,7 @@ function drawHeader(host) {
       "aria-label": tr("search"),
       value: state.query,
     }),
+    el("button", { type: "button", class: "bv-new", text: "+ " + tr("new.title") }),
     ...(embedded() ? [] : [
       el("select", { class: "bv-lang", "aria-label": tr("tr.lang") },
         (languages || [{ code: "en", name: "English" }]).map((lang) => el("option", {
@@ -354,6 +355,10 @@ function wireHeader(host) {
     if (themeButton) {
       cycleTheme();
       themeButton.textContent = themeLabel();
+      return;
+    }
+    if (event.target.closest(".bv-new")) {
+      if (globalThis.BoardNewMission) globalThis.BoardNewMission.open({ projects: projectsOf(state.data), missions: missionsOf(state.data) });
       return;
     }
     if (event.target.closest(".bv-tr")) {
