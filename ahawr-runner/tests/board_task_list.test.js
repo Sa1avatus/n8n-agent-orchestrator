@@ -635,6 +635,25 @@ test("a row update that rebuilds the panel keeps the scroll position the operato
   }
 });
 
+test("the container a dashboard render recreates, hidden, gets the scroll position back", async () => {
+  const env = panelEnv();
+  try {
+    loadPanel();
+    await autoShowPanel(env);
+    env.panel.scrollTop = 44;
+    env.scroll(env.panel);
+    const fresh = new FakeElement("div", { id: "run-task-list", class: "run-task-list-panel", hidden: true });
+    fresh.parent = env.shell;
+    env.document.getElementById = (id) => (id === "run-task-list" ? fresh : null);
+    env.window.RunTaskListPanel.syncAfterRender();
+    await env.settle();
+    assert.equal(fresh.hidden, false, "the recreated panel stayed hidden");
+    assert.equal(fresh.scrollTop, 44, "the recreated panel jumped back to the top");
+  } finally {
+    env.restore();
+  }
+});
+
 // --- T036: the compact panel head, the sync word and the glass styling of the panel ----------
 
 // The three marker regions of dashboard.html: the panel style block (dashboard.html:365-438),

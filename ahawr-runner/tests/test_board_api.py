@@ -3255,6 +3255,16 @@ class TestRunTaskListPanel:
             assert "tasks" not in body
             assert "completed_count" not in body and "total_count" not in body
 
+    async def test_a_live_run_with_no_todo_list_yet_is_loading(self, settings):
+        """OpenCode, Hermes and Codex write their list during the run: "not supported" is the
+        answer of a finished run only, a live one is still waiting for it."""
+        for provider in ("strata@opencode", "strata@hermes", "@codex"):
+            run = {"run_id": "r12", "provider": provider, "status": "running"}
+            manager = _PanelManager(run, [{"kind": "text", "text": "reading the files"}])
+            async with _panel_client(settings, manager, flag_on=True) as (c, _store):
+                r = await c.get("/api/board/runs/r12/task-list", headers=DASH_HEADER)
+            assert r.json()["state"] == "loading", provider
+
     async def test_unreadable_event_log_answers_error(self, settings):
         """A failing read is the error state, never an empty or partial list."""
         run = {"run_id": "r5", "provider": "claude", "status": "completed"}

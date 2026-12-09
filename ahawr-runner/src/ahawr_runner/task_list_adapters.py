@@ -416,7 +416,7 @@ def codex_task_rows(
     provider: str = "",
     engine: str = "codex",
 ) -> TaskSourceResult:
-    """The panel state and rows for one raw Codex JSONL event stream.
+    """The panel state and rows for one Codex stream: raw JSONL events or run-log entries.
 
     The Codex task list is the `todo_list` item (``items``: text and completed), rewritten as a
     whole on every update, so the last one is the state; a stream with no such item is
@@ -424,7 +424,14 @@ def codex_task_rows(
     sections 1 and 5)."""
     found: tuple[int, dict[str, Any], list[dict[str, Any]]] | None = None
     for index, event in enumerate(events, start=1):
-        if not isinstance(event, dict) or event.get("type") not in _CODEX_ITEM_EVENT_TYPES:
+        if not isinstance(event, dict):
+            log.debug("run %r: event %d wraps no item, skipped", run_id, index)
+            continue
+        if event.get("kind") == "tool_use" and event.get("name") == _CODEX_TODO_ITEM_TYPE:
+            items = _tool_arguments(event.get("input")).get("items")
+            found = (index, event, _todo_records(items))
+            continue
+        if event.get("type") not in _CODEX_ITEM_EVENT_TYPES:
             log.debug("run %r: event %d wraps no item, skipped", run_id, index)
             continue
         item = event.get("item")

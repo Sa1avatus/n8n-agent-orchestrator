@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any
 
 import pytest
 
+from ahawr_runner import dashboard
+from ahawr_runner.board_ops_store import InMemoryOpsStore
+from ahawr_runner.board_ops_store_pg import UnavailableOpsStore
 from ahawr_runner.guard_queue import (
     HOUR_S,
     MINUTE_S,
@@ -299,3 +303,47 @@ async def test_stall_dry_run_sends_nothing() -> None:
     clock.now = STALL_BASE + 120 * MINUTE_S
     await _stall_tick(_stall_guard([_finished_run()], clock, sent, missions=["m1"], dry_run=True))
     assert sent == []
+
+
+DONE_LINE = "2026-12-07 15:56:49 ended m1: completed"
+
+
+async def test_a_line_published_again_is_not_sent_again(tmp_path) -> None:
+    path = str(tmp_path / "state.json")
+    log = FakeQueueLog(["queue started"])
+    sent: list[str] = []
+    await _tick(_guard(path, log, sent))
+
+    log.add(DONE_LINE)
+    log.add(DONE_LINE)  # the queue agent started again before the guard looked
+    await _tick(_guard(path, log, sent))
+    log.add(DONE_LINE)
+    await _tick(_guard(path, log, sent))
+
+    assert sent == ["✅ Миссия m1 завершена."]
+
+
+async def test_lines_recorded_with_their_insert_time_stay_silent(tmp_path) -> None:
+    path = tmp_path / "state.json"
+    log = FakeQueueLog([DONE_LINE])
+    old_key = hashlib.sha256(f"t0000\n{DONE_LINE}".encode()).hexdigest()
+    path.write_text(json.dumps({"seen": [old_key]}), encoding="utf-8")
+    sent: list[str] = []
+
+    await _tick(_guard(str(path), log, sent))
+    log.add(DONE_LINE)
+    await _tick(_guard(str(path), log, sent))
+
+    assert sent == []
+
+
+def test_the_ops_store_connects_when_the_database_comes_up(monkeypatch) -> None:
+    answers: list[Any] = [UnavailableOpsStore("starting"), InMemoryOpsStore()]
+    monkeypatch.setattr(dashboard, "get_ops_store", lambda dsn: answers.pop(0))
+    store = dashboard._ops_store({"DASHBOARD_BOARD_PG_DSN": "postgresql://db"})
+
+    with pytest.raises(RuntimeError):
+        store.get_queue_log(5)
+
+    assert store.get_queue_log(5) == []
+    assert answers == []

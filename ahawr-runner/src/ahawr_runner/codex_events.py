@@ -21,11 +21,11 @@ log = logging.getLogger(__name__)
 
 STEP_KINDS = ("thinking", "text", "tool_use")
 TOOL_ITEM_TYPES = ("command_execution", "mcp_tool_call", "file_change", "web_search")
-#: The plan item names (`todo_list` in exec JSONL, `plan` in the app-server shape,
-#: docs/codex-executor.md:128). No run-log entry maps them and no captured fixture
-#: confirms their entries, so the task panel declares Codex unsupported rather than
-#: reading the plan (task_list_adapters.py, docs/task-list-panel.md section 1).
-PLAN_ITEM_TYPES = ("todo_list", "plan")
+#: The task list of `codex exec`, rewritten whole on every update: it goes to the run log, where
+#: the task panel reads it (task_list_adapters.codex_task_rows, docs/task-list-panel.md section 4).
+TODO_ITEM_TYPE = "todo_list"
+#: The app-server shape (docs/codex-executor.md:128) is plan prose, so it maps to no entry.
+PLAN_ITEM_TYPES = ("plan",)
 OUTPUT_KEY_BY_ITEM_TYPE = {
     "command_execution": "aggregated_output",
     "mcp_tool_call": "result",
@@ -185,6 +185,8 @@ class CodexEventMapper:
         self.turn_failed: dict[str, Any] | None = None
         self._turn_started: float | None = None
         self._started_item_keys: set[str] = set()
+        self._todo_items: list[Any] = []
+        self._todo_update_count = 0
 
     def feed(self, line: str) -> list[dict[str, Any]]:
         if not line.strip():
@@ -207,6 +209,9 @@ class CodexEventMapper:
             return []
         if kind in ("item.started", "item.completed"):
             return self._item(event, completed=kind == "item.completed")
+        item = event.get("item")
+        if kind == "item.updated" and isinstance(item, dict) and item.get("type") == TODO_ITEM_TYPE:
+            return self._todo_item(item)
         if kind == "error":
             return [
                 {
@@ -254,6 +259,8 @@ class CodexEventMapper:
         item_type = item.get("type")
         if item_type in TOOL_ITEM_TYPES:
             return self._tool_item(item, completed)
+        if item_type == TODO_ITEM_TYPE:
+            return self._todo_item(item)
         if item_type in PLAN_ITEM_TYPES:
             log.debug("Codex plan item type %r has no run-log entry; skipped", item_type)
             return []
@@ -282,6 +289,18 @@ class CodexEventMapper:
             ]
         log.debug("Codex item type %r is not mapped; skipped", item_type)
         return []
+
+    def _todo_item(self, item: dict[str, Any]) -> list[dict[str, Any]]:
+        """A changed list as a finished tool call; an unchanged repeat writes nothing."""
+        items = item.get("items")
+        if not isinstance(items, list) or items == self._todo_items:
+            return []
+        self._todo_items = items
+        self._todo_update_count += 1
+        key = f"{_item_pair_key(item)}:{self._todo_update_count}"
+        call = {"kind": "tool_use", "id": key, "name": TODO_ITEM_TYPE, "input": {"items": items}}
+        result = {"kind": "tool_result", "id": key, "is_error": False, "text": ""}
+        return [self._entry(call), result]
 
     def _tool_item(self, item: dict[str, Any], completed: bool) -> list[dict[str, Any]]:
         """The entries of one tool item: its invocation, and its result when it completed.

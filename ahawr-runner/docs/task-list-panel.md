@@ -114,6 +114,9 @@ object and are never hoisted into `status` or into a total.
 | **cli (opencode): supported** | the `todowrite` tool call (`state.input.todos`: content, status, priority; captured from opencode 1.19.6), each call carries the whole list, so the last one is the state; the dashboard takes the engine from the run's `source` (`opencode`) because its container has no provider registry (`board_api.py:_panel_engine`) | supported on a `todowrite` call, otherwise **unsupported**, never an empty row list (`task_list_adapters.py:opencode_task_rows`) |
 | an engine no adapter knows | none | `_panel_engine` resolves the name to the default engine (`config.py:211-212`), so the run reads as claude |
 
+While a run is still going, an adapter that has seen no list yet answers **loading**, not
+unsupported: Codex, Hermes and OpenCode write the list during the run.
+
 The support table is `_PANEL_ADAPTERS` (`board_api.py:1533`): `codex`, `hermes` and `cli` have an
 adapter, claude reads its own event entries directly. `_PANEL_ENGINE_ALIASES` (`board_api.py:1542`)
 maps the two other spellings the registry uses (`claude-code` and `opencode`). An engine whose task

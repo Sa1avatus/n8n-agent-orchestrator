@@ -88,6 +88,7 @@ from .board_stats import (
     lessons_stats_overall,
 )
 from .config import RUN_TASK_LIST_PANEL_FLAG, RUNS_LIST_MAX_ROWS
+from .engine_route import split_route
 from .mission_stats import figure_record
 from .qa import NIGHTLY_VERDICT_PATH
 from .qa_runner import RUN_DIR_PREFIX, RUNS_DIR
@@ -1817,9 +1818,10 @@ def _panel_engine(manager: Any, provider: str) -> str:
     The provider row's own ``engine`` when the manager can read the registry, otherwise
     the provider name; a name no adapter knows is the default engine, the one every
     provider config falls back to."""
+    # a run of "server@engine" (strata@opencode) names its engine itself
+    engine = split_route(provider)[1]
     profile_fn = getattr(manager, "provider_profile", None)
-    engine = ""
-    if callable(profile_fn):
+    if not engine and callable(profile_fn):
         profile = profile_fn(provider)
         engine = str(getattr(profile, "engine", "") or "").strip().lower()
     # a manager that cannot read the registry (the dashboard container) still knows a provider
@@ -1896,8 +1898,9 @@ def _run_task_list_payload(manager: Any, run: dict[str, Any]) -> dict[str, Any]:
         return {"run_id": run_id, "session_id": session_id,
                 "provider": provider, "engine": engine,
                 "state": "error", "final": final, "error": str(exc)}
-    if source.state == "unsupported":
-        # section 5: an unsupported source shows no rows and no totals
+    if source.state == "unsupported" and run.get("status") not in _PANEL_LIVE_STATUSES:
+        # section 5: an unsupported source shows no rows and no totals; a live run may still
+        # write its first list, so it is loading
         return {"run_id": run_id, "session_id": session_id,
                 "provider": provider, "engine": engine,
                 "state": "unsupported", "final": final,

@@ -12,7 +12,7 @@ AHAWR runs long coding missions on local and cloud models: an Architect plans, a
 
 **1.0.0 · November 5, 2026** — Three executors behind one runner API: Claude Code, Codex and Hermes; the runner is ahawr-runner
 
-Current version: **1.12.100** · Missions completed: **31** · Missions in the queue: **3** · Next milestone: **2.0.0: settings in the database, logic in Python, own workflow engine**
+Current version: **1.12.200** · Missions completed: **31** · Missions in the queue: **3** · Next milestone: **2.0.0: settings in the database, logic in Python, own workflow engine**
 
 The board shows every mission with its tasks, attempts, time, tokens and cost in five views (Projects, Kanban, Lanes, Sprint, Grid), a Guards tab with the guards of the dashboard, orders tasks by their dependencies, edits the plan and the project rules, and speaks English and Russian. QA runs on the host through a request queue; the mission queue can run in its own container.
 
@@ -215,6 +215,7 @@ before 0.1.0 · n8n + Hermes, Data Tables, prompts and missions · 4/4 milestone
 - [x] 1.11.000: run totals and steps kept in the reporting database (flag CLAUDE_RUNNER_RUN_TOTALS), event logs are not deleted any more, far fewer requests from the dashboard to the runner
 - [x] 1.12.000: the AHAWR logo with language, theme, view and translation buttons in the left panel header, the task name on the Control tab, the Missions tab opens in about 3 s instead of more than 20 s
 - [x] 1.12.100: fixes of the QA stand and its scenarios (77 pass), mission dependencies on Kanban cards, three dashboard filter bugs
+- [x] 1.12.200: task list panel works for every engine and keeps its scroll; Telegram no longer repeats old mission notices; guards reconnect to the database
 - [x] 1.8.000: the Providers page as tiles with icons, own icon per provider (flag provider_cards, on by default); a new layout of the Control tab; engine comparison in the README
 - [x] 1.6.000: clean install fixed (N8N_PG_PASSWORD, relative n8n volumes, all engines installed by default, Strata volume), sign-in of Claude Code and Codex from the dashboard (flag AHAWR_ENGINE_LOGIN), docs/env-setup.md, engine comparison task
 - [x] 1.5.120: OpenCode compacts by the same rule as the other engines (window of the provider row, trigger of autocompact_trigger, runner summary sections); the nightly QA verdict is written to the qa-runs volume
@@ -238,7 +239,7 @@ before 0.1.0 · n8n + Hermes, Data Tables, prompts and missions · 4/4 milestone
 
 1.8.x · Own executor for the 10 node types in use, schema flow in the reporting database with archiving, import and export of n8n JSON, replay and shadow proof of parity · 0/0 milestones, 0%
 
-- [ ] C1 model and importer, C2 executor, C3 expressions and Python code nodes with a thin Node sandbox only for expressions and imported JavaScript
+- [ ] C0 orchestrator contract and setting with n8n as the first implementation; C1 model and importer, C2 executor, C3 expressions and Python code nodes with a thin Node sandbox only for expressions and imported JavaScript
 - [ ] C4 HTTP, Execute Workflow, Telegram through the runner, trigger nodes; C5 data tables, constants, variables; C6 persistence, Wait, retry, retention and archive; C7 API and CLI; C8 replay harness; C9 shadow mode
 
 ### Stage D of 2.0: the Flows editor — Later (Q2 2027)
@@ -247,11 +248,11 @@ before 0.1.0 · n8n + Hermes, Data Tables, prompts and missions · 4/4 milestone
 
 - [ ] D1 read-only viewer and executions; D2 canvas editing and versions; D3 node forms and expression editor; D4 constants, variables, data tables; D5 test, pin data, retry; D6 diff, restore, import and export, QA contracts
 
-### 2.0.0: cutover and retirement of n8n — Later (Q2 – Q3 2027)
+### 2.0.0: the orchestrator is selectable (n8n or AHAWR Flow) — Later (Q2 – Q3 2027)
 
-2.0.0 · Run Manager, Update Mission Results and the main workflow move to the engine with dual run; n8n is stopped through host actions · 0/0 milestones, 0%
+2.0.0 · Run Manager, Update Mission Results and the main workflow run on the engine after a dual run; n8n stays a supported choice and one orchestrator contract leaves room for others · 0/0 milestones, 0%
 
-- [ ] E1 Run Manager on the engine; E2 Update Mission Results; E3 main workflow, queue and Telegram; E4 retire n8n, delete the 49 patch files and the patch step of launch_mission.sh
+- [ ] E1 Run Manager on the engine; E2 Update Mission Results; E3 main workflow, queue and Telegram; E4 both orchestrators supported: the 49 patches folded into a committed n8n workflow, n8n container optional
 
 ### After 1.0.0: Parallel missions and Hermes parity — Later (2027)
 
@@ -282,6 +283,7 @@ after 1.0.0 · Several missions at once and Hermes parity · 0/4 milestones, 0%
 - Problem: a failed mission with `retry_failed` was relaunched every 5 minutes and re-reviewed the same stored Worker report (8 Reviewer runs on 2026-12-06); the retry flag is now spent after one retry, but a relaunch of a failed task still starts at the Reviewer of the stored report instead of a new Worker attempt: a patch of the live workflow is open.
 - Decision: the operator turned 17 feature flags on in `features_defaults.json`; 1.5.000 ships them on and the pinned tests follow. A fresh installation can switch each one off in `features_json`.
 - Decision (2026-12-07): the own workflow engine follows docs/flow-engine-plan.md; D1 own container ahawr-flow, D3 schema flow in the reporting database with archiving, D4 one generic JSON row table, D5 canvas without a library, D6 keep n8n JSON import and export; D2 thin Node sandbox only for expressions and imported code, new logic in Python (see the plan, section 3.4).
+- Decision (2026-12-08): the own engine does not replace n8n: the orchestrator is selectable (n8n by default or AHAWR Flow), behind one contract that other orchestrators can implement later (plan, section 3.6).
 
 ---
 Generated by `scripts/make_roadmap.py` from `docs/roadmap.json` · AHAWR

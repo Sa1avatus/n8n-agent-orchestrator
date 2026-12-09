@@ -65,7 +65,7 @@ class FakeElement {
     this.parent = null;
     this.focused = 0;
     this.value = attrs.value != null ? attrs.value : "";
-    this.scrollTop = 0;
+    this._scrollTop = 0;
     this.scrolls = 0;
     this.setHtmlCalls = 0;
   }
@@ -73,7 +73,10 @@ class FakeElement {
   // replaces the child nodes like the browser does, so a full panel repaint yields fresh nodes
   // and resets the scroll offset of the replaced container, as in a real browser (T037).
   get innerHTML() { return this._innerHTML; }
-  set innerHTML(value) { this._innerHTML = value; this._kidCache = null; this.scrollTop = 0; }
+  set innerHTML(value) { this._innerHTML = value; this._kidCache = null; this._scrollTop = 0; }
+  // a hidden node has no box, so a browser ignores a scroll offset written to it
+  get scrollTop() { return this._scrollTop; }
+  set scrollTop(value) { if (!this.hidden) this._scrollTop = value; }
   setAttribute(name, value) {
     this.attrs[name] = String(value);
   }
@@ -307,6 +310,7 @@ function panelEnv(taskAnswer = null, failWith = null, opts = {}) {
       return event;
     },
     keydown: (key) => { for (const fn of listeners.keydown) fn({ key }); },
+    scroll: (target) => { for (const fn of listeners.scroll || []) fn({ target }); },
     // a press or a focus on a node: the panel turns opaque while the operator works inside it
     press: (target) => { for (const fn of listeners.pointerdown || []) fn({ target, button: 2 }); },
     shell,

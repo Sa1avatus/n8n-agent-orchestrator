@@ -1050,19 +1050,31 @@ def _qa_fixture_path(env: dict[str, str]) -> Path | None:
 
 
 def _ops_store(env: dict[str, str]) -> Any:
-    """The ops store for the guard sources: the Pg ops store when the DSN is
-    set and connectable, ``None`` otherwise (the guards stay registered but
-    inert).  A driver import failure or a refused connection both leave the
-    store unset: the guards read unknown state and never fail their check."""
+    """The ops store for the guard sources: ``None`` without a DSN (the guards stay
+    registered but inert), else a store that connects when it is first needed."""
     if env.get(QA_FIXTURE_ENV, "").strip():
         return InMemoryOpsStore()
     dsn = env.get("DASHBOARD_BOARD_PG_DSN", "").strip()
     if not dsn:
         return None
-    store = get_ops_store(dsn)
-    if isinstance(store, UnavailableOpsStore):
-        return None
-    return store
+    return _LateOpsStore(dsn)
+
+
+class _LateOpsStore:
+    """The ops store of the guards. Postgres may still be starting when the dashboard does, so it
+    is connected on first use and tried again on the next one while it is unavailable."""
+
+    def __init__(self, dsn: str) -> None:
+        self._dsn = dsn
+        self._store: Any = None
+
+    def __getattr__(self, name: str) -> Any:
+        store = self._store
+        if store is None:
+            store = get_ops_store(self._dsn)
+            if not isinstance(store, UnavailableOpsStore):
+                self._store = store
+        return getattr(store, name)
 
 
 def _queue_state(ops_store: Any) -> Any:

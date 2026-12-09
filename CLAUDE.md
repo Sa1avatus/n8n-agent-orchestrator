@@ -117,3 +117,6 @@ the queue files, other missions or the production database; weaken a check; clai
 
 Finish with what changed (file:line), which checks ran with their key lines, which did not run and why, and the
 open risks. Quote evidence, do not paste whole outputs.
+
+Every change or new function is also described in detail in the report, for the operator who did not read the diff:
+what was done, how it behaves now compared with before, where it shows up, how to turn it on and check it.

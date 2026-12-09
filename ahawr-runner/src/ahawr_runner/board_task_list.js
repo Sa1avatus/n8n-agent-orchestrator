@@ -256,6 +256,10 @@
     // or a changed signature rebuilds the panel; identical rows with moved counters reach only
     // the header.
     const signature = `${lastPayload.state}|${collapsed}|${rowsMarkup}`;
+    // Shown first: a browser ignores a scroll offset written to a hidden container, and the one
+    // renderHead recreates starts hidden. It also loses the collapse class.
+    panel.hidden = false;
+    panel.classList.toggle("collapsed", collapsed);
     if (!header || signature !== paintedSignature) {
       // A full rebuild replaces the scrollable content (T037), and renderHead hands over a fresh
       // container on every poll, so the offset is not read from the node: the scroll listener
@@ -270,9 +274,6 @@
       setHTML(header, headerMarkup);
     }
     paintedHeader = headerMarkup;
-    panel.hidden = false;
-    // renderHead recreates the panel div, so the collapse class rides every repaint.
-    panel.classList.toggle("collapsed", collapsed);
     syncTasksButton();
   }
 

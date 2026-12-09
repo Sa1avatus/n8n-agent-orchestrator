@@ -6,7 +6,8 @@ Background and the first estimate: `docs/code-review-2.0.md`, section 4.
 
 ## 1. Goal and limits
 
-Goal: run the AHAWR workflows (main workflow, Run Manager, Update Mission Results) without n8n, with the same block
+Goal: be able to run the AHAWR workflows (main workflow, Run Manager, Update Mission Results) without n8n, as a
+selectable alternative to it (D10), with the same block
 model (nodes, connections, items, expressions, constants, variables, sub-workflows, wait, retry, error output, data
 tables), an editor in the AHAWR style, and no loss of what we use today.
 
@@ -104,6 +105,18 @@ Plan: A for the first cutover, B for new nodes; the JS surface shrinks as stage 
 update, upsert, delete), `telegram` (send message), `stickyNote` (kept, not executed). Anything else: the importer stops with
 the node name and type, never skips silently.
 
+### 3.6 Orchestrator contract (D10)
+
+The runner, the queue and the dashboard talk to an orchestrator only through one contract, never to n8n or to the engine
+directly. Implementations: `n8n` (default) and `ahawr_flow`; a later orchestrator is a new implementation of the same contract.
+- Choice: a setting (stage A), `n8n` by default; with the default, behaviour is unchanged. A mission keeps the orchestrator
+  it started with.
+- Operations: start a mission, stop it, report running and finished executions, health; per-node history is an optional
+  capability (the dashboard hides what an orchestrator cannot give).
+- Shared state (missions, live state, task attempts, configuration, prompts) must not depend on which orchestrator runs.
+  Today it is in n8n data tables; the persistence nodes (B6) go through the runner API so that the store can be common.
+- Shared logic: both orchestrators call the same Python functions of stage 1, so behaviour does not split in two.
+
 ## 4. Stage 1 first: move the logic to Python (n8n stays)
 
 This is the first real step toward 2.0 and it pays off even if the engine is never finished.
@@ -143,7 +156,7 @@ key in both i18n files and `BUNDLED_EN`; save uses the version check; each scree
 3. **Shadow mode.** During a real mission the engine receives the same trigger in dry mode (no writes, no sends, HTTP to
    read-only endpoints only) and its node outputs are compared with the n8n execution afterwards.
 4. **Dual run.** Per workflow: first N missions on n8n with the engine in shadow, then N missions on the engine with n8n
-   ready, then n8n off. Rollback is one flag.
+   ready. Rollback is the orchestrator setting; n8n stays selectable afterwards (D10).
 Acceptance for each cutover: replay parity above 99 percent of nodes and every difference explained in writing.
 
 ## 7. Missions (ordered; each is split into parts of at most 20 tasks)
@@ -171,6 +184,7 @@ but acceptance and QA are not skipped. Missions A are the `.env` and settings wo
 **C. Engine**
 | ID | Mission | Size |
 |---|---|---|
+| C0 | orchestrator contract and the setting; n8n becomes the first implementation (launch, queue, watcher, dashboard) | M |
 | C1 | model and importer: n8n JSON to the engine model and back, round trip test on both workflows; schema `flow` | M |
 | C2 | executor: items, order v1, IF, Set, NoOp, branch and merge rules, bounds; in-memory harness | L |
 | C3 | expressions and Code node sandbox (D2 A); `$()` family, `$input`, static data | M |
@@ -191,13 +205,13 @@ but acceptance and QA are not skipped. Missions A are the `.env` and settings wo
 | D5 | test and pin data, run from a node, retry an execution, stop | M |
 | D6 | diff and restore of versions, import and export, polish, QA contracts for all screens | M |
 
-**E. Cutover and retirement**
+**E. Engine in production (n8n stays selectable)**
 | ID | Mission | Size |
 |---|---|---|
 | E1 | Run Manager on the engine, dual run for N missions | M |
 | E2 | Update Mission Results on the engine | S |
 | E3 | main workflow on the engine, queue and Telegram webhooks, dual run | L |
-| E4 | retire n8n: stop the container (through host actions), archive exports, delete the patch step in `launch_mission.sh` and the 49 patch files, docs, version 2.0.0 | M |
+| E4 | both orchestrators supported: fold the 49 patches into a committed n8n workflow in Git, n8n container optional in compose, docs on choosing, version 2.0.0 | M |
 
 Order and parallelism: A first. B and C can overlap after B1 (C does not need B3 to B6). D1 can start as soon as C1 and C6
 store data. D2 to D6 follow C. E needs C8, C9 and D1. Rough calendar with the pipeline: A 5 to 6 weeks, B 8 to 10, C 10 to 12
@@ -210,7 +224,7 @@ If stage 1 is done, the JS sandbox (C3) shrinks to the expressions of the thin g
 |---|---|
 | Subtle differences in n8n item and order semantics | replay corpus and shadow mode before any cutover; differences explained in writing |
 | The editor eats the schedule | D1 (viewer) first; editing starts only when the engine is proven; editor features limited to the 10 node types |
-| Losing n8n's execution viewer while we build ours | n8n stays until E4; D1 gives a viewer early |
+| Losing n8n's execution viewer while we build ours | n8n stays selectable; D1 gives a viewer early |
 | 49 live patches hide behaviour that is in no file | B1 exports the live workflow, not `AHAWR_Workflow.json`; golden fixtures come from live executions |
 | A flaw in the engine stops all missions | per-workflow flag, dual run, rollback by one flag; the queue keeps working on n8n until E3 |
 | JS sandbox escapes or hangs | separate process, time and memory limit per execution, no network and no file access from Code nodes |
@@ -233,6 +247,9 @@ If stage 1 is done, the JS sandbox (C3) shrinks to the expressions of the thin g
   to a compressed file (JSON lines, gzip) with a manifest, detaches it, and can load it back for viewing. Defaults: 30 days
   of full node data online, summaries for 1 year, then archive; all three values are settings (stage A).
 - **D9** decided: A first; B and C run in parallel after B1.
+
+- **D10** decided (operator, 2026-12-08): the engine does not replace n8n. The orchestrator is selectable, n8n or AHAWR Flow,
+  and other orchestrators may be attached later (section 3.6). This changes E4: no retirement of n8n.
 
 ## 10. What Python only would cost (answer to the operator's question)
 

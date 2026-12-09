@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from ahawr_runner.codex_events import CodexEventMapper, classify_failure
+from ahawr_runner.task_list_adapters import codex_task_rows
 
 FIXTURES = Path(__file__).parent / "fixtures" / "codex"
 
@@ -208,32 +209,39 @@ def test_error_item_and_compaction_item_map_to_notice_and_compact() -> None:
     ]
 
 
-def test_plan_items_are_named_and_build_no_entries(caplog: Any) -> None:
-    """A Codex plan item maps to no entry on purpose: no captured stream confirms its fields,
-    so the mapper names the plan type in its log instead of falling into the generic
-    unmapped-item line (task_list_adapters.py, docs/task-list-panel.md section 1)."""
+def test_a_plan_item_is_named_and_builds_no_entry(caplog: Any) -> None:
+    """The app-server ``plan`` item is prose: the mapper names it in its log and writes nothing."""
     mapper = CodexEventMapper(clock=_clock())
 
     with caplog.at_level(logging.DEBUG, logger="ahawr_runner.codex_events"):
-        started = mapper.feed(
-            json.dumps(
-                {
-                    "type": "item.started",
-                    "item": {"id": "t", "type": "todo_list", "items": [{"content": "step"}]},
-                }
-            )
-        )
         completed = mapper.feed(
             json.dumps(
                 {"type": "item.completed", "item": {"id": "t", "type": "plan", "text": "1. step"}}
             )
         )
 
-    assert started == []
     assert completed == []
     messages = [record.getMessage() for record in caplog.records]
-    assert any("'todo_list'" in message and "plan item" in message for message in messages)
     assert any("'plan'" in message and "no run-log entry" in message for message in messages)
+
+
+def test_the_todo_list_reaches_the_run_log_and_the_task_panel_once_per_change() -> None:
+    mapper = CodexEventMapper(clock=_clock())
+
+    def feed(kind: str, done: bool) -> list[dict[str, Any]]:
+        item = {"id": "t", "type": "todo_list", "items": [{"text": "step", "completed": done}]}
+        return mapper.feed(json.dumps({"type": kind, "item": item}))
+
+    started = feed("item.started", False)
+    updated = feed("item.updated", True)
+    repeated = feed("item.completed", True)
+
+    assert [entry["kind"] for entry in started] == ["tool_use", "tool_result"]
+    assert started[0]["name"] == "todo_list"
+    assert started[0]["id"] != updated[0]["id"]
+    assert repeated == []
+    rows = codex_task_rows(started + updated).rows
+    assert [(row.title, row.status) for row in rows] == [("step", "completed")]
 
 
 def test_bad_and_unknown_lines_are_logged_and_counted(caplog: Any) -> None:

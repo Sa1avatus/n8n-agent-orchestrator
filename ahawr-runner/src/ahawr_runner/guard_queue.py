@@ -45,6 +45,7 @@ STOPPED_MARK = "REAL QUEUE STOPPED"
 ALERT_MARK = "ALERT:"
 ALERT_IGNORED = ("DISABLE_THINKING", "new missions were not inserted", STOPPED_MARK)
 DONE_MARK = "=== real queue done"
+DATED_LINE_RE = re.compile(r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d ")
 
 
 class QueueLogSource(Protocol):
@@ -131,9 +132,19 @@ class HourlyLimit:
         return True
 
 
-def _line_key(row: dict[str, Any]) -> str:
-    raw = f"{row.get('at', '')}\n{row.get('line', '')}"
+def _digest(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _inserted_key(row: dict[str, Any]) -> str:
+    return _digest(f"{row.get('at', '')}\n{row.get('line', '')}")
+
+
+def _line_key(row: dict[str, Any]) -> str:
+    """The queue agent publishes its last lines again after every start, with a new ``at``: a
+    line that carries its own date is known by its text alone."""
+    line = str(row.get("line", ""))
+    return _digest(line) if DATED_LINE_RE.match(line) else _inserted_key(row)
 
 
 def _queue_notice(line: str) -> str | None:
@@ -183,13 +194,19 @@ class MissionNoticeGuard(Guard):
         self._pending = []
         if self.seen.fresh and not self.dry_run():
             return []
-        for row, key in reversed(list(zip(rows, self._row_keys, strict=True))):
-            if not self.seen.has(key):
-                texts = self._notices_for(str(row.get("line", "")))
-                self._pending.append((key, texts))
-                if self.dry_run():
-                    for text in texts:
-                        logger.info("mission notice would send: %s", scrub(text)[:200])
+        pairs = list(zip(rows, self._row_keys, strict=True))
+        # recorded before the text became the key: take the new key over without a notice
+        recorded = {key for row, key in pairs if self.seen.has(_inserted_key(row))}
+        queued: set[str] = set()
+        for row, key in reversed(pairs):
+            if self.seen.has(key) or key in queued:
+                continue
+            queued.add(key)
+            texts = [] if key in recorded else self._notices_for(str(row.get("line", "")))
+            self._pending.append((key, texts))
+            if self.dry_run():
+                for text in texts:
+                    logger.info("mission notice would send: %s", scrub(text)[:200])
         return [Finding(detail=text) for _, texts in self._pending for text in texts]
 
     async def act(self, findings: list[Finding]) -> str | None:

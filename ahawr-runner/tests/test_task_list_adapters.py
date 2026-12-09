@@ -1259,6 +1259,15 @@ def test_the_panel_knows_a_cli_provider_by_its_name_when_no_registry_is_readable
     assert _panel_engine(object(), "strata") == "claude"
 
 
+def test_the_panel_reads_the_engine_of_a_server_at_engine_provider() -> None:
+    from ahawr_runner.board_api import _panel_engine
+
+    assert _panel_engine(object(), "strata@opencode") == "cli"
+    assert _panel_engine(object(), "strata@hermes") == "hermes"
+    assert _panel_engine(object(), "@codex") == "codex"
+    assert _panel_engine(object(), "strata@claude") == "claude"
+
+
 def test_codex_todo_list_item_becomes_rows_and_the_last_one_wins() -> None:
     """The Codex task list is the todo_list item, rewritten whole on every update."""
     first = _codex_item_event(
