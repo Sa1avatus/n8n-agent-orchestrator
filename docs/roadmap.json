@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.14.000"
+        "1.15.000"
       ],
       [
         "Missions completed",
@@ -728,6 +728,10 @@
         [
           "ok",
           "1.14.000: New mission window (flag new_mission_wizard, on by default): four steps, copy from a project or a mission, a summary at the end; the duplicate Full Mission Export button is removed, Export full mission works for QA runs, the mission export fills token totals and errors"
+        ],
+        [
+          "ok",
+          "1.15.000: Features tab in the dashboard (flag flags_tab): every feature flag in groups that fold, with a description, switches, parameters and reset; QA scenarios and a test that keep their flags registered (settings_store added)"
         ],
         [
           "ok",

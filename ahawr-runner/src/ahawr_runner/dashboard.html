@@ -1756,6 +1756,9 @@ const SHELL_TEXT = { en: { runs: "Runs", missions: "Missions", providers: "Provi
 let shellStrings = null;
 function shellLang() { try { return localStorage.getItem("board.lang") || "en"; } catch (e) { return "en"; } }
 function applyShellLang() {
+  const tabflags = document.getElementById("tabflags");
+  if (tabflags) tabflags.textContent = L("flags.tab", "Features");
+  if (globalThis.BoardFlags) BoardFlags.rerender();
   const lang = shellLang();
   const base = SHELL_TEXT[lang] || SHELL_TEXT.en;
   const got = (shellStrings && shellStrings[lang]) || {};
@@ -1927,10 +1930,11 @@ function setTab(name) {
     boardframe.hidden = !board;
   }
   showGuardsTab(guards);
+  showFlagsTab(name === "flags");
 }
 function syncTab() {
   const h = location.hash || "";
-  setTab(h.startsWith("#board") ? "board" : h === "#guards" && guardsTabOn ? "guards" : h === "#control" ? "control" : "runs");
+  setTab(h.startsWith("#board") ? "board" : h === "#guards" && guardsTabOn ? "guards" : h === "#flags" && flagsTabOn ? "flags" : h === "#control" ? "control" : "runs");
 }
 // The Guards tab exists only when /api/guards says the tab flag is on (DASHBOARD_GUARDS_TAB): the
 // button, the pane, the script and the stylesheet are created then, so with the flag off the page is unchanged.
@@ -1986,8 +1990,62 @@ async function enableGuardsTab() {
   } catch (e) { return; }
   syncTab();
 }
+// The Flags tab exists only when the flags_tab feature flag is on, read the same way as the
+// Settings tab flag (the saved features_json first, then the feature defaults, fail closed).
+let flagsTabOn = false;
+let flagsMounted = false;
+function showFlagsTab(on) {
+  const btn = document.getElementById("tabflags");
+  const pane = document.getElementById("flags-panel");
+  if (!btn || !pane) return;
+  btn.classList.toggle("on", on);
+  pane.hidden = !on;
+  if (on && !flagsMounted && globalThis.BoardFlags) {
+    flagsMounted = true;
+    BoardFlags.mount(pane);
+  } else if (!on && flagsMounted) {
+    flagsMounted = false;
+    BoardFlags.unmount();
+  }
+}
+async function enableFlagsTab() {
+  if (flagsTabOn) return;
+  flagsTabOn = true;
+  const btn = document.createElement("button");
+  btn.id = "tabflags";
+  btn.type = "button";
+  btn.textContent = L("flags.tab", "Features");
+  document.getElementById("viewtabs").appendChild(btn);
+  const pane = document.createElement("div");
+  pane.id = "flags-panel";
+  pane.className = "glass";
+  pane.style.flex = "1";
+  pane.style.overflow = "auto";
+  pane.style.padding = "var(--glass-pad) var(--glass-pad-lg)";
+  pane.hidden = true;
+  document.getElementById("boardpane").insertAdjacentElement("afterend", pane);
+  btn.addEventListener("click", () => { location.hash = "#flags"; syncTab(); });
+  try {
+    await loadScript("/static/board_flags.js");
+    await guardStringsReady;  // the descriptions come from the board i18n table
+  } catch (e) { return; }
+  syncTab();
+}
+async function loadFlagsTabFlag() {
+  let on = false;
+  try {
+    const body = await getJSON("/api/board/features");
+    const saved = JSON.parse(String(body.features_json || "{}")) || {};
+    const flag = saved.flags_tab || (body.feature_defaults || {}).flags_tab || {};
+    on = Boolean(flag.enabled);
+  } catch (e) {
+    on = false;  // flags unreadable: the tab stays hidden
+  }
+  if (on) await enableFlagsTab();
+}
+loadFlagsTabFlag();
 document.getElementById("tabruns").addEventListener("click", () => {
-  if ((location.hash || "").startsWith("#board") || location.hash === "#guards") history.replaceState(null, "", location.pathname);
+  if ((location.hash || "").startsWith("#board") || location.hash === "#guards" || location.hash === "#flags") history.replaceState(null, "", location.pathname);
   setTab("runs");
 });
 document.getElementById("tabboard").addEventListener("click", () => {

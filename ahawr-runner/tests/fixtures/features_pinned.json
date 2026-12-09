@@ -29,6 +29,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -78,6 +81,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -119,6 +125,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -168,6 +177,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -209,6 +221,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -258,6 +273,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -299,6 +317,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -348,6 +369,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -389,6 +413,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -438,6 +465,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -492,6 +522,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -541,6 +574,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -582,6 +618,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -631,6 +670,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -672,6 +714,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -721,6 +766,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -762,6 +810,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -811,6 +862,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -852,6 +906,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -901,6 +958,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -942,6 +1002,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -991,6 +1054,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -1034,6 +1100,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -1083,6 +1152,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -1124,6 +1196,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -1173,6 +1248,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -1214,6 +1292,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -1263,6 +1344,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -1304,6 +1388,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -1353,6 +1440,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -1394,6 +1484,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -1443,6 +1536,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -1484,6 +1580,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -1533,6 +1632,587 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
+        },
+        "stats_engine_sampler": {
+          "enabled": true
+        },
+        "stats_popup": {
+          "enabled": true
+        },
+        "think_profiles": {
+          "enabled": true
+        }
+      }
+    }
+  },
+  "flags_tab": {
+    "absent_column": {
+      "errors": [],
+      "flatten": {
+        "adaptive_split": 1,
+        "max_splits": 6,
+        "max_tasks": 15,
+        "max_tasks_hard": 30,
+        "max_total_tasks": 40,
+        "plan_no_truncate": 1,
+        "run_hygiene": 1,
+        "split_steps": 150
+      },
+      "inputs": [
+        "{\"run_hygiene\": {\"enabled\": true}}",
+        null
+      ],
+      "resolved": {
+        "adaptive_split": {
+          "enabled": true,
+          "max_splits": 6,
+          "max_total_tasks": 40,
+          "split_steps": 150
+        },
+        "cli_engine_enabled": {
+          "enabled": true
+        },
+        "event_schema_version": {
+          "enabled": true
+        },
+        "flags_tab": {
+          "enabled": false
+        },
+        "glass_modern": {
+          "enabled": true
+        },
+        "mission_dependencies": {
+          "enabled": true
+        },
+        "mission_export": {
+          "enabled": true
+        },
+        "new_mission_wizard": {
+          "enabled": true
+        },
+        "opencode_blue_icon": {
+          "enabled": true
+        },
+        "opencode_engine": {
+          "enabled": true
+        },
+        "opencode_live_stream": {
+          "enabled": true
+        },
+        "ops_tools": {
+          "enabled": false
+        },
+        "plan_no_truncate": {
+          "enabled": true,
+          "max_tasks": 15,
+          "max_tasks_hard": 30
+        },
+        "provider_cards": {
+          "enabled": true
+        },
+        "qa_agent_model_resolution": {
+          "enabled": true
+        },
+        "queue_container": {
+          "enabled": true
+        },
+        "run_hygiene": {
+          "enabled": true
+        },
+        "run_mission_from_card": {
+          "enabled": true
+        },
+        "run_task_list_panel": {
+          "enabled": true
+        },
+        "runner_engines": {
+          "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
+        },
+        "stats_engine_sampler": {
+          "enabled": true
+        },
+        "stats_popup": {
+          "enabled": true
+        },
+        "think_profiles": {
+          "enabled": true
+        }
+      }
+    },
+    "empty_none": {
+      "errors": [],
+      "flatten": {
+        "adaptive_split": 1,
+        "max_splits": 6,
+        "max_tasks": 15,
+        "max_tasks_hard": 30,
+        "max_total_tasks": 40,
+        "plan_no_truncate": 1,
+        "run_hygiene": 1,
+        "split_steps": 150
+      },
+      "inputs": [
+        null,
+        null
+      ],
+      "resolved": {
+        "adaptive_split": {
+          "enabled": true,
+          "max_splits": 6,
+          "max_total_tasks": 40,
+          "split_steps": 150
+        },
+        "cli_engine_enabled": {
+          "enabled": true
+        },
+        "event_schema_version": {
+          "enabled": true
+        },
+        "flags_tab": {
+          "enabled": false
+        },
+        "glass_modern": {
+          "enabled": true
+        },
+        "mission_dependencies": {
+          "enabled": true
+        },
+        "mission_export": {
+          "enabled": true
+        },
+        "new_mission_wizard": {
+          "enabled": true
+        },
+        "opencode_blue_icon": {
+          "enabled": true
+        },
+        "opencode_engine": {
+          "enabled": true
+        },
+        "opencode_live_stream": {
+          "enabled": true
+        },
+        "ops_tools": {
+          "enabled": false
+        },
+        "plan_no_truncate": {
+          "enabled": true,
+          "max_tasks": 15,
+          "max_tasks_hard": 30
+        },
+        "provider_cards": {
+          "enabled": true
+        },
+        "qa_agent_model_resolution": {
+          "enabled": true
+        },
+        "queue_container": {
+          "enabled": true
+        },
+        "run_hygiene": {
+          "enabled": true
+        },
+        "run_mission_from_card": {
+          "enabled": true
+        },
+        "run_task_list_panel": {
+          "enabled": true
+        },
+        "runner_engines": {
+          "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
+        },
+        "stats_engine_sampler": {
+          "enabled": true
+        },
+        "stats_popup": {
+          "enabled": true
+        },
+        "think_profiles": {
+          "enabled": true
+        }
+      }
+    },
+    "empty_object": {
+      "errors": [],
+      "flatten": {
+        "adaptive_split": 1,
+        "max_splits": 6,
+        "max_tasks": 15,
+        "max_tasks_hard": 30,
+        "max_total_tasks": 40,
+        "plan_no_truncate": 1,
+        "run_hygiene": 1,
+        "split_steps": 150
+      },
+      "inputs": [
+        "{}",
+        "{}"
+      ],
+      "resolved": {
+        "adaptive_split": {
+          "enabled": true,
+          "max_splits": 6,
+          "max_total_tasks": 40,
+          "split_steps": 150
+        },
+        "cli_engine_enabled": {
+          "enabled": true
+        },
+        "event_schema_version": {
+          "enabled": true
+        },
+        "flags_tab": {
+          "enabled": false
+        },
+        "glass_modern": {
+          "enabled": true
+        },
+        "mission_dependencies": {
+          "enabled": true
+        },
+        "mission_export": {
+          "enabled": true
+        },
+        "new_mission_wizard": {
+          "enabled": true
+        },
+        "opencode_blue_icon": {
+          "enabled": true
+        },
+        "opencode_engine": {
+          "enabled": true
+        },
+        "opencode_live_stream": {
+          "enabled": true
+        },
+        "ops_tools": {
+          "enabled": false
+        },
+        "plan_no_truncate": {
+          "enabled": true,
+          "max_tasks": 15,
+          "max_tasks_hard": 30
+        },
+        "provider_cards": {
+          "enabled": true
+        },
+        "qa_agent_model_resolution": {
+          "enabled": true
+        },
+        "queue_container": {
+          "enabled": true
+        },
+        "run_hygiene": {
+          "enabled": true
+        },
+        "run_mission_from_card": {
+          "enabled": true
+        },
+        "run_task_list_panel": {
+          "enabled": true
+        },
+        "runner_engines": {
+          "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
+        },
+        "stats_engine_sampler": {
+          "enabled": true
+        },
+        "stats_popup": {
+          "enabled": true
+        },
+        "think_profiles": {
+          "enabled": true
+        }
+      }
+    },
+    "empty_string": {
+      "errors": [],
+      "flatten": {
+        "adaptive_split": 1,
+        "max_splits": 6,
+        "max_tasks": 15,
+        "max_tasks_hard": 30,
+        "max_total_tasks": 40,
+        "plan_no_truncate": 1,
+        "run_hygiene": 1,
+        "split_steps": 150
+      },
+      "inputs": [
+        "",
+        ""
+      ],
+      "resolved": {
+        "adaptive_split": {
+          "enabled": true,
+          "max_splits": 6,
+          "max_total_tasks": 40,
+          "split_steps": 150
+        },
+        "cli_engine_enabled": {
+          "enabled": true
+        },
+        "event_schema_version": {
+          "enabled": true
+        },
+        "flags_tab": {
+          "enabled": false
+        },
+        "glass_modern": {
+          "enabled": true
+        },
+        "mission_dependencies": {
+          "enabled": true
+        },
+        "mission_export": {
+          "enabled": true
+        },
+        "new_mission_wizard": {
+          "enabled": true
+        },
+        "opencode_blue_icon": {
+          "enabled": true
+        },
+        "opencode_engine": {
+          "enabled": true
+        },
+        "opencode_live_stream": {
+          "enabled": true
+        },
+        "ops_tools": {
+          "enabled": false
+        },
+        "plan_no_truncate": {
+          "enabled": true,
+          "max_tasks": 15,
+          "max_tasks_hard": 30
+        },
+        "provider_cards": {
+          "enabled": true
+        },
+        "qa_agent_model_resolution": {
+          "enabled": true
+        },
+        "queue_container": {
+          "enabled": true
+        },
+        "run_hygiene": {
+          "enabled": true
+        },
+        "run_mission_from_card": {
+          "enabled": true
+        },
+        "run_task_list_panel": {
+          "enabled": true
+        },
+        "runner_engines": {
+          "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
+        },
+        "stats_engine_sampler": {
+          "enabled": true
+        },
+        "stats_popup": {
+          "enabled": true
+        },
+        "think_profiles": {
+          "enabled": true
+        }
+      }
+    },
+    "mission_override": {
+      "errors": [],
+      "flatten": {
+        "adaptive_split": 1,
+        "max_splits": 6,
+        "max_tasks": 15,
+        "max_tasks_hard": 30,
+        "max_total_tasks": 40,
+        "plan_no_truncate": 1,
+        "run_hygiene": 1,
+        "split_steps": 150
+      },
+      "inputs": [
+        "",
+        "{\"flags_tab\": {\"enabled\": true}}"
+      ],
+      "resolved": {
+        "adaptive_split": {
+          "enabled": true,
+          "max_splits": 6,
+          "max_total_tasks": 40,
+          "split_steps": 150
+        },
+        "cli_engine_enabled": {
+          "enabled": true
+        },
+        "event_schema_version": {
+          "enabled": true
+        },
+        "flags_tab": {
+          "enabled": true
+        },
+        "glass_modern": {
+          "enabled": true
+        },
+        "mission_dependencies": {
+          "enabled": true
+        },
+        "mission_export": {
+          "enabled": true
+        },
+        "new_mission_wizard": {
+          "enabled": true
+        },
+        "opencode_blue_icon": {
+          "enabled": true
+        },
+        "opencode_engine": {
+          "enabled": true
+        },
+        "opencode_live_stream": {
+          "enabled": true
+        },
+        "ops_tools": {
+          "enabled": false
+        },
+        "plan_no_truncate": {
+          "enabled": true,
+          "max_tasks": 15,
+          "max_tasks_hard": 30
+        },
+        "provider_cards": {
+          "enabled": true
+        },
+        "qa_agent_model_resolution": {
+          "enabled": true
+        },
+        "queue_container": {
+          "enabled": true
+        },
+        "run_hygiene": {
+          "enabled": true
+        },
+        "run_mission_from_card": {
+          "enabled": true
+        },
+        "run_task_list_panel": {
+          "enabled": true
+        },
+        "runner_engines": {
+          "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
+        },
+        "stats_engine_sampler": {
+          "enabled": true
+        },
+        "stats_popup": {
+          "enabled": true
+        },
+        "think_profiles": {
+          "enabled": true
+        }
+      }
+    },
+    "partial_object": {
+      "errors": [],
+      "flatten": {
+        "adaptive_split": 1,
+        "max_splits": 6,
+        "max_tasks": 15,
+        "max_tasks_hard": 30,
+        "max_total_tasks": 40,
+        "plan_no_truncate": 1,
+        "run_hygiene": 1,
+        "split_steps": 150
+      },
+      "inputs": [
+        "{\"flags_tab\": {\"enabled\": true}}",
+        ""
+      ],
+      "resolved": {
+        "adaptive_split": {
+          "enabled": true,
+          "max_splits": 6,
+          "max_total_tasks": 40,
+          "split_steps": 150
+        },
+        "cli_engine_enabled": {
+          "enabled": true
+        },
+        "event_schema_version": {
+          "enabled": true
+        },
+        "flags_tab": {
+          "enabled": true
+        },
+        "glass_modern": {
+          "enabled": true
+        },
+        "mission_dependencies": {
+          "enabled": true
+        },
+        "mission_export": {
+          "enabled": true
+        },
+        "new_mission_wizard": {
+          "enabled": true
+        },
+        "opencode_blue_icon": {
+          "enabled": true
+        },
+        "opencode_engine": {
+          "enabled": true
+        },
+        "opencode_live_stream": {
+          "enabled": true
+        },
+        "ops_tools": {
+          "enabled": false
+        },
+        "plan_no_truncate": {
+          "enabled": true,
+          "max_tasks": 15,
+          "max_tasks_hard": 30
+        },
+        "provider_cards": {
+          "enabled": true
+        },
+        "qa_agent_model_resolution": {
+          "enabled": true
+        },
+        "queue_container": {
+          "enabled": true
+        },
+        "run_hygiene": {
+          "enabled": true
+        },
+        "run_mission_from_card": {
+          "enabled": true
+        },
+        "run_task_list_panel": {
+          "enabled": true
+        },
+        "runner_engines": {
+          "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -1576,6 +2256,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -1625,6 +2308,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -1666,6 +2352,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -1715,6 +2404,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -1756,6 +2448,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -1805,6 +2500,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -1846,6 +2544,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -1895,6 +2596,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -1936,6 +2640,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -1985,6 +2692,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -2026,6 +2736,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -2075,6 +2788,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -2118,6 +2834,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -2167,6 +2886,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -2208,6 +2930,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -2257,6 +2982,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -2298,6 +3026,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -2347,6 +3078,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -2388,6 +3122,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -2437,6 +3174,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -2478,6 +3218,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -2527,6 +3270,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -2568,6 +3314,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -2617,6 +3366,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -2660,6 +3412,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -2709,6 +3464,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -2750,6 +3508,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -2799,6 +3560,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -2840,6 +3604,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -2889,6 +3656,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -2930,6 +3700,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -2979,6 +3752,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -3020,6 +3796,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -3069,6 +3848,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -3110,6 +3892,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -3159,6 +3944,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -3202,6 +3990,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -3251,6 +4042,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -3292,6 +4086,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -3341,6 +4138,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -3382,6 +4182,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -3431,6 +4234,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -3472,6 +4278,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -3521,6 +4330,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -3562,6 +4374,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -3611,6 +4426,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -3652,6 +4470,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -3701,6 +4522,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -3744,6 +4568,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -3793,6 +4620,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -3834,6 +4664,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -3883,6 +4716,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -3924,6 +4760,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -3973,6 +4812,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -4014,6 +4856,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -4063,6 +4908,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -4104,6 +4952,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -4153,6 +5004,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -4194,6 +5048,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -4243,6 +5100,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -4286,6 +5146,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -4335,6 +5198,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -4376,6 +5242,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -4425,6 +5294,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -4466,6 +5338,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -4515,6 +5390,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -4556,6 +5434,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -4605,6 +5486,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -4646,6 +5530,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -4695,6 +5582,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -4736,6 +5626,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -4785,6 +5678,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -4828,6 +5724,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -4877,6 +5776,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -4918,6 +5820,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -4967,6 +5872,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -5008,6 +5916,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -5057,6 +5968,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -5098,6 +6012,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -5147,6 +6064,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -5188,6 +6108,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -5237,6 +6160,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -5278,6 +6204,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -5327,6 +6256,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -5370,6 +6302,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -5419,6 +6354,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -5460,6 +6398,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -5509,6 +6450,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -5550,6 +6494,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -5599,6 +6546,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -5640,6 +6590,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -5690,6 +6643,9 @@
         "runner_engines": {
           "enabled": true
         },
+        "settings_store": {
+          "enabled": false
+        },
         "stats_engine_sampler": {
           "enabled": true
         },
@@ -5729,6 +6685,9 @@
         },
         "event_schema_version": {
           "enabled": true
+        },
+        "flags_tab": {
+          "enabled": false
         },
         "glass_modern": {
           "enabled": true
@@ -5779,6 +6738,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -5820,6 +6782,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -5869,6 +6834,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -5912,6 +6880,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -5961,6 +6932,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -6002,6 +6976,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -6051,6 +7028,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -6092,6 +7072,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -6141,6 +7124,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -6182,6 +7168,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -6232,6 +7221,9 @@
         "runner_engines": {
           "enabled": true
         },
+        "settings_store": {
+          "enabled": false
+        },
         "stats_engine_sampler": {
           "enabled": true
         },
@@ -6271,6 +7263,9 @@
         },
         "event_schema_version": {
           "enabled": true
+        },
+        "flags_tab": {
+          "enabled": false
         },
         "glass_modern": {
           "enabled": true
@@ -6321,6 +7316,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -6375,6 +7373,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -6424,6 +7425,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -6465,6 +7469,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -6514,6 +7521,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -6555,6 +7565,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -6604,6 +7617,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -6645,6 +7661,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -6694,6 +7713,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -6735,6 +7757,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -6784,6 +7809,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -6825,6 +7853,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -6874,6 +7905,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -6917,6 +7951,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -6966,6 +8003,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -7007,6 +8047,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -7056,6 +8099,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -7097,6 +8143,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -7146,6 +8195,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -7187,6 +8239,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -7236,6 +8291,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -7277,6 +8335,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -7326,6 +8387,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -7367,6 +8431,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -7416,6 +8483,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -7459,6 +8529,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -7508,6 +8581,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -7549,6 +8625,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -7598,6 +8677,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -7639,6 +8721,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -7688,6 +8773,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -7729,6 +8817,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -7778,6 +8869,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -7819,6 +8913,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -7868,6 +8965,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -7909,6 +9009,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -7958,6 +9061,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -8001,6 +9107,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -8050,6 +9159,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -8091,6 +9203,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -8140,6 +9255,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -8181,6 +9299,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -8230,6 +9351,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -8271,6 +9395,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -8320,6 +9447,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -8361,6 +9491,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -8410,6 +9543,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -8451,6 +9587,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -8500,6 +9639,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -8543,6 +9685,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -8592,6 +9737,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -8633,6 +9781,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -8682,6 +9833,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -8723,6 +9877,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -8772,6 +9929,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -8813,6 +9973,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -8862,6 +10025,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -8903,6 +10069,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -8952,6 +10121,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -8993,6 +10165,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -9042,6 +10217,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -9085,6 +10263,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -9134,6 +10315,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -9175,6 +10359,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -9224,6 +10411,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -9265,6 +10455,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -9314,6 +10507,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -9355,6 +10551,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -9404,6 +10603,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -9445,6 +10647,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -9494,6 +10699,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -9535,6 +10743,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -9584,6 +10795,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -9627,6 +10841,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -9676,6 +10893,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -9717,6 +10937,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -9766,6 +10989,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -9807,6 +11033,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -9856,6 +11085,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -9897,6 +11129,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -9946,6 +11181,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -9987,6 +11225,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -10036,6 +11277,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -10077,6 +11321,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -10125,6 +11372,587 @@
           "enabled": true
         },
         "runner_engines": {
+          "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
+        },
+        "stats_engine_sampler": {
+          "enabled": true
+        },
+        "stats_popup": {
+          "enabled": true
+        },
+        "think_profiles": {
+          "enabled": true
+        }
+      }
+    }
+  },
+  "settings_store": {
+    "absent_column": {
+      "errors": [],
+      "flatten": {
+        "adaptive_split": 1,
+        "max_splits": 6,
+        "max_tasks": 15,
+        "max_tasks_hard": 30,
+        "max_total_tasks": 40,
+        "plan_no_truncate": 1,
+        "run_hygiene": 1,
+        "split_steps": 150
+      },
+      "inputs": [
+        "{\"run_hygiene\": {\"enabled\": true}}",
+        null
+      ],
+      "resolved": {
+        "adaptive_split": {
+          "enabled": true,
+          "max_splits": 6,
+          "max_total_tasks": 40,
+          "split_steps": 150
+        },
+        "cli_engine_enabled": {
+          "enabled": true
+        },
+        "event_schema_version": {
+          "enabled": true
+        },
+        "flags_tab": {
+          "enabled": false
+        },
+        "glass_modern": {
+          "enabled": true
+        },
+        "mission_dependencies": {
+          "enabled": true
+        },
+        "mission_export": {
+          "enabled": true
+        },
+        "new_mission_wizard": {
+          "enabled": true
+        },
+        "opencode_blue_icon": {
+          "enabled": true
+        },
+        "opencode_engine": {
+          "enabled": true
+        },
+        "opencode_live_stream": {
+          "enabled": true
+        },
+        "ops_tools": {
+          "enabled": false
+        },
+        "plan_no_truncate": {
+          "enabled": true,
+          "max_tasks": 15,
+          "max_tasks_hard": 30
+        },
+        "provider_cards": {
+          "enabled": true
+        },
+        "qa_agent_model_resolution": {
+          "enabled": true
+        },
+        "queue_container": {
+          "enabled": true
+        },
+        "run_hygiene": {
+          "enabled": true
+        },
+        "run_mission_from_card": {
+          "enabled": true
+        },
+        "run_task_list_panel": {
+          "enabled": true
+        },
+        "runner_engines": {
+          "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
+        },
+        "stats_engine_sampler": {
+          "enabled": true
+        },
+        "stats_popup": {
+          "enabled": true
+        },
+        "think_profiles": {
+          "enabled": true
+        }
+      }
+    },
+    "empty_none": {
+      "errors": [],
+      "flatten": {
+        "adaptive_split": 1,
+        "max_splits": 6,
+        "max_tasks": 15,
+        "max_tasks_hard": 30,
+        "max_total_tasks": 40,
+        "plan_no_truncate": 1,
+        "run_hygiene": 1,
+        "split_steps": 150
+      },
+      "inputs": [
+        null,
+        null
+      ],
+      "resolved": {
+        "adaptive_split": {
+          "enabled": true,
+          "max_splits": 6,
+          "max_total_tasks": 40,
+          "split_steps": 150
+        },
+        "cli_engine_enabled": {
+          "enabled": true
+        },
+        "event_schema_version": {
+          "enabled": true
+        },
+        "flags_tab": {
+          "enabled": false
+        },
+        "glass_modern": {
+          "enabled": true
+        },
+        "mission_dependencies": {
+          "enabled": true
+        },
+        "mission_export": {
+          "enabled": true
+        },
+        "new_mission_wizard": {
+          "enabled": true
+        },
+        "opencode_blue_icon": {
+          "enabled": true
+        },
+        "opencode_engine": {
+          "enabled": true
+        },
+        "opencode_live_stream": {
+          "enabled": true
+        },
+        "ops_tools": {
+          "enabled": false
+        },
+        "plan_no_truncate": {
+          "enabled": true,
+          "max_tasks": 15,
+          "max_tasks_hard": 30
+        },
+        "provider_cards": {
+          "enabled": true
+        },
+        "qa_agent_model_resolution": {
+          "enabled": true
+        },
+        "queue_container": {
+          "enabled": true
+        },
+        "run_hygiene": {
+          "enabled": true
+        },
+        "run_mission_from_card": {
+          "enabled": true
+        },
+        "run_task_list_panel": {
+          "enabled": true
+        },
+        "runner_engines": {
+          "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
+        },
+        "stats_engine_sampler": {
+          "enabled": true
+        },
+        "stats_popup": {
+          "enabled": true
+        },
+        "think_profiles": {
+          "enabled": true
+        }
+      }
+    },
+    "empty_object": {
+      "errors": [],
+      "flatten": {
+        "adaptive_split": 1,
+        "max_splits": 6,
+        "max_tasks": 15,
+        "max_tasks_hard": 30,
+        "max_total_tasks": 40,
+        "plan_no_truncate": 1,
+        "run_hygiene": 1,
+        "split_steps": 150
+      },
+      "inputs": [
+        "{}",
+        "{}"
+      ],
+      "resolved": {
+        "adaptive_split": {
+          "enabled": true,
+          "max_splits": 6,
+          "max_total_tasks": 40,
+          "split_steps": 150
+        },
+        "cli_engine_enabled": {
+          "enabled": true
+        },
+        "event_schema_version": {
+          "enabled": true
+        },
+        "flags_tab": {
+          "enabled": false
+        },
+        "glass_modern": {
+          "enabled": true
+        },
+        "mission_dependencies": {
+          "enabled": true
+        },
+        "mission_export": {
+          "enabled": true
+        },
+        "new_mission_wizard": {
+          "enabled": true
+        },
+        "opencode_blue_icon": {
+          "enabled": true
+        },
+        "opencode_engine": {
+          "enabled": true
+        },
+        "opencode_live_stream": {
+          "enabled": true
+        },
+        "ops_tools": {
+          "enabled": false
+        },
+        "plan_no_truncate": {
+          "enabled": true,
+          "max_tasks": 15,
+          "max_tasks_hard": 30
+        },
+        "provider_cards": {
+          "enabled": true
+        },
+        "qa_agent_model_resolution": {
+          "enabled": true
+        },
+        "queue_container": {
+          "enabled": true
+        },
+        "run_hygiene": {
+          "enabled": true
+        },
+        "run_mission_from_card": {
+          "enabled": true
+        },
+        "run_task_list_panel": {
+          "enabled": true
+        },
+        "runner_engines": {
+          "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
+        },
+        "stats_engine_sampler": {
+          "enabled": true
+        },
+        "stats_popup": {
+          "enabled": true
+        },
+        "think_profiles": {
+          "enabled": true
+        }
+      }
+    },
+    "empty_string": {
+      "errors": [],
+      "flatten": {
+        "adaptive_split": 1,
+        "max_splits": 6,
+        "max_tasks": 15,
+        "max_tasks_hard": 30,
+        "max_total_tasks": 40,
+        "plan_no_truncate": 1,
+        "run_hygiene": 1,
+        "split_steps": 150
+      },
+      "inputs": [
+        "",
+        ""
+      ],
+      "resolved": {
+        "adaptive_split": {
+          "enabled": true,
+          "max_splits": 6,
+          "max_total_tasks": 40,
+          "split_steps": 150
+        },
+        "cli_engine_enabled": {
+          "enabled": true
+        },
+        "event_schema_version": {
+          "enabled": true
+        },
+        "flags_tab": {
+          "enabled": false
+        },
+        "glass_modern": {
+          "enabled": true
+        },
+        "mission_dependencies": {
+          "enabled": true
+        },
+        "mission_export": {
+          "enabled": true
+        },
+        "new_mission_wizard": {
+          "enabled": true
+        },
+        "opencode_blue_icon": {
+          "enabled": true
+        },
+        "opencode_engine": {
+          "enabled": true
+        },
+        "opencode_live_stream": {
+          "enabled": true
+        },
+        "ops_tools": {
+          "enabled": false
+        },
+        "plan_no_truncate": {
+          "enabled": true,
+          "max_tasks": 15,
+          "max_tasks_hard": 30
+        },
+        "provider_cards": {
+          "enabled": true
+        },
+        "qa_agent_model_resolution": {
+          "enabled": true
+        },
+        "queue_container": {
+          "enabled": true
+        },
+        "run_hygiene": {
+          "enabled": true
+        },
+        "run_mission_from_card": {
+          "enabled": true
+        },
+        "run_task_list_panel": {
+          "enabled": true
+        },
+        "runner_engines": {
+          "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
+        },
+        "stats_engine_sampler": {
+          "enabled": true
+        },
+        "stats_popup": {
+          "enabled": true
+        },
+        "think_profiles": {
+          "enabled": true
+        }
+      }
+    },
+    "mission_override": {
+      "errors": [],
+      "flatten": {
+        "adaptive_split": 1,
+        "max_splits": 6,
+        "max_tasks": 15,
+        "max_tasks_hard": 30,
+        "max_total_tasks": 40,
+        "plan_no_truncate": 1,
+        "run_hygiene": 1,
+        "split_steps": 150
+      },
+      "inputs": [
+        "",
+        "{\"settings_store\": {\"enabled\": true}}"
+      ],
+      "resolved": {
+        "adaptive_split": {
+          "enabled": true,
+          "max_splits": 6,
+          "max_total_tasks": 40,
+          "split_steps": 150
+        },
+        "cli_engine_enabled": {
+          "enabled": true
+        },
+        "event_schema_version": {
+          "enabled": true
+        },
+        "flags_tab": {
+          "enabled": false
+        },
+        "glass_modern": {
+          "enabled": true
+        },
+        "mission_dependencies": {
+          "enabled": true
+        },
+        "mission_export": {
+          "enabled": true
+        },
+        "new_mission_wizard": {
+          "enabled": true
+        },
+        "opencode_blue_icon": {
+          "enabled": true
+        },
+        "opencode_engine": {
+          "enabled": true
+        },
+        "opencode_live_stream": {
+          "enabled": true
+        },
+        "ops_tools": {
+          "enabled": false
+        },
+        "plan_no_truncate": {
+          "enabled": true,
+          "max_tasks": 15,
+          "max_tasks_hard": 30
+        },
+        "provider_cards": {
+          "enabled": true
+        },
+        "qa_agent_model_resolution": {
+          "enabled": true
+        },
+        "queue_container": {
+          "enabled": true
+        },
+        "run_hygiene": {
+          "enabled": true
+        },
+        "run_mission_from_card": {
+          "enabled": true
+        },
+        "run_task_list_panel": {
+          "enabled": true
+        },
+        "runner_engines": {
+          "enabled": true
+        },
+        "settings_store": {
+          "enabled": true
+        },
+        "stats_engine_sampler": {
+          "enabled": true
+        },
+        "stats_popup": {
+          "enabled": true
+        },
+        "think_profiles": {
+          "enabled": true
+        }
+      }
+    },
+    "partial_object": {
+      "errors": [],
+      "flatten": {
+        "adaptive_split": 1,
+        "max_splits": 6,
+        "max_tasks": 15,
+        "max_tasks_hard": 30,
+        "max_total_tasks": 40,
+        "plan_no_truncate": 1,
+        "run_hygiene": 1,
+        "split_steps": 150
+      },
+      "inputs": [
+        "{\"settings_store\": {\"enabled\": true}}",
+        ""
+      ],
+      "resolved": {
+        "adaptive_split": {
+          "enabled": true,
+          "max_splits": 6,
+          "max_total_tasks": 40,
+          "split_steps": 150
+        },
+        "cli_engine_enabled": {
+          "enabled": true
+        },
+        "event_schema_version": {
+          "enabled": true
+        },
+        "flags_tab": {
+          "enabled": false
+        },
+        "glass_modern": {
+          "enabled": true
+        },
+        "mission_dependencies": {
+          "enabled": true
+        },
+        "mission_export": {
+          "enabled": true
+        },
+        "new_mission_wizard": {
+          "enabled": true
+        },
+        "opencode_blue_icon": {
+          "enabled": true
+        },
+        "opencode_engine": {
+          "enabled": true
+        },
+        "opencode_live_stream": {
+          "enabled": true
+        },
+        "ops_tools": {
+          "enabled": false
+        },
+        "plan_no_truncate": {
+          "enabled": true,
+          "max_tasks": 15,
+          "max_tasks_hard": 30
+        },
+        "provider_cards": {
+          "enabled": true
+        },
+        "qa_agent_model_resolution": {
+          "enabled": true
+        },
+        "queue_container": {
+          "enabled": true
+        },
+        "run_hygiene": {
+          "enabled": true
+        },
+        "run_mission_from_card": {
+          "enabled": true
+        },
+        "run_task_list_panel": {
+          "enabled": true
+        },
+        "runner_engines": {
+          "enabled": true
+        },
+        "settings_store": {
           "enabled": true
         },
         "stats_engine_sampler": {
@@ -10169,6 +11997,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -10218,6 +12049,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -10259,6 +12093,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -10308,6 +12145,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -10349,6 +12189,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -10398,6 +12241,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -10439,6 +12285,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -10488,6 +12337,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -10529,6 +12381,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -10578,6 +12433,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -10619,6 +12477,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -10668,6 +12529,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -10711,6 +12575,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -10760,6 +12627,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -10801,6 +12671,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -10850,6 +12723,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -10891,6 +12767,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -10940,6 +12819,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -10981,6 +12863,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -11030,6 +12915,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -11071,6 +12959,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -11120,6 +13011,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -11161,6 +13055,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -11210,6 +13107,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -11253,6 +13153,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -11302,6 +13205,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -11343,6 +13249,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -11392,6 +13301,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -11433,6 +13345,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -11482,6 +13397,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -11523,6 +13441,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -11572,6 +13493,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -11613,6 +13537,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -11662,6 +13589,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true
@@ -11703,6 +13633,9 @@
         "event_schema_version": {
           "enabled": true
         },
+        "flags_tab": {
+          "enabled": false
+        },
         "glass_modern": {
           "enabled": true
         },
@@ -11752,6 +13685,9 @@
         },
         "runner_engines": {
           "enabled": true
+        },
+        "settings_store": {
+          "enabled": false
         },
         "stats_engine_sampler": {
           "enabled": true

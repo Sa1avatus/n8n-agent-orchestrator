@@ -340,3 +340,19 @@ Then set the real password in place of the `CHANGE_ME` placeholder:
 ```sql
 ALTER ROLE board_operator PASSWORD '<real-password>';
 ```
+
+## Features tab (`flags_tab`)
+
+Flag `flags_tab`, OFF by default. With it on, the dashboard tab bar has a `Flags` tab (`board_flags.js`): the list of
+every feature flag with a switch, and under it (beside it on a wide screen) the details of the selected flag: what it does,
+the default, the value now, the parameters (for example `max_tasks`) and `Reset to default`. A flag that differs from its
+default carries a `changed` badge; the search box looks at names and descriptions and `Changed` keeps only the changed ones.
+
+- The list is read from `GET /api/board/features` (`feature_defaults`), so a flag added to `features_defaults.json` shows up
+  with no change of the screen. Its description is the i18n key `flags.help.<name>`; `tests/test_flags_help.py` fails when a
+  flag has no text in `board_i18n_en.json`, `board_i18n_ru.json` and `BUNDLED_EN`, so a new flag is not complete without it.
+- A change shows the diff (`name.enabled: true -> false`) and asks through `window.confirm`, then sends one
+  `PUT /api/board/features` with the version read last (`expected_version`). A 409 shows the conflict message and reloads.
+  `Reset to default` drops the saved entry of the flag, so the default applies again.
+- The tab changes the saved `features_json` (the live values), never `features_defaults.json`.
+- Turning `flags_tab` itself off hides the tab; bring it back with `PUT /api/board/features` or the Features screen.

@@ -35,13 +35,12 @@ projects:
     #   run_task_list_responsive.yaml
     # The mission export UI artifacts this profile points at: the contract folder
     # qa/contracts/ahawr-tasklist-session-export-complete-v2 and these five files of the shared
-    # qa/scenarios folder, one scenario per browser-checkable criterion (the fifth adds the
-    # run-toolbar "Full Mission Export" action):
+    # qa/scenarios folder, one scenario per browser-checkable criterion (the toolbar scenario
+    # was removed in 1.14.000 together with the duplicate "Full Mission Export" button):
     #   mission-export.yaml
     #   mission-export-click.yaml
     #   mission-export-labels.yaml
     #   mission-export-console.yaml
-    #   mission-export-toolbar.yaml
     # They keep target: dashboard: qa_runner.py:482-484 blocks a target-app scenario with no handle
     # ("target app: no app handle was given"); the shared-folder rule is the same qa.py:407-413.
     # The nightly/ui layers pick this profile by working_directory (qa.py:209 load_profiles,

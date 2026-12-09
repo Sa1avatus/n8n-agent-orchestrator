@@ -81,6 +81,8 @@ const PINED_EXTRA = [
   "runner_engines",
   "provider_cards",
   "new_mission_wizard",
+  "settings_store",
+  "flags_tab",
 ];
 
 for (const [feature, forms] of Object.entries(PINED)) {

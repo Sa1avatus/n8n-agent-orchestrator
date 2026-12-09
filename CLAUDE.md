@@ -66,7 +66,9 @@ git diff --check
 - Patches of the n8n workflow are idempotent, assert every anchor exactly once, are syntax-checked on a copy of a
   live export, and are written as files: you do not import them into n8n.
 - Columns of an n8n data table are added in the n8n interface, never with raw SQL.
-- A new function ships behind a flag that is OFF by default; with the flag off behaviour is byte-for-byte unchanged.
+- A new function ships behind a flag that is OFF by default; with the flag off behaviour is byte-for-byte unchanged. The flag is
+  registered in `features_defaults.json` in the same change: a QA scenario or a patch that sets an unregistered flag gets
+  `400 unknown feature` (`tests/test_qa_scenario_flags.py` checks every scenario).
 - A task that needs a container recreated or restarted asks for it with `POST /v1/host-actions` on the runner
   (`{action, service, reason}`); the runner's whitelist decides the service and the tier, and no task runs `docker`
   or touches the Docker socket. The task reads the outcome in a later run with `GET /v1/host-actions/<id>` and

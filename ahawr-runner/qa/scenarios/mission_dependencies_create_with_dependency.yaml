@@ -21,6 +21,12 @@ preconditions:
   fixture: mission_dependencies
 target: dashboard
 steps:
+  # this scenario drives the inline form; the New mission window (flag new_mission_wizard, on by
+  # default) has its own fields, so the flag is pinned off here the way the shipped-off flags are
+  - api_put:
+      path: /api/board/features
+      body:
+        features_json: '{"mission_dependencies": {"enabled": true}, "new_mission_wizard": {"enabled": false}}'
   - open: /static/board.html#board/view/kan
     expect:
       text_visible: ["New mission", "Dependency base", "Waiting on the base"]

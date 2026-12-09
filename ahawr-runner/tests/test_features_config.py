@@ -72,6 +72,8 @@ PARTIAL_INPUTS: dict[str, str] = {
     "runner_engines": '{"runner_engines": {"enabled": true}}',
     "provider_cards": '{"provider_cards": {"enabled": true}}',
     "new_mission_wizard": '{"new_mission_wizard": {"enabled": true}}',
+    "settings_store": '{"settings_store": {"enabled": true}}',
+    "flags_tab": '{"flags_tab": {"enabled": true}}',
 }
 MISSION_OVERRIDE_INPUTS: dict[str, str] = {
     "plan_no_truncate": '{"plan_no_truncate": {"enabled": true, "max_tasks": 20}}',
@@ -96,6 +98,8 @@ MISSION_OVERRIDE_INPUTS: dict[str, str] = {
     "runner_engines": '{"runner_engines": {"enabled": true}}',
     "provider_cards": '{"provider_cards": {"enabled": true}}',
     "new_mission_wizard": '{"new_mission_wizard": {"enabled": true}}',
+    "settings_store": '{"settings_store": {"enabled": true}}',
+    "flags_tab": '{"flags_tab": {"enabled": true}}',
 }
 PINNED_FIXTURE = Path(__file__).parent / "fixtures" / "features_pinned.json"
 
