@@ -140,6 +140,7 @@ ON_BY_DEFAULT = frozenset(
         "adaptive_split",
         "cli_engine_enabled",
         "event_schema_version",
+        "flags_tab",
         "glass_modern",
         "mission_dependencies",
         "mission_export",

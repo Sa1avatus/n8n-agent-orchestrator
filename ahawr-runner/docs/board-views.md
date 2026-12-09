@@ -343,7 +343,7 @@ ALTER ROLE board_operator PASSWORD '<real-password>';
 
 ## Features tab (`flags_tab`)
 
-Flag `flags_tab`, OFF by default. With it on, the dashboard tab bar has a `Flags` tab (`board_flags.js`): the list of
+Flag `flags_tab`, ON by default (operator, 2026-12-09). With it on, the dashboard tab bar has a `Features` tab (`Фичи` in Russian; `board_flags.js`): the list of
 every feature flag with a switch, and under it (beside it on a wide screen) the details of the selected flag: what it does,
 the default, the value now, the parameters (for example `max_tasks`) and `Reset to default`. A flag that differs from its
 default carries a `changed` badge; the search box looks at names and descriptions and `Changed` keeps only the changed ones.

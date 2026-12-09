@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.15.000"
+        "1.15.010"
       ],
       [
         "Missions completed",
@@ -732,6 +732,10 @@
         [
           "ok",
           "1.15.000: Features tab in the dashboard (flag flags_tab): every feature flag in groups that fold, with a description, switches, parameters and reset; QA scenarios and a test that keep their flags registered (settings_store added)"
+        ],
+        [
+          "ok",
+          "1.15.010: the Features tab (flag flags_tab) is on by default"
         ],
         [
           "ok",

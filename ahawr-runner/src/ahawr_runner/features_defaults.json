@@ -75,7 +75,7 @@
       "enabled": false
     },
     "flags_tab": {
-      "enabled": false
+      "enabled": true
     }
   },
   "param_minimums": {
