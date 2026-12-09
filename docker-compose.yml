@@ -251,7 +251,7 @@ services:
       - ./litellm/runtime:/app/runtime
       # the Worker's scratch folder (missions use /tmp/dcfr-work) survives container recreation
       - type: bind
-        source: ${AHAWR_SCRATCH_DIR:-D:\n8n\runner-scratch}
+        source: ${AHAWR_SCRATCH_DIR:-./runner-scratch}
         target: /tmp/dcfr-work
         bind:
           create_host_path: true

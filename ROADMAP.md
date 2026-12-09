@@ -12,7 +12,7 @@ AHAWR runs long coding missions on local and cloud models: an Architect plans, a
 
 **1.0.0 · November 5, 2026** — Three executors behind one runner API: Claude Code, Codex and Hermes; the runner is ahawr-runner
 
-Current version: **1.13.000** · Missions completed: **31** · Missions in the queue: **3** · Next milestone: **2.0.0: settings in the database, logic in Python, own workflow engine**
+Current version: **1.13.010** · Missions completed: **31** · Missions in the queue: **3** · Next milestone: **2.0.0: settings in the database, logic in Python, own workflow engine**
 
 The board shows every mission with its tasks, attempts, time, tokens and cost in five views (Projects, Kanban, Lanes, Sprint, Grid), a Guards tab with the guards of the dashboard, orders tasks by their dependencies, edits the plan and the project rules, and speaks English and Russian. QA runs on the host through a request queue; the mission queue can run in its own container.
 
@@ -217,6 +217,7 @@ before 0.1.0 · n8n + Hermes, Data Tables, prompts and missions · 4/4 milestone
 - [x] 1.12.100: fixes of the QA stand and its scenarios (77 pass), mission dependencies on Kanban cards, three dashboard filter bugs
 - [x] 1.12.200: task list panel works for every engine and keeps its scroll; Telegram no longer repeats old mission notices; guards reconnect to the database
 - [x] 1.13.000: run names with the mission, the task number and the description; the runs of the selected task as one block; role colours on run rows; engine marks under the header buttons, blinking while an engine works; filters as an icon in the search row; one-line run rows with fixed columns
+- [x] 1.13.010: logo on a transparent background with a light-theme colouring; clean install fixes (filters icon error without runs, scratch folder default)
 - [x] 1.8.000: the Providers page as tiles with icons, own icon per provider (flag provider_cards, on by default); a new layout of the Control tab; engine comparison in the README
 - [x] 1.6.000: clean install fixed (N8N_PG_PASSWORD, relative n8n volumes, all engines installed by default, Strata volume), sign-in of Claude Code and Codex from the dashboard (flag AHAWR_ENGINE_LOGIN), docs/env-setup.md, engine comparison task
 - [x] 1.5.120: OpenCode compacts by the same rule as the other engines (window of the provider row, trigger of autocompact_trigger, runner summary sections); the nightly QA verdict is written to the qa-runs volume

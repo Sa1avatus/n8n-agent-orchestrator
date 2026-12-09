@@ -10,7 +10,7 @@
     "stats": [
       [
         "Current version",
-        "1.13.000"
+        "1.13.010"
       ],
       [
         "Missions completed",
@@ -720,6 +720,10 @@
         [
           "ok",
           "1.13.000: run names with the mission, the task number and the description; the runs of the selected task as one block; role colours on run rows; engine marks under the header buttons, blinking while an engine works; filters as an icon in the search row; one-line run rows with fixed columns"
+        ],
+        [
+          "ok",
+          "1.13.010: logo on a transparent background with a light-theme colouring; clean install fixes (filters icon error without runs, scratch folder default)"
         ],
         [
           "ok",
